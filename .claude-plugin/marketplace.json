@@ -1,7 +1,8 @@
 {
   "name": "runly",
   "owner": {
-    "name": "Autor de Runly"
+    "name": "Sebastián Orrego",
+    "url": "https://github.com/SebaOrrego7"
   },
   "plugins": [
     {

@@ -2,6 +2,10 @@
   "name": "runly",
   "version": "0.1.0",
   "description": "Automatiza casos de prueba desde un Excel con Playwright y Claude, con una interfaz local (Runly).",
-  "author": { "name": "Autor de Runly" },
-  "license": "SEE LICENSE IN LICENSE"
+  "author": {
+    "name": "Sebastián Orrego",
+    "url": "https://github.com/SebaOrrego7"
+  },
+  "license": "SEE LICENSE IN LICENSE",
+  "homepage": "https://github.com/SebaOrrego7/Runly-Automation"
 }
