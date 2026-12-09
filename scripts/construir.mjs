@@ -18,6 +18,7 @@ await build({
 });
 
 fs.cpSync('src/ui/web', path.join(salida, 'web'), { recursive: true });
+fs.cpSync('src/ui/formatos', path.join(salida, 'formatos'), { recursive: true });
 
 const iconos = fs.readFileSync('src/ui/web/iconos.js', 'utf-8').match(/\[[\s\S]*?\];/)[0].match(/'([a-z0-9-]+)'/g).map((nombre) => nombre.slice(1, -1));
 fs.mkdirSync(path.join(salida, 'web', 'iconos'), { recursive: true });

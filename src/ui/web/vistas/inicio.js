@@ -1,4 +1,4 @@
-import { api, avisar, conCarga, esc, ErrorApi, spinner, subirExcel } from '../api.js';
+import { api, avisar, conCarga, esc, ErrorApi, spinner, subirDocumento, subirExcel } from '../api.js';
 import { activarDocumentos, campoDocumentos } from '../documentos.js';
 import { conClaude, elegirAsistente } from '../asistente.js';
 import { icono, pintarIconos } from '../iconos.js';
@@ -39,8 +39,8 @@ function zonaDeCarga() {
     <svg class="borde-animado" aria-hidden="true"><rect></rect></svg>
     <span class="zona-icono">${icono('file-up')}</span>
     <strong>Arrastra aquí el Excel de casos</strong>
-    <span class="texto-suave">o <span class="enlace-falso">haz clic para elegirlo</span> · .xlsx</span>
-    <input type="file" accept=".xlsx,.xlsm" id="archivo-excel" class="oculto-visual">
+    <span class="texto-suave">o <span class="enlace-falso">haz clic para elegirlo</span> · Excel, o PDF y Word (los lee Claude)</span>
+    <input type="file" accept=".xlsx,.xlsm,.pdf,.docx,.csv,.md,.txt,.json,.html,.png,.jpg,.jpeg" id="archivo-excel" class="oculto-visual">
   </label>`;
 }
 
@@ -52,6 +52,20 @@ function cargando(nombre, detalle) {
   </div>`;
 }
 
+function formatoLeido(formato) {
+  if (!formato) return 'leído por Claude';
+  return formato.nuevo ? `formato nuevo «${formato.nombre}», guardado en tu equipo para la próxima vez` : `formato conocido: ${formato.nombre}`;
+}
+
+function previaDeCasos(resultado) {
+  const filas = resultado.casos.map((caso) => {
+    const pasos = (caso.pasos ?? '').split('\n').filter((linea) => linea.trim()).length;
+    return `<li><span class="chip">${esc(caso.id)}</span><span class="fila-nombre">${esc(caso.nombre || 'Sin nombre')}</span><span class="texto-suave">${pasos} ${pasos === 1 ? 'paso' : 'pasos'}</span></li>`;
+  }).join('');
+  return `<p>Claude leyó el documento. Revisa que estén todos los casos y que los pasos tengan sentido; puedes corregirlos después.</p>
+    <details class="previa-casos" open><summary>Casos encontrados (${resultado.casos.length})</summary><ul>${filas}</ul></details>`;
+}
+
 function opcionesDeColumnas(encabezados, elegida) {
   const opciones = encabezados.map(([letra, texto]) =>
     `<option value="${esc(letra)}" ${letra === elegida ? 'selected' : ''}>${esc(letra)} · ${esc(texto.slice(0, 40))}</option>`);
@@ -59,16 +73,17 @@ function opcionesDeColumnas(encabezados, elegida) {
 }
 
 function confirmacion(resultado) {
+  const documento = resultado.origen === 'documento';
   const campos = CAMPOS.map(([campo, etiqueta]) => `<label class="campo">${etiqueta}
     <select name="${campo}">${opcionesDeColumnas(resultado.encabezados, resultado.columnas[campo])}</select></label>`).join('');
   return `<section class="paso-centrado" aria-labelledby="titulo-confirmacion">
     <span class="sello-ok">${icono('check', 'trazo')}</span>
     <h1 id="titulo-confirmacion">Encontramos ${resultado.total} casos</h1>
-    <p class="texto-suave">${esc(resultado.archivo)} · hoja "${esc(resultado.hoja)}" · requerimiento ${esc(resultado.requerimiento)}</p>
+    <p class="texto-suave">${esc(resultado.archivo)} · ${documento ? formatoLeido(resultado.formato) : `hoja "${esc(resultado.hoja)}"`} · requerimiento ${esc(resultado.requerimiento)}</p>
     <form class="tarjeta form-columnas" id="form-columnas">
-      <p>Revisa que cada dato venga de la columna correcta. Normalmente ya está bien.</p>
-      <div class="rejilla-campos">${campos}</div>
-      ${resultado.urls?.length ? `<label class="campo">URL del sistema (sale del Excel)<select name="url">${resultado.urls.map((url) => `<option>${esc(url)}</option>`).join('')}<option value="">No cambiarla</option></select></label>` : ''}
+      ${documento ? previaDeCasos(resultado) : `<p>Revisa que cada dato venga de la columna correcta. Normalmente ya está bien.</p>
+      <div class="rejilla-campos">${campos}</div>`}
+      ${!documento && resultado.urls?.length ? `<label class="campo">URL del sistema (sale del Excel)<select name="url">${resultado.urls.map((url) => `<option>${esc(url)}</option>`).join('')}<option value="">No cambiarla</option></select></label>` : ''}
       <label class="campo">Módulo (carpeta) donde se guardan las pruebas<input name="modulo" value="general" autocomplete="off"></label>
       ${campoDocumentos()}
       <div class="acciones acciones-paso">
@@ -178,13 +193,28 @@ export async function vistaInicio(contenedor, parametros = new URLSearchParams()
   }
 
   async function subir(archivo, requerimiento) {
-    pasoCarga.innerHTML = cargando(archivo.name, 'Buscando la tabla de casos y sus columnas…');
+    const esExcel = /\.(xlsx|xlsm)$/i.test(archivo.name);
+    if (!esExcel && !conClaude()) {
+      mostrarZona('Este formato lo lee Claude. Actívalo con el enlace de abajo y vuelve a soltar el archivo, o súbelo como Excel.');
+      return;
+    }
+    pasoCarga.innerHTML = cargando(archivo.name, esExcel ? 'Buscando la tabla de casos y sus columnas…' : 'Claude está leyendo el documento y buscando los casos. Puede tardar un minuto.');
     pintarIconos(pasoCarga);
+    let temporizador = null;
+    if (!esExcel) {
+      const reloj = document.createElement('span');
+      reloj.className = 'texto-suave';
+      pasoCarga.querySelector('.zona-carga').append(reloj);
+      const inicio = Date.now();
+      temporizador = setInterval(() => { reloj.textContent = `${Math.round((Date.now() - inicio) / 1000)} s`; }, 1000);
+    }
     try {
-      const resultado = await subirExcel(archivo, requerimiento);
-      avisar(`Excel guardado en planillas/${resultado.requerimiento}`, 'ok');
+      const resultado = esExcel ? await subirExcel(archivo, requerimiento) : await subirDocumento(archivo, requerimiento);
+      avisar(`${esExcel ? 'Excel' : 'Documento'} guardado en planillas/${resultado.requerimiento}`, 'ok');
+      clearInterval(temporizador);
       mostrarConfirmacion(resultado);
     } catch (error) {
+      clearInterval(temporizador);
       if (!(error instanceof ErrorApi && error.datos?.pideRequerimiento)) {
         mostrarZona(error.message);
         return;
@@ -223,7 +253,7 @@ export async function vistaInicio(contenedor, parametros = new URLSearchParams()
   const confirmar = parametros.get('confirmar');
   if (confirmar) {
     const lectura = await api('GET', `/api/requerimientos/${encodeURIComponent(confirmar)}/casos`);
-    mostrarConfirmacion({ ...lectura, requerimiento: confirmar, total: lectura.casos.length });
+    mostrarConfirmacion({ ...lectura, requerimiento: confirmar, total: lectura.casos.length, origen: lectura.encabezados?.length ? undefined : 'documento' });
     return null;
   }
   conectarZona();

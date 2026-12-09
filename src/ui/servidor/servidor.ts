@@ -8,6 +8,7 @@ import { registrarAprender } from './aprender';
 import { registrarAsistente } from './asistente';
 import { automatizacionEnCurso, registrarAutomatizacion } from './automatizacion';
 import { registrarDocumentos } from './documentos';
+import { registrarFormatos } from './formatos';
 import { registrarEnVivo } from './enVivo';
 import { registrarEvidencias } from './evidencias';
 import { registrarFeatures } from './features';
@@ -106,6 +107,7 @@ function crearEnrutador(): Enrutador {
   registrarAutomatizacion(enrutador);
   registrarEnVivo(enrutador);
   registrarDocumentos(enrutador);
+  registrarFormatos(enrutador);
   registrarAprender(enrutador);
   return enrutador;
 }

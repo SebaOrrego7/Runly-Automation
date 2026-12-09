@@ -20,3 +20,6 @@ playwright/.auth/
 ~$*
 *.tsbuildinfo
 *.log
+
+# Formatos de documentos aprendidos por Runly (locales)
+.runly/

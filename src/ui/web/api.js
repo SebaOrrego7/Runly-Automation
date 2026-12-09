@@ -38,6 +38,13 @@ export async function subirExcel(archivo, requerimiento) {
   return respuestaJson(respuesta);
 }
 
+export async function subirDocumento(archivo, requerimiento) {
+  const encabezados = { 'Content-Type': 'application/octet-stream', 'x-nombre-archivo': encodeURIComponent(archivo.name) };
+  if (requerimiento) encabezados['x-requerimiento'] = requerimiento;
+  const respuesta = await pedir('/api/requerimientos/subir-documento', { method: 'POST', headers: encabezados, body: archivo });
+  return respuestaJson(respuesta);
+}
+
 export function esc(texto) {
   return String(texto ?? '').replace(/[&<>"']/g, (caracter) => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',

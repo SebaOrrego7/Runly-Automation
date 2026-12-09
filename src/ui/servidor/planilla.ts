@@ -39,6 +39,7 @@ export type EstadoCaso = 'sin escenario' | 'falta automatizar' | 'sin ejecutar' 
   | 'no automatizable' | 'defecto conocido';
 
 export const ARCHIVO_COLUMNAS = 'columnas.json';
+export const ARCHIVO_CASOS = 'casos.json';
 const EXTENSIONES_EXCEL = ['.xlsx', '.xlsm'];
 
 export function requerimientoDelNombre(nombreArchivo: string): string | null {
@@ -180,6 +181,11 @@ export function guardarColumnas(requerimiento: string, columnas: Columnas): void
 
 export function leerCasos(requerimiento: string): CasosDeLaHoja & { archivo: string | null; hoja: string; urls: string[] } {
   const excel = excelDelRequerimiento(requerimiento);
+  const documento = path.join(carpetaDelRequerimiento(requerimiento), ARCHIVO_CASOS);
+  if (fs.existsSync(documento) && (!excel || fs.statSync(documento).mtimeMs >= fs.statSync(excel).mtimeMs)) {
+    const { origen, casos } = JSON.parse(fs.readFileSync(documento, 'utf-8')) as { origen?: string; casos?: CasoExcel[] };
+    return { archivo: origen ?? ARCHIVO_CASOS, hoja: '', columnas: {}, encabezados: [], casos: casos ?? [], urls: [] };
+  }
   if (!excel) return { archivo: null, hoja: '', columnas: {}, encabezados: [], casos: [], urls: [] };
   return casosDelExcel(excel, columnasGuardadas(requerimiento));
 }
