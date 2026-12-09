@@ -1,0 +1,32 @@
+{
+  "name": "automatizacion-playwright",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Automatización de pruebas con Playwright Test + playwright-bdd (Gherkin) en TypeScript.",
+  "engines": {
+    "node": "22 || 24 || >=26"
+  },
+  "scripts": {
+    "test": "tsx src/scripts/ejecutar.ts",
+    "conexion": "tsx src/scripts/revisarConexion.ts",
+    "planilla": "tsx src/scripts/leerPlanilla.ts",
+    "reporte-allure": "tsx src/evidencia/generarReporte.ts",
+    "tsc": "tsc --noEmit",
+    "ui-playwright": "bddgen test && playwright test --ui",
+    "reporte-playwright": "playwright show-report target/otros/playwright-report"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "@types/node": "^26.6.5",
+    "@types/pdfkit": "^0.17.7",
+    "allure": "^3.33.0",
+    "allure-js-commons": "^3.16.0",
+    "allure-playwright": "^3.16.0",
+    "pdfkit": "^0.20.2",
+    "playwright": "^1.65.2",
+    "playwright-bdd": "^9.2.1",
+    "sharp": "^0.35.5",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  }
+}

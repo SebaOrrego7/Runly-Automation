@@ -1,0 +1,14 @@
+{
+  "name": "runly",
+  "owner": {
+    "name": "Autor de Runly"
+  },
+  "plugins": [
+    {
+      "name": "runly",
+      "source": "./",
+      "description": "Automatiza casos de prueba desde un Excel con Playwright y Claude."
+    }
+  ],
+  "description": "Automatiza casos de prueba desde un plan de pruebas con Claude."
+}

@@ -1,0 +1,13 @@
+{
+  "name": "Reporte de pruebas automatizadas",
+  "output": "./target/otros/allure/reporte",
+  "historyPath": "./.allure/history.jsonl",
+  "plugins": {
+    "allure2": {
+      "options": {
+        "singleFile": true,
+        "reportLanguage": "es"
+      }
+    }
+  }
+}

@@ -1,0 +1,20 @@
+Runly - Licencia de uso, todos los derechos reservados
+
+Copyright (c) 2026 SebaOrrego7. Todos los derechos reservados.
+
+Se concede a cualquier persona el permiso, gratuito y no exclusivo, de instalar y usar Runly tal como se distribuye
+(incluida su instalación como extensión de Claude Code), para automatizar sus propias pruebas.
+
+Queda prohibido, sin permiso previo y por escrito del autor:
+
+1. copiar, modificar, adaptar o crear obras derivadas de Runly o de cualquiera de sus partes;
+2. redistribuir, publicar, sublicenciar, vender o alquilar Runly, en su forma original o modificada;
+3. ofrecer Runly, o algo sustancialmente similar basado en él, como producto o servicio a terceros;
+4. quitar o alterar los avisos de autoría y de licencia.
+
+Las pruebas, los escenarios y los archivos que una persona genere usando Runly pertenecen a esa persona.
+
+Las dependencias de terceros que Runly utiliza o instala (por ejemplo Playwright, playwright-bdd, PDFKit y Allure)
+se rigen por sus propias licencias.
+
+RUNLY SE ENTREGA "TAL CUAL", SIN GARANTÍA DE NINGÚN TIPO. EL AUTOR NO SERÁ RESPONSABLE POR DAÑOS DERIVADOS DE SU USO.

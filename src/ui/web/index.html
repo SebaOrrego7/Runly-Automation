@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<script>(function(){function leer(c){var m=document.cookie.match(new RegExp("(?:^|; )"+c+"=([^;]*)"));return m?m[1]:localStorage.getItem(c)}var t=leer("tema")||"oscuro";if(t==="sistema")t=matchMedia("(prefers-color-scheme: dark)").matches?"oscuro":"claro";document.documentElement.dataset.tema=t;document.documentElement.dataset.acento=leer("acento")||"violeta";})();</script>
+<title>Runly</title>
+<link rel="icon" href="/iconos/list-checks.svg">
+<link rel="stylesheet" href="/estilos.css">
+<script type="module" src="/app.js"></script>
+</head>
+<body>
+<div class="marco">
+  <header class="barra-superior">
+    <a class="marca" href="#/"><span class="marca-icono" data-icono="list-checks"></span><span>Runly</span></a>
+    <nav class="pasos-guia" aria-label="Pasos">
+      <ol>
+        <li><a data-paso="1" href="#/"><span class="paso-numero">1</span><span class="paso-nombre">Sube el Excel</span></a></li>
+        <li><a data-paso="2"><span class="paso-numero">2</span><span class="paso-nombre">Revisa columnas</span></a></li>
+        <li><a data-paso="3"><span class="paso-numero">3</span><span class="paso-nombre">Escenarios</span></a></li>
+        <li><a data-paso="4"><span class="paso-numero">4</span><span class="paso-nombre">Revisa la evidencia</span></a></li>
+      </ol>
+    </nav>
+    <div class="barra-derecha">
+      <button class="boton boton-ajustes" type="button" id="menu-boton" popovertarget="menu"><span data-icono="settings"></span>Ajustes</button>
+    </div>
+  </header>
+  <div class="menu" id="menu" popover>
+    <div class="panel-tema" id="panel-tema"></div>
+    <hr class="separador-menu">
+    <div class="conexion" id="conexion" aria-live="polite"></div>
+    <button class="opcion-menu" type="button" id="cambiar-asistente"><span data-icono="sparkles"></span>Asistente<span class="texto-suave modo-actual" id="modo-actual"></span></button>
+    <label class="opcion-menu interruptor-menu"><span data-icono="monitor"></span>Ejecutar sin ventana<input type="checkbox" id="sin-ventana" switch></label>
+    <hr class="separador-menu">
+    <a class="opcion-menu" href="#/evidencias"><span data-icono="images"></span>Evidencias y reportes</a>
+    <button class="opcion-menu" type="button" id="abrir-recorrido"><span data-icono="route"></span>Recorrido guiado</button>
+  </div>
+  <main class="contenido" id="vista" tabindex="-1">
+    <noscript><p class="vacio">El automatizador necesita JavaScript activado en el navegador.</p></noscript>
+  </main>
+</div>
+<dialog class="visor" id="visor" closedby="any" aria-label="Captura ampliada">
+  <form method="dialog" class="visor-barra">
+    <span id="visor-titulo"></span>
+    <button class="boton boton-fantasma" type="submit" aria-label="Cerrar"><span data-icono="x"></span></button>
+  </form>
+  <div id="visor-cuerpo"></div>
+</dialog>
+<div class="apagado" id="apagado" role="alert" hidden><span data-icono="wifi-off"></span><div><strong>Runly se apagó</strong><span>Ábrelo de nuevo con /runly en Claude. Esta página se reconecta sola.</span></div></div>
+<div class="avisos" id="avisos" role="status" aria-live="polite"></div>
+</body>
+</html>

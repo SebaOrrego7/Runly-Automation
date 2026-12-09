@@ -1,0 +1,63 @@
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import type { Browser, LaunchOptions, Page } from 'playwright';
+import { get } from '../config/config';
+
+const AJUSTES_RED_PRIVADA = '--disable-features=LocalNetworkAccessChecks,LocalNetworkAccessChecksWarn,'
+  + 'PrivateNetworkAccessChecks,PrivateNetworkAccessSendPreflights,PrivateNetworkAccessRespectPreflightResults,'
+  + 'PrivateNetworkAccessPermissionPrompt';
+
+export const EN_VIVO = 'AUTOMATIZADOR_EN_VIVO';
+export type ModoEnVivo = 'sin-ventana' | 'escondida';
+const FUERA_DE_PANTALLA = ['--window-position=-32000,-32000', '--window-size=1920,1080'];
+export const ARCHIVO_EN_VIVO = path.resolve('target', 'ui', 'vivo.jpg');
+
+export function nombreDelCanal(): string {
+  return get('navegador.canal', 'chrome');
+}
+
+export function ejecutaSinVentana(): boolean {
+  return get('headless', 'false').toLowerCase() === 'true';
+}
+
+export function opcionesDeLanzamiento(headless: boolean, modo = process.env[EN_VIVO]): LaunchOptions {
+  const canal = nombreDelCanal();
+  const sinVentana = headless || Boolean(modo && modo !== 'escondida');
+  return {
+    channel: canal === 'chromium' ? undefined : canal,
+    headless: sinVentana,
+    ignoreDefaultArgs: ['--disable-extensions'],
+    args: [
+      '--disable-notifications',
+      '--disable-infobars',
+      AJUSTES_RED_PRIVADA,
+      ...(sinVentana ? [] : modo === 'escondida' ? FUERA_DE_PANTALLA : ['--start-maximized']),
+    ],
+  };
+}
+
+export async function transmitir(pagina: Page, alCuadro: (cuadro: Buffer) => void): Promise<() => Promise<void>> {
+  const sesion = await pagina.context().newCDPSession(pagina);
+  sesion.on('Page.screencastFrame', ({ data, sessionId }) => {
+    alCuadro(Buffer.from(data, 'base64'));
+    sesion.send('Page.screencastFrameAck', { sessionId }).catch(() => undefined);
+  });
+  await sesion.send('Page.startScreencast', { format: 'jpeg', quality: 60, maxWidth: 1280, maxHeight: 720 });
+  return () => sesion.send('Page.stopScreencast').then(() => undefined, () => undefined);
+}
+
+export function guardarCuadro(cuadro: Buffer): void {
+  const temporal = `${ARCHIVO_EN_VIVO}.${process.pid}.tmp`;
+  try {
+    fs.mkdirSync(path.dirname(ARCHIVO_EN_VIVO), { recursive: true });
+    fs.writeFileSync(temporal, cuadro);
+    fs.renameSync(temporal, ARCHIVO_EN_VIVO);
+  } catch {
+    fs.rmSync(temporal, { force: true });
+  }
+}
+
+export async function abrirNavegador(headless: boolean): Promise<Browser> {
+  const { chromium } = await import('playwright');
+  return chromium.launch(opcionesDeLanzamiento(headless));
+}

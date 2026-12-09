@@ -1,0 +1,6 @@
+{
+  "playwright.showTrace": true,
+  "files.exclude": {
+    ".features-gen": true
+  }
+}

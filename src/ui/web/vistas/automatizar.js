@@ -1,0 +1,505 @@
+import { api, avisar, conCarga, esc, rutaArchivo, spinner } from '../api.js';
+import { resaltarGherkin } from '../gherkin.js';
+import { icono, pintarIconos } from '../iconos.js';
+import { activarAprender, codigoConNotas, panelAprender } from '../aprender.js';
+import { crearOficina } from '../oficina.js';
+import { abrirPasosVistos } from '../pasosVistos.js';
+import { escuchar } from '../vivo.js';
+
+const ETIQUETAS = {
+  pendiente: 'En espera',
+  escribiendo: 'Escribiendo',
+  ejecutando: 'Probando',
+  corrigiendo: 'Corrigiendo',
+  esperando: 'Te preguntó',
+  listo: 'Listo',
+  fallo: 'Falló',
+  detenido: 'Detenido',
+};
+const EN_CURSO = ['escribiendo', 'ejecutando', 'corrigiendo'];
+const MODELOS = { haiku: 'Haiku', sonnet: 'Sonnet', opus: 'Opus' };
+const AGENTES = [
+  { id: 'feature', nombre: 'Feature', icono: 'notebook-text' },
+  { id: 'steps', nombre: 'Steps', icono: 'footprints' },
+  { id: 'page', nombre: 'Page', icono: 'app-window' },
+];
+const PALABRAS_TS = /^(import|export|from|const|let|var|async|await|return|class|extends|new|this|function|if|else|for|of|in|type|interface|readonly|private|public|static|true|false|null|undefined)$/;
+const TOKENS_TS = /(\/\/[^\n]*|\/\*[\s\S]*?\*\/)|('(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\])*`)|(\b\d+(?:\.\d+)?\b)|(\b[A-Za-z_]\w*\b)/g;
+const MIRANDO = /pantalla|sistema/i;
+
+
+function resaltarTs(texto) {
+  let salida = '';
+  let ultimo = 0;
+  for (const encontrado of texto.matchAll(TOKENS_TS)) {
+    salida += esc(texto.slice(ultimo, encontrado.index));
+    const [completo, comentario, cadena, numero, palabra] = encontrado;
+    const clase = comentario ? 'gh-comentario' : cadena ? 'gh-texto' : numero ? 'gh-param' : palabra && PALABRAS_TS.test(palabra) ? 'gh-seccion' : palabra && /^[A-Z]/.test(palabra) ? 'gh-paso' : '';
+    salida += clase ? `<span class="${clase}">${esc(completo)}</span>` : esc(completo);
+    ultimo = encontrado.index + completo.length;
+  }
+  return salida + esc(texto.slice(ultimo));
+}
+
+function resaltar(ruta, texto, escribiendo = false) {
+  const lineas = texto.split('\n');
+  const html = ruta.endsWith('.feature') ? resaltarGherkin(texto).split('\n') : lineas.map(resaltarTs);
+  return codigoConNotas(lineas, html, ruta, escribiendo);
+}
+
+function capaDe(ruta) {
+  if (ruta.endsWith('.feature')) return 'feature';
+  if (/(^|\/)steps\/|\.steps\./.test(ruta)) return 'steps';
+  return 'page';
+}
+
+function marca(estado) {
+  if (estado === 'listo') return icono('circle-check', 'ok');
+  if (estado === 'fallo') return icono('circle-x', 'falla');
+  if (estado === 'esperando') return icono('circle-help', 'duda');
+  if (estado === 'pendiente' || estado === 'detenido') return icono('circle-dashed');
+  return '<span class="punto-trabajo" aria-hidden="true"></span>';
+}
+
+function gasto(automatizacion) {
+  const tokens = automatizacion.tokens ?? 0;
+  const cifra = tokens >= 1_000_000 ? `${(tokens / 1_000_000).toFixed(1)} M` : tokens >= 1000 ? `${Math.round(tokens / 1000)} mil` : String(tokens);
+  const dinero = (automatizacion.costo ?? 0).toLocaleString('es-CL', { style: 'currency', currency: 'USD', currencyDisplay: 'narrowSymbol', minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return `${icono('coins')}<span>${cifra} tokens</span><span class="separador">·</span><span>≈ ${dinero}</span>`;
+}
+
+function tarjetaPregunta(caso) {
+  const captura = caso.pregunta?.captura ? rutaArchivo(caso.pregunta.captura) : '';
+  const pasos = caso.pregunta?.pasos?.length ?? 0;
+  return `<form class="tarjeta pregunta-auto" data-caso="${esc(caso.id)}">
+    <div class="pregunta-cabecera">${icono('circle-help')}<div><span class="caso-pregunta">${esc(caso.id)} · ${esc(caso.nombre)}</span><p>${esc(caso.pregunta?.texto ?? '')}</p></div></div>
+    ${caso.pregunta?.pasosExcel ? `<details class="pasos-excel"><summary>Pasos del Excel</summary><ol>${pasosDelExcel(caso.pregunta.pasosExcel, caso.pregunta.texto)}</ol></details>` : ''}
+    ${captura ? `<button type="button" class="miniatura captura-pregunta" ${pasos ? `data-pasos="${esc(caso.id)}"` : `data-captura="${captura}" data-titulo="${esc(caso.id)}"`}><img src="${captura}" alt="Pantalla donde se detuvo ${esc(caso.id)}"></button>` : ''}
+    ${pasos ? `<button type="button" class="boton boton-fantasma ver-pasos" data-pasos="${esc(caso.id)}">${icono('images')}Ver cómo llegó · ${pasos} pasos</button>` : ''}
+    <div class="fila-respuesta">
+      <input name="texto" autocomplete="off" placeholder="Ej.: ahora se llama Crear" aria-label="Respuesta para ${esc(caso.id)}">
+      <button class="boton boton-primario" type="submit">${icono('send')}Responder</button>
+      <button class="boton boton-fantasma" type="button" data-omitir="${esc(caso.id)}">Omitir</button>
+    </div>
+  </form>`;
+}
+
+function pasosDelExcel(pasos, pregunta) {
+  const citado = Number(/paso\s+(\d+)/i.exec(pregunta ?? '')?.[1]);
+  return pasos.split('\n').filter((linea) => linea.trim()).map((linea, indice) => {
+    const numero = Number(/^\s*(\d+)/.exec(linea)?.[1] ?? indice + 1);
+    return `<li class="${numero === citado ? 'paso-citado' : ''}">${esc(linea.replace(/^\s*\d+[.)-]?\s*/, ''))}</li>`;
+  }).join('');
+}
+
+function avisoDePausa(pausa) {
+  const red = /VPN|conexi|responde|dirección|proxy/i.test(pausa);
+  const falla = / falló: /.test(pausa);
+  return `<div class="tarjeta pausa-auto" role="alert">
+    <span class="icono-pausa">${icono(red ? 'wifi-off' : falla ? 'circle-x' : 'pause')}</span>
+    <p>${esc(pausa)}</p>
+    <div class="acciones">
+      ${falla ? `<button class="boton boton-fantasma" type="button" data-pausa="false" data-al-fallar="seguir" title="Si otro caso falla, sigo sin preguntarte">Seguir sin pausar</button>` : ''}
+      <button class="boton boton-primario" type="button" data-pausa="false">${icono('play')}Seguir</button>
+    </div>
+  </div>`;
+}
+
+function resumen(automatizacion) {
+  const listos = automatizacion.casos.filter((caso) => caso.estado === 'listo');
+  const pendientes = automatizacion.casos.filter((caso) => caso.estado !== 'listo');
+  const fallidos = automatizacion.casos.filter((caso) => caso.estado === 'fallo');
+  const corregidos = listos.filter((caso) => caso.intentos > 1).length;
+  const interrumpida = automatizacion.actividad === 'Se interrumpió';
+  return `<div class="tarjeta resumen-auto">
+    <div class="cifras-auto">
+      <span class="ok">${icono('circle-check')}<strong>${listos.length}</strong>listos</span>
+      ${corregidos ? `<span>${icono('refresh-cw')}<strong>${corregidos}</strong>corregidos</span>` : ''}
+      ${fallidos.length ? `<span class="falla">${icono('circle-x')}<strong>${fallidos.length}</strong>fallaron</span>` : ''}
+    </div>
+    <div class="acciones">
+      ${pendientes.length ? `<button class="boton" type="button" id="continuar-auto">${icono(interrumpida ? 'play' : 'refresh-cw')}${interrumpida ? 'Continuar' : 'Reintentar'}</button>` : ''}
+      <a class="boton boton-primario boton-grande" href="#/req/${encodeURIComponent(automatizacion.requerimiento)}">Ver casos${icono('arrow-right')}</a>
+    </div>
+  </div>`;
+}
+
+export async function vistaAutomatizar(contenedor, requerimiento) {
+  let { automatizacion } = await api('GET', '/api/automatizacion');
+  if (automatizacion && automatizacion.requerimiento !== requerimiento) automatizacion = null;
+  if (!automatizacion) {
+    contenedor.innerHTML = `<div class="vacio">No hay una automatización de ${esc(requerimiento)}. <a href="#/req/${encodeURIComponent(requerimiento)}">Ver los casos</a></div>`;
+    return null;
+  }
+
+  contenedor.innerHTML = `<section class="automatizar" aria-labelledby="titulo-auto">
+    <div class="columna-auto">
+      <div class="equipo" id="oficina-auto"></div>
+      <details class="bitacora-auto" open><summary>Bitácora</summary><ol id="bitacora-auto"></ol></details>
+      <header class="cabecera-auto"><h1 id="titulo-auto"></h1><span class="contador" id="contador"></span></header>
+      <div class="barra-auto" id="barra-auto" role="progressbar" aria-valuemin="0"><span></span></div>
+      <p class="gasto-auto" id="gasto-auto" title="Estimado con precios de la API. Con plan Pro o Max se descuenta de tu cuota."></p>
+      <div id="pausa-auto"></div>
+      <div id="preguntas-auto" class="preguntas-auto"></div>
+      <div id="resumen-auto"></div>
+      <ol class="cola-casos" id="cola-casos"></ol>
+      <div class="controles-auto" id="controles-auto">
+        <form class="nota-auto" id="nota-auto">
+          <input name="texto" autocomplete="off" placeholder="Dile algo a Claude…" aria-label="Indicación para Claude">
+          <button class="boton-icono" type="submit" aria-label="Enviar" title="Enviar">${icono('send')}</button>
+        </form>
+        <button class="boton-icono boton-control" type="button" id="pausar-auto" aria-label="Pausar" title="Pausar">${icono('pause')}</button>
+        <button class="boton-icono boton-control peligro" type="button" id="detener-auto" aria-label="Detener" title="Detener">${icono('square')}</button>
+      </div>
+      <div class="acciones acciones-paso"><a class="boton boton-volver boton-grande" href="#/req/${encodeURIComponent(requerimiento)}">${icono('arrow-left')}Volver</a></div>
+    </div>
+    <aside class="columna-codigo" aria-label="Lo que hace Claude">
+      <div class="tarjeta panel-codigo">
+        <div class="pestanas-codigo" role="tablist">
+          ${AGENTES.slice(0, 3).map((agente) => `<button type="button" role="tab" class="pestana-codigo" data-capa="${agente.id}" aria-selected="false">${icono(agente.icono)}${agente.nombre}</button>`).join('')}
+          <span class="archivo-vivo" id="archivo-vivo"></span>
+          <span class="etiqueta-aprendiendo">${icono('graduation-cap')}Aprendiendo</span>
+        </div>
+        <div class="codigo-vivo" id="codigo-vivo"><span class="codigo-vacio">${icono('file-code')}Aquí aparece el código, con una nota en cada línea que explica qué hace</span></div>
+        ${panelAprender()}
+      </div>
+      <div class="tarjeta mini-navegador" id="mini-navegador" data-estado="quieto">
+        <div class="barra-mini">
+          <span class="puntos-ventana" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span class="direccion-mini">${icono('globe')}<span id="paso-mini">Navegador</span></span>
+          <span class="vivo-mini">En vivo</span>
+        </div>
+        <div class="vista-mini" data-titulo="Navegador" title="Clic para agrandar">
+          <img id="imagen-mini" alt="" hidden>
+          <div class="esqueleto-mini" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+          <span class="cargando-mini" role="status"><span class="anillo-mini">${icono('globe')}</span><span class="texto-cargando" id="texto-cargando">Preparando el navegador…</span></span>
+        </div>
+      </div>
+      <div class="tarjeta panel-archivos">
+        <h2>${icono('folder-open')}En el repositorio</h2>
+        <ul class="archivos-auto" id="archivos-auto"></ul>
+      </div>
+    </aside>
+  </section>`;
+  const barra = contenedor.querySelector('#barra-auto');
+  const codigo = contenedor.querySelector('#codigo-vivo');
+  const nombreArchivo = contenedor.querySelector('#archivo-vivo');
+  const navegador = contenedor.querySelector('#mini-navegador');
+  const imagenMini = contenedor.querySelector('#imagen-mini');
+  const reducido = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const codigoPorCapa = new Map();
+  let aprender = null;
+  let capaVisible = '';
+  let escritura = 0;
+  let recienTocado = '';
+  let ultimoEscritor = 'feature';
+  let ultimaPantalla = automatizacion.pantalla?.imagen ?? '';
+
+  let transmitiendo = false;
+  const vistaMini = contenedor.querySelector('.vista-mini');
+
+  function verImagen(fuente) {
+    imagenMini.src = fuente;
+    imagenMini.hidden = false;
+    vistaMini.dataset.captura = fuente;
+  }
+
+  function transmitir(activa) {
+    if (activa === transmitiendo) return;
+    transmitiendo = activa;
+    navegador.classList.toggle('en-vivo', activa);
+    if (activa) verImagen('/api/vivo');
+    else if (ultimaPantalla) verImagen(rutaArchivo(ultimaPantalla));
+    else {
+      imagenMini.removeAttribute('src');
+      imagenMini.hidden = true;
+      delete vistaMini.dataset.captura;
+    }
+  }
+
+  function mostrarPantalla(ruta, titulo) {
+    if (ruta && !transmitiendo) verImagen(rutaArchivo(ruta));
+    if (titulo) contenedor.querySelector('#paso-mini').textContent = titulo;
+  }
+  if (ultimaPantalla) mostrarPantalla(ultimaPantalla, automatizacion.pantalla.titulo);
+  for (const { ruta, texto } of automatizacion.codigo ?? []) {
+    codigoPorCapa.set(capaDe(ruta), { ruta, texto });
+    contenedor.querySelector(`.pestana-codigo[data-capa="${capaDe(ruta)}"]`).classList.add('con-codigo');
+  }
+  if (automatizacion.codigo?.length) {
+    ultimoEscritor = capaDe(automatizacion.codigo.at(-1).ruta);
+    elegirPestana(ultimoEscritor);
+  }
+
+  function pintarArchivos() {
+    const lista = [...(automatizacion.archivos ?? [])].reverse();
+    const destino = contenedor.querySelector('#archivos-auto');
+    destino.innerHTML = lista.length
+      ? lista.map((archivo) => {
+        const partes = archivo.ruta.split('/');
+        return `<li class="${archivo.ruta === recienTocado ? 'recien' : ''}">${icono(AGENTES.find((agente) => agente.id === capaDe(archivo.ruta)).icono)}<span class="ruta-archivo" title="${esc(archivo.ruta)}"><span>${esc(partes.slice(0, -1).join('/'))}/</span><strong>${esc(partes.at(-1))}</strong></span><span class="lineas">+${archivo.lineas}</span></li>`;
+      }).join('')
+      : '<li class="vacio-chico">Todavía nada</li>';
+    pintarIconos(destino);
+  }
+
+  function elegirPestana(capa) {
+    capaVisible = capa;
+    for (const pestana of contenedor.querySelectorAll('.pestana-codigo')) pestana.setAttribute('aria-selected', String(pestana.dataset.capa === capa));
+    const guardado = codigoPorCapa.get(capa);
+    nombreArchivo.textContent = guardado?.ruta.split('/').at(-1) ?? '';
+    if (guardado) codigo.innerHTML = resaltar(guardado.ruta, guardado.texto);
+    aprender?.pintar();
+  }
+
+  function escribirCodigo(ruta, texto) {
+    clearTimeout(escritura);
+    const capa = capaDe(ruta);
+    ultimoEscritor = capa;
+    recienTocado = ruta;
+    codigoPorCapa.set(capa, { ruta, texto });
+    contenedor.querySelector(`.pestana-codigo[data-capa="${capa}"]`).classList.add('con-codigo');
+    elegirPestana(capa);
+    pintarArchivos();
+    pintarEquipo();
+    if (reducido || !texto) return;
+    let mostrado = 0;
+    const salto = Math.max(3, Math.ceil(texto.length / 140));
+    const avanzar = () => {
+      if (capaVisible !== capa) return;
+      mostrado = Math.min(texto.length, mostrado + salto);
+      codigo.innerHTML = resaltar(ruta, texto.slice(0, mostrado), true);
+      codigo.scrollTop = codigo.scrollHeight;
+      if (mostrado < texto.length) escritura = setTimeout(avanzar, 18);
+      else codigo.innerHTML = resaltar(ruta, texto);
+    };
+    avanzar();
+  }
+
+  function agenteActivo() {
+    const activo = automatizacion.casos.find((caso) => EN_CURSO.includes(caso.estado));
+    if (activo?.estado === 'ejecutando' || (activo && MIRANDO.test(automatizacion.actividad))) return { agente: 'navegador', estado: 'ejecutando' };
+    if (activo) return { agente: ultimoEscritor, estado: activo.estado };
+    if (automatizacion.casos.some((caso) => caso.estado === 'esperando')) return { agente: ultimoEscritor, estado: 'esperando' };
+    return null;
+  }
+
+  function pintarEquipo() {
+    const activo = automatizacion.enCurso && !automatizacion.pausa ? agenteActivo() : null;
+    const caso = automatizacion.casos.find((item) => EN_CURSO.includes(item.estado)) ?? automatizacion.casos.find((item) => item.estado === 'esperando');
+    const esperando = automatizacion.casos.find((item) => item.estado === 'esperando');
+    const etiqueta = (texto) => `[${texto}]${caso ? ` ${caso.id} · ${caso.nombre}` : ` ${requerimiento}`}`;
+    if (!automatizacion.enCurso) {
+      const fallidos = automatizacion.casos.filter((item) => item.estado === 'fallo').length;
+      if (!fallidos && automatizacion.casos.every((item) => item.estado === 'listo')) oficina.mover('listo', '¡Todo pasó! Me tomo un café', `[Listo] ${requerimiento}`);
+      else oficina.mover('esperando', fallidos ? `Terminé: ${fallidos} ${fallidos === 1 ? 'caso falló' : 'casos fallaron'}. Revisa el motivo en la lista.` : 'Terminé por ahora.', `[Terminado] ${requerimiento}`);
+    } else if (automatizacion.pausa) oficina.mover('esperando', 'En pausa. Toca Seguir cuando quieras.', etiqueta('En pausa'));
+    else if (activo?.estado === 'ejecutando' || activo?.agente === 'navegador') oficina.mover('ejecutando', automatizacion.actividad || `Probando ${caso?.id ?? ''}`, etiqueta(ETIQUETAS[caso?.estado] ?? 'Probando'));
+    else if (activo) oficina.mover('escribiendo', automatizacion.actividad || `Escribiendo ${caso?.id ?? ''}`, etiqueta(ETIQUETAS[caso?.estado] ?? 'Escribiendo'));
+    else if (esperando) oficina.mover('esperando', `Tengo una duda en ${esperando.id}. Respóndeme abajo o toca el sofá.`, `[Te preguntó] ${esperando.id} · ${esperando.nombre}`);
+    else oficina.mover('leyendo', automatizacion.actividad || 'Leyendo el Excel', etiqueta('Leyendo'));
+    navegador.dataset.estado = activo?.agente === 'navegador' ? 'activo' : 'quieto';
+  }
+
+  function anotar(texto) {
+    const lista = contenedor.querySelector('#bitacora-auto');
+    const hora = new Date().toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    lista.insertAdjacentHTML('afterbegin', `<li><time>${hora}</time>${esc(texto)}</li>`);
+    while (lista.children.length > 40) lista.lastElementChild.remove();
+  }
+
+  const estadosPrevios = new Map();
+  let actividadPrevia = '';
+  function registrarCambios() {
+    for (const caso of automatizacion.casos) {
+      const previo = estadosPrevios.get(caso.id);
+      estadosPrevios.set(caso.id, caso.estado);
+      if (previo === undefined || previo === caso.estado) continue;
+      anotar(`${caso.id}: ${ETIQUETAS[caso.estado] ?? caso.estado}${caso.estado === 'fallo' && caso.motivo ? ` · ${caso.motivo}` : ''}${caso.estado === 'esperando' && caso.pregunta?.texto ? ` · ${caso.pregunta.texto}` : ''}`);
+      if (caso.estado === 'fallo') oficina.despertarGata();
+    }
+    if (automatizacion.actividad && automatizacion.actividad !== actividadPrevia) anotar(automatizacion.actividad);
+    actividadPrevia = automatizacion.actividad ?? '';
+  }
+
+  const lista = (casos) => `<ul>${casos.map((caso) => `<li><strong>${esc(caso.id)}</strong> ${esc(caso.nombre)} · ${ETIQUETAS[caso.estado] ?? caso.estado}${caso.motivo && caso.estado === 'fallo' ? ` · ${esc(caso.motivo)}` : ''}</li>`).join('')}</ul>`;
+  function alTocar(id) {
+    const caso = automatizacion.casos.find((item) => EN_CURSO.includes(item.estado));
+    const listos = automatizacion.casos.filter((item) => item.estado === 'listo');
+    const esperando = automatizacion.casos.find((item) => item.estado === 'esperando');
+    if (id === 'perro') {
+      return { titulo: 'Galleto, el agente', html: `<p>Es Claude trabajando. ${esc(automatizacion.actividad || 'Ahora está tranquilo.')}</p>${caso ? `<ul><li>Caso: <strong>${esc(caso.id)} · ${esc(caso.nombre)}</strong></li><li>Intento: ${caso.intentos || 1}${caso.modelo ? ` · modelo ${MODELOS[caso.modelo] ?? esc(caso.modelo)}` : ''}</li></ul>` : ''}<p class="gasto-oficina">${gasto(automatizacion)}</p>` };
+    }
+    if (id === 'librero') return { titulo: `Casos del Excel · ${esc(requerimiento)}`, html: lista(automatizacion.casos) };
+    if (id === 'escritorio') {
+      const archivos = [...(automatizacion.archivos ?? [])].reverse().slice(0, 8);
+      return { titulo: 'Escritorio · el código', html: archivos.length ? `<p>Lo último que escribió:</p><ul>${archivos.map((archivo) => `<li><code>${esc(archivo.ruta)}</code> +${archivo.lineas}</li>`).join('')}</ul><p>Al lado de cada línea del código hay una nota que explica qué hace.</p>` : '<p>Todavía no escribe código.</p>' };
+    }
+    if (id === 'servidor') {
+      const probados = automatizacion.casos.filter((item) => item.estado !== 'pendiente');
+      return { titulo: 'Servidor de pruebas', html: probados.length ? lista(probados) : '<p>Todavía no ejecuta pruebas.</p>' };
+    }
+    if (id === 'sofa') {
+      return esperando
+        ? { titulo: `Sofá · Galleto espera tu respuesta`, html: `<p><strong>${esc(esperando.id)} · ${esc(esperando.nombre)}</strong></p><p>${esc(esperando.pregunta?.texto ?? '')}</p><button type="button" class="boton boton-primario" data-ir-pregunta>Responder</button>` }
+        : { titulo: 'Sofá', html: '<p>Nadie espera respuesta. Cuando Galleto tenga una duda, se sienta aquí.</p>' };
+    }
+    if (id === 'cafetera') {
+      const corregidos = listos.filter((item) => item.intentos > 1).length;
+      return { titulo: 'Cafetera', html: `<p>Cada caso que pasa, un café.</p><ul><li>Listos: ${listos.length} de ${automatizacion.casos.length}</li><li>Corregidos en otro intento: ${corregidos}</li></ul>` };
+    }
+    if (id === 'reloj') {
+      const hechos = automatizacion.casos.filter((item) => ['listo', 'fallo', 'detenido'].includes(item.estado)).length;
+      return { titulo: 'Reloj', html: `<p>Son las <strong>${new Date().toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' })}</strong> y van ${hechos} de ${automatizacion.casos.length} casos.</p>` };
+    }
+    if (id === 'archivador') return { titulo: 'Archivador de evidencias', html: '<p>Cada ejecución deja un PDF con capturas y un reporte Allure.</p><a class="boton" href="#/evidencias">Ver evidencias</a>' };
+    return null;
+  }
+
+  const oficina = crearOficina(contenedor.querySelector('#oficina-auto'), { titulo: `Oficina de Runly · ${esc(requerimiento)}`, alTocar });
+  aprender = activarAprender(contenedor, () => codigoPorCapa.get(capaVisible));
+
+  function actualizar() {
+    const total = automatizacion.casos.length;
+    const hechos = automatizacion.casos.filter((caso) => ['listo', 'fallo', 'detenido'].includes(caso.estado)).length;
+    const todosListos = automatizacion.casos.every((caso) => caso.estado === 'listo');
+    const esperando = automatizacion.enCurso ? automatizacion.casos.filter((caso) => caso.estado === 'esperando') : [];
+    pintarEquipo();
+    registrarCambios();
+    contenedor.querySelector('#titulo-auto').innerHTML = `${automatizacion.enCurso ? 'Automatizando' : todosListos ? '¡Listo!' : 'Terminado'} <span class="texto-suave">${esc(requerimiento)}</span>`;
+    contenedor.querySelector('#contador').textContent = `${hechos}/${total}`;
+    const gastoAuto = contenedor.querySelector('#gasto-auto');
+    gastoAuto.innerHTML = gasto(automatizacion);
+    pintarIconos(gastoAuto);
+    barra.setAttribute('aria-valuemax', String(total));
+    barra.setAttribute('aria-valuenow', String(hechos));
+    barra.firstElementChild.style.inlineSize = `${total ? (hechos / total) * 100 : 0}%`;
+    const pausa = contenedor.querySelector('#pausa-auto');
+    const textoPausa = automatizacion.enCurso ? automatizacion.pausa ?? '' : '';
+    if (pausa.dataset.texto !== textoPausa) {
+      pausa.dataset.texto = textoPausa;
+      pausa.innerHTML = textoPausa ? avisoDePausa(textoPausa) : '';
+      pintarIconos(pausa);
+    }
+    const preguntas = contenedor.querySelector('#preguntas-auto');
+    const abiertas = [...preguntas.querySelectorAll('[data-caso]')].map((formulario) => formulario.dataset.caso).join();
+    if (abiertas !== esperando.map((caso) => caso.id).join()) {
+      preguntas.innerHTML = esperando.map(tarjetaPregunta).join('');
+      pintarIconos(preguntas);
+      preguntas.querySelector('input')?.focus();
+    }
+    contenedor.querySelector('#resumen-auto').innerHTML = automatizacion.enCurso ? '' : resumen(automatizacion);
+    contenedor.querySelector('#controles-auto').hidden = !automatizacion.enCurso;
+    const botonPausa = contenedor.querySelector('#pausar-auto');
+    botonPausa.dataset.pausa = String(!automatizacion.pausa);
+    botonPausa.setAttribute('aria-label', automatizacion.pausa ? 'Seguir' : 'Pausar');
+    botonPausa.title = automatizacion.pausa ? 'Seguir' : 'Pausar';
+    botonPausa.innerHTML = icono(automatizacion.pausa ? 'play' : 'pause');
+    contenedor.querySelector('#cola-casos').innerHTML = automatizacion.casos.map((caso) => `<li class="caso-auto" data-estado="${caso.estado}">
+      ${marca(caso.estado)}<strong>${esc(caso.id)}</strong><span class="nombre-auto">${esc(caso.nombre)}</span><span class="estado-auto">${ETIQUETAS[caso.estado] ?? caso.estado}${EN_CURSO.includes(caso.estado) && caso.modelo ? ` · ${MODELOS[caso.modelo] ?? caso.modelo}` : ''}</span>
+      ${caso.motivo && ['fallo', 'corrigiendo', 'ejecutando'].includes(caso.estado) ? `<span class="motivo-auto" title="${esc(caso.motivo)}">${esc(caso.motivo)}</span>` : ''}
+    </li>`).join('');
+    pintarIconos(contenedor.querySelector('#controles-auto'));
+    pintarIconos(contenedor.querySelector('#cola-casos'));
+    pintarIconos(contenedor.querySelector('#resumen-auto'));
+    pintarArchivos();
+    if (automatizacion.pantalla?.imagen && automatizacion.pantalla.imagen !== ultimaPantalla) {
+      ultimaPantalla = automatizacion.pantalla.imagen;
+      mostrarPantalla(ultimaPantalla, automatizacion.pantalla.titulo);
+    }
+    const navegando = Boolean(automatizacion.enCurso && !automatizacion.pausa);
+    navegador.classList.toggle('trabajando', navegando);
+    if (navegando && automatizacion.actividad) contenedor.querySelector('#texto-cargando').textContent = `${automatizacion.actividad}…`;
+    transmitir(navegando);
+  }
+
+  async function enviar(ruta, cuerpo) {
+    try {
+      await api('POST', ruta, cuerpo);
+    } catch (error) {
+      avisar(error.message, 'falla');
+    }
+  }
+
+  contenedor.querySelector('#nota-auto').addEventListener('submit', async (evento) => {
+    evento.preventDefault();
+    const entrada = evento.target.elements.texto;
+    if (!entrada.value.trim()) return;
+    await enviar('/api/automatizacion/nota', { texto: entrada.value });
+    entrada.value = '';
+  });
+  contenedor.querySelector('#preguntas-auto').addEventListener('submit', async (evento) => {
+    evento.preventDefault();
+    const formulario = evento.target;
+    const texto = formulario.elements.texto.value.trim();
+    if (!texto) {
+      formulario.elements.texto.focus();
+      return;
+    }
+    await conCarga(evento.submitter, 'Enviando…', () => enviar('/api/automatizacion/respuesta', { caso: formulario.dataset.caso, texto }));
+    formulario.classList.add('respondida');
+    formulario.innerHTML = `<p class="enviada" role="status">${spinner('chico')}Respuesta enviada. Claude retoma ${esc(formulario.dataset.caso)} con lo que le dijiste…</p>`;
+    avisar(`Respuesta enviada. Claude retoma ${formulario.dataset.caso}.`, 'ok');
+  });
+  contenedor.addEventListener('click', async (evento) => {
+    const pestana = evento.target.closest('.pestana-codigo');
+    const pausa = evento.target.closest('[data-pausa]');
+    const detener = evento.target.closest('#detener-auto');
+    const continuar = evento.target.closest('#continuar-auto');
+    const omitir = evento.target.closest('[data-omitir]');
+    const verPasos = evento.target.closest('[data-pasos]');
+    if (evento.target.closest('[data-ir-pregunta]')) {
+      const entrada = contenedor.querySelector('#preguntas-auto input');
+      entrada?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      entrada?.focus({ preventScroll: true });
+    }
+    if (verPasos) {
+      const caso = automatizacion.casos.find((item) => item.id === verPasos.dataset.pasos);
+      if (caso?.pregunta?.pasos?.length) abrirPasosVistos(caso.id, caso.pregunta.pasos);
+    }
+    if (pestana && codigoPorCapa.has(pestana.dataset.capa)) {
+      clearTimeout(escritura);
+      elegirPestana(pestana.dataset.capa);
+    }
+    if (pausa) await enviar('/api/automatizacion/pausa', { pausar: pausa.dataset.pausa === 'true', alFallar: pausa.dataset.alFallar });
+    if (detener && confirm('¿Detener la automatización?')) await conCarga(detener, '', () => api('POST', '/api/automatizacion/detener'));
+    if (omitir) await enviar('/api/automatizacion/respuesta', { caso: omitir.dataset.omitir, omitir: true });
+    if (continuar) {
+      await conCarga(continuar, 'Empezando…', async () => {
+        try {
+          const casos = automatizacion.casos.filter((caso) => caso.estado !== 'listo').map((caso) => caso.id);
+          const respuesta = await api('POST', '/api/automatizacion', { requerimiento, modulo: automatizacion.modulo, casos });
+          if (respuesta.automatizacion) automatizacion = respuesta.automatizacion;
+          actualizar();
+        } catch (error) {
+          avisar(error.message, 'falla');
+        }
+      });
+    }
+  });
+
+  actualizar();
+  const dejarDeEscuchar = escuchar((evento) => {
+    if (evento.tipo === 'automatizacion-codigo') {
+      escribirCodigo(evento.ruta, evento.texto ?? '');
+      return;
+    }
+    if (evento.tipo === 'paso' && !evento.padre && automatizacion.enCurso) {
+      mostrarPantalla(evento.captura ? `target/ui/${evento.captura}` : '', evento.titulo);
+      return;
+    }
+    if (evento.tipo !== 'automatizacion') return;
+    if (evento.error) {
+      avisar(evento.error, 'falla');
+      return;
+    }
+    if (evento.automatizacion?.requerimiento !== requerimiento) return;
+    automatizacion = evento.automatizacion;
+    actualizar();
+  });
+  return () => {
+    dejarDeEscuchar();
+    oficina.destruir();
+    imagenMini.removeAttribute('src');
+  };
+}

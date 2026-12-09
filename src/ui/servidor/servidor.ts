@@ -1,0 +1,198 @@
+import { spawn } from 'node:child_process';
+import * as fs from 'node:fs';
+import { createServer, type Server, type ServerResponse } from 'node:http';
+import * as path from 'node:path';
+import { estaDentro, RAIZ } from './archivos';
+import { avisos, ejecucionEnCurso, pestanasAbiertas, registrarEjecucion } from './ejecucion';
+import { registrarAprender } from './aprender';
+import { registrarAsistente } from './asistente';
+import { automatizacionEnCurso, registrarAutomatizacion } from './automatizacion';
+import { registrarDocumentos } from './documentos';
+import { registrarEnVivo } from './enVivo';
+import { registrarEvidencias } from './evidencias';
+import { registrarFeatures } from './features';
+import { copiarPlantilla, DIR_PLANTILLA } from './plantilla';
+import { registrarRequerimientos } from './requerimientos';
+import { Enrutador, responderError, responderJson } from './rutas';
+
+const PUERTO_PREDETERMINADO = 4321;
+const ESPERA_SIN_PESTANAS = 60_000;
+const ESPERA_INICIAL = 120_000;
+export const ARCHIVO_SERVIDOR = path.join(RAIZ, 'target', 'ui', 'servidor.json');
+
+export function debeApagarse(estado: { pestanas: number; ejecutando: boolean; sinPestanasDesde: number; ahora: number }): boolean {
+  return estado.pestanas === 0 && !estado.ejecutando && estado.ahora - estado.sinPestanasDesde > ESPERA_SIN_PESTANAS;
+}
+
+function apagarSinPestanas(cerrar: () => Promise<void>): void {
+  let sinPestanasDesde = Date.now() + ESPERA_INICIAL - ESPERA_SIN_PESTANAS;
+  setInterval(() => {
+    const ahora = Date.now();
+    const pestanas = pestanasAbiertas();
+    if (pestanas > 0) sinPestanasDesde = ahora;
+    if (!debeApagarse({ pestanas, ejecutando: Boolean(ejecucionEnCurso()) || automatizacionEnCurso(), sinPestanasDesde, ahora })) return;
+    fs.rmSync(ARCHIVO_SERVIDOR, { force: true });
+    void cerrar().finally(() => process.exit(0));
+  }, 5_000);
+}
+
+const TIPOS: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.woff2': 'font/woff2',
+  '.woff': 'font/woff',
+  '.pdf': 'application/pdf',
+  '.zip': 'application/zip',
+  '.md': 'text/plain; charset=utf-8',
+  '.txt': 'text/plain; charset=utf-8',
+};
+
+const DIR_WEB = fs.existsSync(path.join(__dirname, 'web', 'index.html')) ? path.join(__dirname, 'web') : path.join(__dirname, '..', 'web');
+
+const ESTATICOS: Array<[prefijo: string, carpeta: string]> = [
+  ['/iconos/', path.join(RAIZ, 'node_modules', 'lucide-static', 'icons')],
+  ['/fuentes/geist/', path.join(RAIZ, 'node_modules', '@fontsource', 'geist', 'files')],
+  ['/fuentes/geist-mono/', path.join(RAIZ, 'node_modules', '@fontsource', 'geist-mono', 'files')],
+  ['/target/', path.join(RAIZ, 'target')],
+  ['/', DIR_WEB],
+];
+
+function enviarArchivo(res: ServerResponse, ruta: string): boolean {
+  if (!fs.existsSync(ruta) || !fs.statSync(ruta).isFile()) return false;
+  res.writeHead(200, {
+    'Content-Type': TIPOS[path.extname(ruta).toLowerCase()] ?? 'application/octet-stream',
+    'Cache-Control': 'no-cache',
+  });
+  fs.createReadStream(ruta).pipe(res);
+  return true;
+}
+
+function servirEstatico(res: ServerResponse, pathname: string): boolean {
+  let decodificado: string;
+  try {
+    decodificado = decodeURIComponent(pathname);
+  } catch {
+    return false;
+  }
+  for (const [prefijo, carpeta] of ESTATICOS) {
+    if (!decodificado.startsWith(prefijo)) continue;
+    const relativa = decodificado.slice(prefijo.length) || 'index.html';
+    const ruta = path.resolve(carpeta, relativa);
+    if (estaDentro(carpeta, ruta) && enviarArchivo(res, ruta)) return true;
+  }
+  return false;
+}
+
+export function pedidoPropio(host: string | undefined, origen: string | undefined, puerto: number): boolean {
+  const propios = [`127.0.0.1:${puerto}`, `localhost:${puerto}`];
+  if (!host || !propios.includes(host)) return false;
+  return !origen || propios.some((propio) => origen === `http://${propio}`);
+}
+
+function crearEnrutador(): Enrutador {
+  const enrutador = new Enrutador();
+  enrutador.ruta('GET', '/api/salud', (_pedido, res) => responderJson(res, 200, { ok: true }));
+  registrarRequerimientos(enrutador);
+  registrarFeatures(enrutador);
+  registrarEjecucion(enrutador);
+  registrarEvidencias(enrutador);
+  registrarAsistente(enrutador);
+  registrarAutomatizacion(enrutador);
+  registrarEnVivo(enrutador);
+  registrarDocumentos(enrutador);
+  registrarAprender(enrutador);
+  return enrutador;
+}
+
+function escuchar(servidor: Server, puerto: number): Promise<number> {
+  return new Promise((resolver, rechazar) => {
+    const alFallar = (error: NodeJS.ErrnoException): void => {
+      servidor.off('listening', alEscuchar);
+      rechazar(error);
+    };
+    const alEscuchar = (): void => {
+      servidor.off('error', alFallar);
+      const direccion = servidor.address();
+      resolver(typeof direccion === 'object' && direccion ? direccion.port : puerto);
+    };
+    servidor.once('error', alFallar);
+    servidor.once('listening', alEscuchar);
+    servidor.listen(puerto, '127.0.0.1');
+  });
+}
+
+export async function iniciarServidor(puerto: number = PUERTO_PREDETERMINADO): Promise<{ puerto: number; cerrar(): Promise<void> }> {
+  const enrutador = crearEnrutador();
+  let puertoFinal = puerto;
+  const servidor = createServer((req, res) => {
+    if (!pedidoPropio(req.headers.host, req.headers.origin, puertoFinal)) {
+      return responderJson(res, 403, { error: 'Solo se aceptan pedidos del propio automatizador.' });
+    }
+    const url = new URL(req.url ?? '/', 'http://127.0.0.1');
+    void enrutador.manejar(req, res, url).then((atendido) => {
+      if (atendido) return;
+      if (url.pathname.startsWith('/api/')) return responderJson(res, 404, { error: 'No existe la ruta.' });
+      if (req.method === 'GET' && servirEstatico(res, url.pathname)) return;
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('No encontrado');
+    }).catch((error: unknown) => responderError(res, error));
+  });
+  for (let intento = 0; ; intento++) {
+    try {
+      puertoFinal = await escuchar(servidor, puerto === 0 ? 0 : puerto + intento);
+      break;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EADDRINUSE' || intento >= 20) throw error;
+    }
+  }
+  return {
+    puerto: puertoFinal,
+    cerrar: () => new Promise((resolver) => {
+      servidor.closeAllConnections();
+      servidor.close(() => resolver());
+    }),
+  };
+}
+
+function abrirEnNavegador(url: string): void {
+  const comando = process.platform === 'win32' ? 'cmd' : process.platform === 'darwin' ? 'open' : 'xdg-open';
+  const argumentos = process.platform === 'win32' ? ['/c', 'start', '', url] : [url];
+  spawn(comando, argumentos, { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+}
+
+if (require.main === module && process.argv.includes('--plantilla')) {
+  const { copiados, omitidos, instalar } = copiarPlantilla(DIR_PLANTILLA, RAIZ);
+  console.log(`Plantilla lista: ${copiados.length} archivos nuevos, ${omitidos.length} ya existían (no se tocaron).`);
+  console.log(instalar ? 'Falta instalar: npm install' : 'Las dependencias ya estaban en package.json.');
+} else if (require.main === module) {
+  const indicePuerto = process.argv.indexOf('--puerto');
+  iniciarServidor(indicePuerto > 0 ? Number(process.argv[indicePuerto + 1]) : PUERTO_PREDETERMINADO).then(({ puerto, cerrar }) => {
+    const url = `http://127.0.0.1:${puerto}/`;
+    if (process.argv.includes('--oculto')) {
+      avisos.once('reiniciar', () => void cerrar().then(() => {
+        const registro = fs.openSync(path.join(path.dirname(ARCHIVO_SERVIDOR), 'servidor.log'), 'a');
+        const guion = process.argv[1];
+        spawn(process.execPath, [...(guion.endsWith('.ts') ? ['--import', 'tsx'] : []), guion, '--oculto', '--sin-abrir', '--puerto', String(puerto)], {
+          cwd: RAIZ, detached: true, windowsHide: true, stdio: ['ignore', registro, registro],
+        }).unref();
+        process.exit(0);
+      }));
+      fs.mkdirSync(path.dirname(ARCHIVO_SERVIDOR), { recursive: true });
+      fs.writeFileSync(ARCHIVO_SERVIDOR, JSON.stringify({ puerto, pid: process.pid }));
+      apagarSinPestanas(cerrar);
+    }
+    console.log(`Runly abierto en ${url}`);
+    console.log(process.argv.includes('--oculto') ? 'Se apaga solo un minuto después de cerrar sus pestañas.' : 'Cierra esta ventana (o Ctrl+C) para apagarlo.');
+    const ruta = process.argv[process.argv.indexOf('--ruta') + 1] ?? '';
+    if (!process.argv.includes('--sin-abrir')) abrirEnNavegador(process.argv.includes('--ruta') && /^#\/[\w/?=-]*$/.test(ruta) ? url + ruta : url);
+  }).catch((error) => {
+    console.error('No se pudo iniciar el automatizador:', error);
+    process.exitCode = 1;
+  });
+}

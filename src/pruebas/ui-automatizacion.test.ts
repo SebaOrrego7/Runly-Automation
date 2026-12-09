@@ -1,0 +1,224 @@
+import assert from 'node:assert/strict';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import { after, before, test } from 'node:test';
+import { automatizar, estadoDeAutomatizacion, narrar, pasoFallido, pasosDelEscenario, pausar, preguntaDelTexto, responder } from '../ui/servidor/automatizacion';
+import { excelDePrueba } from './excelDePrueba';
+
+const REQUERIMIENTO = 'R9997';
+const temporal = fs.mkdtempSync(path.join(os.tmpdir(), 'automatizar-'));
+const claudeFalso = path.join(temporal, 'claude.js');
+const pruebasFalsas = path.join(temporal, 'pruebas.js');
+const registro = path.join(temporal, 'llamadas.txt');
+const conexionOk = async (): Promise<{ ok: boolean; mensaje: string }> => ({ ok: true, mensaje: '' });
+
+function limpiar(): void {
+  fs.rmSync(path.resolve('planillas', REQUERIMIENTO), { recursive: true, force: true });
+  fs.rmSync(path.resolve('src', 'features', REQUERIMIENTO), { recursive: true, force: true });
+  if (estadoDeAutomatizacion()?.requerimiento === REQUERIMIENTO) fs.rmSync(path.resolve('target', 'ui', 'automatizacion.json'), { force: true });
+}
+
+before(() => {
+  limpiar();
+  const carpeta = path.resolve('planillas', REQUERIMIENTO);
+  fs.mkdirSync(carpeta, { recursive: true });
+  fs.writeFileSync(path.join(carpeta, 'casos.xlsx'), excelDePrueba([
+    ['ID', 'Nombre', 'Pasos', 'Resultado esperado'],
+    ['CP001', 'Pasa a la primera', '1. Entrar', 'Ve el inicio'],
+    ['CP002', 'Pasa al corregir', '1. Entrar', 'Ve el inicio'],
+    ['CP003', 'Nunca pasa', '1. Entrar', 'Ve el inicio'],
+    ['CP004', 'Necesita ayuda', '1. Entrar', 'Ve el inicio'],
+    ['CP005', 'Ya automatizado', '1. Entrar', 'Ve el inicio'],
+  ]));
+  const features = path.resolve('src', 'features', REQUERIMIENTO, 'inicio');
+  fs.mkdirSync(features, { recursive: true });
+  fs.writeFileSync(path.join(features, 'ya.feature'), 'Feature: Ya hecho\n\n  @CP005 @inicio @R9997\n  Scenario: Ya automatizado\n');
+  fs.writeFileSync(claudeFalso, `
+const fs = require('fs');
+let entrada = '';
+process.stdin.on('data', (parte) => entrada += parte).on('end', () => {
+  const tipo = entrada.includes('La prueba del caso') ? 'corregir' : entrada.includes('Respuesta del usuario') ? 'responder' : 'escribir';
+  const reanuda = process.argv.includes('--resume') ? ' ↺' : '';
+  const modelo = process.argv[process.argv.indexOf('--model') + 1];
+  const caso = (entrada.match(/CP\\d+/) || ['?'])[0];
+  fs.appendFileSync(${JSON.stringify(registro)}, tipo + ' ' + caso + ' ' + modelo + reanuda + '\\n');
+  console.log(JSON.stringify({ type: 'system', subtype: 'init', session_id: 'sesion-' + caso }));
+  console.log(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Write', input: { file_path: 'src/pages/R/inicio/InicioPage.ts', content: 'linea 1\\nlinea 2' } }] } }));
+  const pregunta = caso === 'CP004' && !entrada.includes('Respuesta del usuario');
+  console.log(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, total_cost_usd: 0.01,
+    result: pregunta ? 'Revisé la pantalla.\\nPREGUNTA: Caso CP004, paso 1: no encuentro el botón "Nuevo". ¿Cambió de nombre?' : 'Listo',
+    usage: { input_tokens: 10, output_tokens: 5 } }));
+});`);
+  fs.writeFileSync(pruebasFalsas, `
+const fs = require('fs');
+const etiqueta = process.argv[process.argv.indexOf('--tags') + 1];
+const llamadas = fs.readFileSync(${JSON.stringify(registro)}, 'utf8');
+const pasa = etiqueta === '@CP001' || etiqueta === '@CP005' || etiqueta === '@CP004' || (etiqueta === '@CP002' && llamadas.includes('corregir CP002'));
+console.log(pasa ? '1 passed' : 'Error: no se encontró el botón Entrar');
+process.exit(pasa ? 0 : 1);`);
+});
+
+after(() => {
+  limpiar();
+  fs.rmSync(temporal, { recursive: true, force: true });
+});
+
+test('narra en palabras simples lo que hace el asistente', () => {
+  assert.equal(narrar({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Write', input: { file_path: 'src/pages/R1/inicio/InicioPage.ts' } }] } }), 'Escribiendo InicioPage.ts');
+  assert.equal(narrar({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'mcp__playwright__browser_snapshot', input: {} }] } }), 'Mirando la pantalla del sistema');
+  assert.equal(narrar({ type: 'system', subtype: 'init' }), null);
+});
+
+test('reconoce la pregunta al final de la respuesta', () => {
+  assert.equal(preguntaDelTexto('Revisé todo.\n**PREGUNTA:** ¿El botón se llama Crear?'), '¿El botón se llama Crear?');
+  assert.equal(preguntaDelTexto('Listo, todo pasa.'), null);
+});
+
+test('encuentra el número del paso Gherkin que falló y su captura', () => {
+  const eventos = [
+    { tipo: 'paso', estado: 'inicio', idPaso: 'a', titulo: 'Given entro' },
+    { tipo: 'paso', estado: 'inicio', idPaso: 'a1', padre: 'a', titulo: 'escribo el usuario' },
+    { tipo: 'paso', estado: 'fin', idPaso: 'a1', resultado: 'passed', captura: 'capturas/a1.jpg' },
+    { tipo: 'paso', estado: 'fin', idPaso: 'a', resultado: 'passed' },
+    { tipo: 'paso', estado: 'inicio', idPaso: 'b', titulo: 'When pulso Nuevo' },
+    { tipo: 'paso', estado: 'inicio', idPaso: 'c', padre: 'b', titulo: 'click' },
+    { tipo: 'paso', estado: 'fin', idPaso: 'c', resultado: 'failed', titulo: 'click' },
+    { tipo: 'paso', estado: 'fin', idPaso: 'b', resultado: 'failed', titulo: 'When pulso Nuevo', captura: 'capturas/b.jpg' },
+  ].map((evento) => JSON.stringify(evento)).join('\n');
+  assert.deepEqual(pasoFallido(eventos), { numero: 2, titulo: 'When pulso Nuevo', captura: 'capturas/b.jpg' });
+  assert.deepEqual(pasosDelEscenario(eventos), [
+    { numero: 1, titulo: 'Given entro', resultado: 'passed', captura: 'capturas/a1.jpg' },
+    { numero: 2, titulo: 'When pulso Nuevo', resultado: 'failed', captura: 'capturas/b.jpg' },
+  ]);
+});
+
+test('retoma sin volver a escribir lo que ya funciona; sigue la misma sesión entre casos, corrige con un modelo mejor, pregunta cuando no puede seguir y suma el gasto', async () => {
+  const trabajo = automatizar({
+    requerimiento: REQUERIMIENTO,
+    modulo: 'inicio',
+    alFallar: 'seguir',
+    comandoAsistente: [process.execPath, claudeFalso],
+    comandoPruebas: [process.execPath, pruebasFalsas],
+    comprobarConexion: conexionOk,
+  });
+  for (let espera = 0; espera < 200; espera++) {
+    const caso = estadoDeAutomatizacion()?.casos.find((item) => item.id === 'CP004');
+    if (caso?.estado === 'esperando') break;
+    await new Promise((resolver) => setTimeout(resolver, 50));
+  }
+  const esperando = estadoDeAutomatizacion()?.casos.find((item) => item.id === 'CP004');
+  assert.equal(esperando?.estado, 'esperando');
+  assert.match(esperando?.pregunta?.texto ?? '', /no encuentro el botón "Nuevo"/);
+  assert.equal(esperando?.pregunta?.pasosExcel, '1. Entrar');
+  await new Promise((resolver) => setTimeout(resolver, 300));
+  assert.equal(estadoDeAutomatizacion()?.casos.find((item) => item.id === 'CP005')?.estado, 'pendiente');
+  responder('CP004', 'Ahora se llama Crear');
+  assert.notEqual(estadoDeAutomatizacion()?.casos.find((item) => item.id === 'CP004')?.estado, 'esperando');
+  const estado = await trabajo;
+  assert.equal(estado.enCurso, false);
+  assert.deepEqual(estado.casos.map((caso) => [caso.id, caso.estado]), [
+    ['CP001', 'listo'], ['CP002', 'listo'], ['CP003', 'fallo'], ['CP004', 'listo'], ['CP005', 'listo'],
+  ]);
+  assert.equal(estado.casos[4].intentos, 0);
+  assert.match(estado.casos[2].motivo ?? '', /no se encontró el botón Entrar/);
+  assert.ok(estado.costo > 0.05 && estado.tokens > 0);
+  assert.deepEqual(estado.archivos, [{ ruta: 'src/pages/R/inicio/InicioPage.ts', caso: 'CP004', lineas: 16 }]);
+  const llamadas = fs.readFileSync(registro, 'utf8').trim().split('\n');
+  assert.deepEqual(llamadas, [
+    'escribir CP001 sonnet',
+    'escribir CP002 sonnet ↺', 'corregir CP002 sonnet ↺',
+    'escribir CP003 sonnet ↺', 'corregir CP003 sonnet ↺', 'corregir CP003 opus ↺',
+    'escribir CP004 sonnet ↺', 'responder CP004 sonnet ↺',
+  ]);
+});
+
+test('si el sistema no responde pausa, y al seguir vuelve a probar sin pedirle a Claude que reescriba', async () => {
+  fs.writeFileSync(registro, '');
+  const sinVpn = path.join(temporal, 'sin-vpn.js');
+  const marca = path.join(temporal, 'ya-cayo');
+  fs.writeFileSync(sinVpn, `
+const fs = require('fs');
+if (!fs.existsSync(${JSON.stringify(marca)})) {
+  fs.writeFileSync(${JSON.stringify(marca)}, '1');
+  console.log('Error: page.goto: net::ERR_NAME_NOT_RESOLVED at https://qa.ejemplo.cl');
+  process.exit(1);
+}
+console.log('1 passed');`);
+  const trabajo = automatizar({
+    requerimiento: REQUERIMIENTO,
+    modulo: 'inicio',
+    casos: ['CP001'],
+    comandoAsistente: [process.execPath, claudeFalso],
+    comandoPruebas: [process.execPath, sinVpn],
+    comprobarConexion: conexionOk,
+  });
+  for (let espera = 0; espera < 200 && !estadoDeAutomatizacion()?.pausa; espera++) await new Promise((resolver) => setTimeout(resolver, 50));
+  const pausada = estadoDeAutomatizacion();
+  assert.match(pausada?.pausa ?? '', /VPN/);
+  assert.equal(pausada?.casos[0].estado, 'pendiente');
+  pausar(false);
+  const estado = await trabajo;
+  assert.equal(estado.casos[0].estado, 'listo');
+  assert.equal(estado.pausa, undefined);
+  assert.deepEqual(fs.readFileSync(registro, 'utf8').trim().split('\n'), ['escribir CP001 sonnet']);
+});
+
+test('revisa la conexión antes de empezar: sin VPN pausa sin gastar en Claude, y al seguir vuelve a revisar', async () => {
+  fs.writeFileSync(registro, '');
+  let revisiones = 0;
+  const trabajo = automatizar({
+    requerimiento: REQUERIMIENTO,
+    modulo: 'inicio',
+    casos: ['CP002'],
+    comandoAsistente: [process.execPath, claudeFalso],
+    comandoPruebas: [process.execPath, pruebasFalsas],
+    comprobarConexion: async () => (++revisiones === 1
+      ? { ok: false, mensaje: 'SIN CONEXIÓN: No se encuentra la dirección. Conéctate a la VPN.\nURL: https://qa' }
+      : { ok: true, mensaje: '' }),
+  });
+  for (let espera = 0; espera < 200 && !estadoDeAutomatizacion()?.pausa; espera++) await new Promise((resolver) => setTimeout(resolver, 20));
+  assert.equal(estadoDeAutomatizacion()?.pausa, 'No se encuentra la dirección. Conéctate a la VPN.');
+  assert.equal(fs.readFileSync(registro, 'utf8'), '');
+  pausar(false);
+  await trabajo;
+  assert.equal(revisiones, 2);
+  assert.notEqual(fs.readFileSync(registro, 'utf8'), '');
+});
+
+test('sin VPN reintenta sola la conexión y sigue cuando vuelve, sin apretar Seguir', async () => {
+  fs.writeFileSync(registro, '');
+  let revisiones = 0;
+  const final = await automatizar({
+    requerimiento: REQUERIMIENTO,
+    modulo: 'inicio',
+    casos: ['CP002'],
+    comandoAsistente: [process.execPath, claudeFalso],
+    comandoPruebas: [process.execPath, pruebasFalsas],
+    reintentoConexion: 50,
+    comprobarConexion: async () => (++revisiones < 3
+      ? { ok: false, mensaje: 'SIN CONEXIÓN: Sin conexión. Revisa tu internet o la VPN.' }
+      : { ok: true, mensaje: '' }),
+  });
+  assert.equal(revisiones, 3);
+  assert.equal(final.pausa, undefined);
+  assert.notEqual(fs.readFileSync(registro, 'utf8'), '');
+});
+
+test('si un caso falla pausa antes de seguir con los demás, y "seguir sin pausar" ya no vuelve a pausar', async () => {
+  fs.writeFileSync(registro, '');
+  const trabajo = automatizar({
+    requerimiento: REQUERIMIENTO,
+    modulo: 'inicio',
+    casos: ['CP003', 'CP005'],
+    comandoAsistente: [process.execPath, claudeFalso],
+    comandoPruebas: [process.execPath, pruebasFalsas],
+    comprobarConexion: conexionOk,
+  });
+  for (let espera = 0; espera < 1500 && !estadoDeAutomatizacion()?.pausa; espera++) await new Promise((resolver) => setTimeout(resolver, 20));
+  assert.match(estadoDeAutomatizacion()?.pausa ?? '', /CP003 falló/);
+  assert.equal(estadoDeAutomatizacion()?.casos.find((caso) => caso.id === 'CP005')?.estado, 'pendiente');
+  pausar(false, 'seguir');
+  const final = await trabajo;
+  assert.deepEqual(final.casos.map((caso) => [caso.id, caso.estado]), [['CP003', 'fallo'], ['CP005', 'listo']]);
+});
