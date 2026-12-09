@@ -12,23 +12,26 @@ export interface EstadoAsistente {
   plan: string;
 }
 
-function buscarEnPath(nombre: string): string | null {
+function buscarEnPath(nombre: string): string[] {
   const resultado = spawnSync(process.platform === 'win32' ? 'where' : 'which', [nombre], { encoding: 'utf8', windowsHide: true });
-  const primera = resultado.status === 0 ? resultado.stdout.split(/\r?\n/).find((linea) => linea.trim()) : undefined;
-  return primera?.trim() ?? null;
+  return resultado.status === 0 ? resultado.stdout.split(/\r?\n/).map((linea) => linea.trim()).filter(Boolean) : [];
+}
+
+export function elegirClaude(rutas: string[], plataforma: NodeJS.Platform = process.platform): string[] | null {
+  for (const ruta of rutas) {
+    if (plataforma !== 'win32' || /\.exe$/i.test(ruta)) return [ruta];
+    const paquete = path.join(path.dirname(ruta), 'node_modules', '@anthropic-ai', 'claude-code');
+    const programa = path.join(paquete, 'bin', 'claude.exe');
+    if (fs.existsSync(programa)) return [programa];
+    const cli = path.join(paquete, 'cli.js');
+    if (fs.existsSync(cli)) return [process.execPath, cli];
+  }
+  return null;
 }
 
 export function comandoClaude(): string[] | null {
   const local = path.join(os.homedir(), '.local', 'bin', process.platform === 'win32' ? 'claude.exe' : 'claude');
-  const ejecutable = buscarEnPath('claude') ?? (fs.existsSync(local) ? local : null);
-  if (!ejecutable) return null;
-  if (/\.(cmd|bat)$/i.test(ejecutable)) {
-    const carpeta = path.dirname(ejecutable);
-    const cli = [path.join(carpeta, 'node_modules', '@anthropic-ai', 'claude-code', 'cli.js'), path.join(carpeta, '..', 'lib', 'node_modules', '@anthropic-ai', 'claude-code', 'cli.js')]
-      .find((ruta) => fs.existsSync(ruta));
-    return cli ? [process.execPath, cli] : null;
-  }
-  return [ejecutable];
+  return elegirClaude([...buscarEnPath('claude'), ...(fs.existsSync(local) ? [local] : [])]);
 }
 
 function correrClaude(comando: string[], argumentos: string[]): { ok: boolean; salida: string } {

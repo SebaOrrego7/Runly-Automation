@@ -9,6 +9,7 @@ import { listarDocumentos } from './documentos';
 import { abrirNavegadorDeClaude, limpiarEnVivo, type NavegadorDeClaude } from './enVivo';
 import { ARCHIVO_EVENTOS, avisos, ejecucionEnCurso, ejecutar, revisarConexion } from './ejecucion';
 import { nuevoEscenarioDesdeCaso } from './gherkin';
+import { configuracionMcp } from './mcp';
 import { casosConEstado } from './requerimientos';
 import { type Enrutador, ErrorDeUsuario, leerJson, responderJson } from './rutas';
 
@@ -212,7 +213,7 @@ function documentosDelRequerimiento(requerimiento: string): string[] {
   if (documentos.length === 0) return [];
   const lista = documentos.slice(0, 60).map((nombre) => `- ${nombre}`).join('\n');
   const resto = documentos.length > 60 ? `\n… y ${documentos.length - 60} más` : '';
-  return [`Documentos del requerimiento en planillas/${requerimiento}/documentos/ (EVP, archivos de carga y más). Si un paso pide subir o usar un archivo, o falta información, búscalo ahí antes de preguntar. Esa carpeta no se sube al repositorio: si la prueba usa un archivo de ahí, cópialo a src/resources/archivos/${requerimiento}/ y úsalo desde esa ruta.\n${lista}${resto}`];
+  return [`Documentos del requerimiento en planillas/${requerimiento}/documentos/ (requerimiento, archivos de carga y más). Si un paso pide subir o usar un archivo, o falta información, búscalo ahí antes de preguntar. Esa carpeta no se sube al repositorio: si la prueba usa un archivo de ahí, cópialo a src/resources/archivos/${requerimiento}/ y úsalo desde esa ruta.\n${lista}${resto}`];
 }
 
 function notasPendientes(): string[] {
@@ -387,9 +388,7 @@ function argumentosDeClaude(modelo: string): string[] {
   const argumentos = ['-p', '--output-format', 'stream-json', '--verbose', '--model', modelo, '--permission-mode', 'acceptEdits',
     '--setting-sources', 'project', '--disable-slash-commands', '--tools', HERRAMIENTAS.join(','), '--allowedTools', PERMITIDAS.join(','),
     '--disallowedTools', [...SIN_USO, 'Yield'].join(',')];
-  if (mcpEnVivo) return [...argumentos, '--strict-mcp-config', '--mcp-config', mcpEnVivo];
-  const mcp = path.join(RAIZ, '.mcp.json');
-  return fs.existsSync(mcp) ? [...argumentos, '--strict-mcp-config', '--mcp-config', mcp] : [...argumentos, '--strict-mcp-config'];
+  return [...argumentos, '--strict-mcp-config', '--mcp-config', mcpEnVivo ?? configuracionMcp()];
 }
 
 function devolverALaCola(caso: CasoAutomatizado): void {
@@ -444,7 +443,7 @@ async function trabajarCaso(caso: CasoAutomatizado, entradaInicial: string, opci
     entrada = [
       `La prueba del caso ${caso.id} falló${resultado.fallido ? ` en el paso ${resultado.fallido.numero}: ${resultado.fallido.titulo}` : ''}. Salida:`,
       resultado.salida.slice(-3000),
-      'Corrige la causa (si ayuda, usa la skill revisar-falla) y comprueba con `npx bddgen`. No ejecutes las pruebas.',
+      'Corrige la causa y comprueba con `npx bddgen`. No ejecutes las pruebas.',
       REGLA_PREGUNTA,
       ...notasPendientes(),
     ].join('\n\n');
@@ -523,10 +522,7 @@ export async function automatizar(opciones: Opciones): Promise<Automatizacion> {
 async function prepararNavegador(): Promise<NavegadorDeClaude | null> {
   try {
     const navegador = await abrirNavegadorDeClaude(modoVivo);
-    const base = JSON.parse(fs.readFileSync(path.join(RAIZ, '.mcp.json'), 'utf8'));
-    const playwright = base.mcpServers?.playwright;
-    if (playwright) playwright.args = [...(playwright.args ?? []), '--cdp-endpoint', navegador.endpoint];
-    mcpEnVivo = JSON.stringify(base);
+    mcpEnVivo = configuracionMcp(navegador.endpoint);
     return navegador;
   } catch {
     return null;

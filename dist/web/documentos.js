@@ -4,14 +4,14 @@ import { icono, pintarIconos } from './iconos.js';
 export function campoDocumentos() {
   return `<label class="subir-zip">
     <span class="icono-zip">${icono('folder-archive')}</span>
-    <span class="texto-zip"><strong>Documentos del requerimiento</strong><span class="estado-zip">Opcional · el .zip con el EVP y los archivos de carga</span></span>
+    <span class="texto-zip"><strong>Documentos del requerimiento</strong><span class="estado-zip">Opcional · el .zip con el requerimiento y los archivos de carga</span></span>
     <span class="boton boton-fantasma">Elegir .zip</span>
     <input type="file" accept=".zip" class="oculto-visual">
   </label>`;
 }
 
 export function botonDocumentos() {
-  return `<label class="boton boton-zip" title="Sube el .zip del requerimiento (EVP, archivos de carga)">
+  return `<label class="boton boton-zip" title="Sube el .zip del requerimiento (documentos y archivos de carga)">
     ${icono('folder-archive')}Documentos<span class="estado-zip"></span>
     <input type="file" accept=".zip" class="oculto-visual">
   </label>`;

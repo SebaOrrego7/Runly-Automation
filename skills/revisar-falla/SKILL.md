@@ -32,7 +32,7 @@ el antiguo.
 | `Tiempo agotado esperando` | Opción o estado que no llega | Datos del ambiente y esperas |
 | `Missing step definitions` (bddgen) | Pasos sin definir | `src/steps/`; el texto del paso debe coincidir |
 | `Multiple step definitions` | Paso repetido | Dejar una sola definición en `src/steps/` |
-| `403` de CloudFront en la captura | Navegador sin ventana bloqueado | Ejecutar sin `--headless` |
+| `403` en la captura | Navegador sin ventana bloqueado | Ejecutar sin `--headless` |
 
 ## Responder
 

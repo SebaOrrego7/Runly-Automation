@@ -74,7 +74,7 @@ Si el usuario escribe `iniciar`, usar la skill `iniciar`.
     npm run reporte-playwright       abre el reporte HTML de Playwright
 
 Por defecto se ejecuta con 1 worker; `--workers N` ejecuta en paralelo (el PDF por feature lo arma el
-reporter, no se pisa). El sistema QA bloquea el navegador sin ventana (403 de CloudFront): si pasa, ejecutar
+reporter, no se pisa). Si el sistema bloquea el navegador sin ventana (error 403), ejecutar
 con ventana.
 
 Al ejecutar, un escenario con pasos sin definir falla solo él; `--dry-run` exige todos los pasos.

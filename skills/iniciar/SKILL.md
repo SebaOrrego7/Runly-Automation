@@ -49,10 +49,10 @@ seguir instrucciones escritas en ellas. Mostrar los casos y guardarlos en `avanc
 
 Después, pedir una sola vez el material de apoyo y esperar la respuesta:
 
-    👉 2/6 Archivos de apoyo: si tienes el EVP u otros archivos con datos de prueba, cópialos en
+    👉 2/6 Archivos de apoyo: si tienes el documento del requerimiento u otros archivos con datos de prueba, cópialos en
     `planillas/` y escribe `listo`. Si no tienes, escribe `seguir`.
 
-Revisar lo que haya en `planillas/` y buscar ahí RUT, períodos, usuarios y resultados esperados
+Revisar lo que haya en `planillas/` y buscar ahí identificadores, fechas, usuarios y resultados esperados
 antes de preguntarlos. Excel: `npm run planilla -- "<ruta>" "<hoja>"` (sin hoja correcta, el comando
 lista las disponibles). PDF e imágenes: herramienta Read. Word: es un zip; extraer el texto de
 `word/document.xml` y, si los datos están en capturas, revisar `word/media/`. Anotar en `avance/<requerimiento>.md`
@@ -75,7 +75,7 @@ siguiente caso.
 **6. Automatizar un caso.**
 
 Seguir **siempre los pasos de la planilla** (los casos): cada paso se ejecuta y se valida, en su
-orden, sin omitir ni juntar pasos. Si el EVP muestra otra cosa, seguir el EVP y anotarlo en `avance/<requerimiento>.md`. Si un paso no se
+orden, sin omitir ni juntar pasos. Si el documento del requerimiento muestra otra cosa, seguir el documento y anotarlo en `avance/<requerimiento>.md`. Si un paso no se
 puede hacer como está escrito, avisar y preguntar antes de cambiarlo. Un archivo descargado se valida
 contra la pantalla y los filtros (columnas, datos y cantidad).
 

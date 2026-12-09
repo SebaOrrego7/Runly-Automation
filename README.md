@@ -8,7 +8,7 @@ Necesitas Node.js 22 o superior, Google Chrome y Claude Code.
 
 ## Instalar
 
-    /plugin marketplace add TU_USUARIO/TU_REPOSITORIO
+    /plugin marketplace add SebaOrrego7/Runly-Automation
     /plugin install runly@runly
 
 Después, en la carpeta de tu repositorio, escribe `/runly`.
