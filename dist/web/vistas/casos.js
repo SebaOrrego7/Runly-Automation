@@ -10,7 +10,7 @@ export const ESTADOS = {
   'falló': { icono: 'circle-x', clase: 'falla', etiqueta: 'Falló' },
   'falta automatizar': { icono: 'pencil', clase: 'pendiente', etiqueta: 'Falta automatizar' },
   'sin ejecutar': { icono: 'circle', clase: 'neutro', etiqueta: 'Sin ejecutar' },
-  'sin escenario': { icono: 'circle-dashed', clase: 'neutro', etiqueta: 'Sin escenario' },
+  'sin escenario': { icono: 'circle-dashed', clase: 'neutro', etiqueta: 'Sin prueba' },
   'no automatizable': { icono: 'ban', clase: 'neutro', etiqueta: 'No automatizable' },
   'defecto conocido': { icono: 'bug', clase: 'pendiente', etiqueta: 'Defecto conocido' },
 };
@@ -35,16 +35,16 @@ function siguientePaso(datos, requerimiento) {
     contenido = [icono('file-spreadsheet'), 'El Excel no tiene casos con las columnas elegidas', 'Vuelve a subirlo y elige las columnas correctas.',
       `<a class="boton boton-primario" href="#/">${icono('file-up')}Subir otra vez</a>`];
   } else if (sinEscenario.length) {
-    contenido = [icono('pencil'), `Crea el escenario de ${esc(sinEscenario[0].id)}`,
-      `${sinEscenario.length === 1 ? 'Es el último caso' : `Quedan ${sinEscenario.length} casos`} sin escenario. Se arma con lo que dice el Excel; tú solo lo revisas.`,
-      `<a class="boton boton-primario boton-grande" href="#/req/${enlaceReq}/editor?caso=${encodeURIComponent(sinEscenario[0].id)}">Crear escenario${icono('arrow-right')}</a>`];
+    contenido = [icono('pencil'), `Crea la prueba de ${esc(sinEscenario[0].id)}`,
+      `${sinEscenario.length === 1 ? 'Es el último caso' : `Quedan ${sinEscenario.length} casos`} sin prueba. Se arma con lo que dice el Excel; tú solo la revisas.`,
+      `<a class="boton boton-primario boton-grande" href="#/req/${enlaceReq}/editor?caso=${encodeURIComponent(sinEscenario[0].id)}">Crear prueba${icono('arrow-right')}</a>`];
   } else if (faltan.length) {
     contenido = [icono('terminal'), 'Pide a Claude que automatice los pasos nuevos',
       `${faltan.length} ${faltan.length === 1 ? 'caso tiene' : 'casos tienen'} pasos marcados "Falta automatizar". En Claude escribe <code>/iniciar</code> y él los implementa.`,
       `<button class="boton boton-primario boton-grande" type="button" data-copiar="/iniciar">${icono('check')}Copiar /iniciar</button>`];
   } else if (pendientes.length) {
     contenido = [icono('play'), 'Ejecuta las pruebas',
-      `${pendientes.length} ${pendientes.length === 1 ? 'caso está listo' : 'casos están listos'} para ejecutar. Antes, revisa la conexión arriba a la derecha.`,
+      `${pendientes.length} ${pendientes.length === 1 ? 'caso está listo' : 'casos están listos'} para ejecutar. Antes, confirma que la conexión esté en verde (arriba a la derecha).`,
       `<button class="boton boton-primario boton-grande" type="button" data-ejecutar="@${esc(requerimiento)}">${icono('play')}Ejecutar todo</button>`];
   } else {
     contenido = [icono('circle-check', 'ok'), '¡Todos los casos pasaron!', 'La evidencia quedó en PDF y en el reporte Allure.',
@@ -118,7 +118,7 @@ function panelVivo() {
   const fallidos = escenarios.filter((escenario) => !['passed', 'skipped', 'en curso'].includes(escenario.estado));
   const celebrar = !vivo.ejecutando && vivo.resultado === 'passed' && !vivo.celebrado;
   if (celebrar) vivo.celebrado = true;
-  const titulo = sinEscenarios ? 'La ejecución terminó sin escenarios' : vivo.ejecutando ? 'Ejecución en curso' : vivo.resultado === 'passed' ? 'Última ejecución: pasó' : 'Última ejecución';
+  const titulo = sinEscenarios ? 'La ejecución terminó sin pruebas' : vivo.ejecutando ? 'Ejecución en curso' : vivo.resultado === 'passed' ? 'Última ejecución: pasó' : 'Última ejecución';
   const bloques = escenarios.map((escenario) => {
     const abierto = escenario.estado !== 'passed' || (vivo.ejecutando && escenarios.length === 1);
     return `<details class="escenario-vivo" ${abierto ? 'open' : ''}>
@@ -134,7 +134,7 @@ function panelVivo() {
   const iconoTitulo = vivo.ejecutando ? spinner('chico') : vivo.resultado === 'passed' ? icono('circle-check', 'ok') : '';
   return `<section class="tarjeta panel-vivo ${celebrar ? 'celebrar' : ''} ${vivo.ejecutando ? 'en-curso' : ''}" aria-labelledby="titulo-vivo">
     <div class="panel-cabeza"><h2 id="titulo-vivo">${iconoTitulo}${titulo}</h2>
-      <span class="texto-suave">${vivo.terminados} de ${vivo.total || escenarios.length} escenarios</span></div>
+      <span class="texto-suave">${vivo.terminados} de ${vivo.total || escenarios.length} pruebas</span></div>
     <progress class="avance" max="${Math.max(vivo.total, 1)}" value="${vivo.terminados}" aria-labelledby="titulo-vivo"></progress>
     ${errores}${bloques}
     <details class="consola" ${sinEscenarios ? 'open' : ''}><summary>${icono('terminal')}Salida de la consola</summary><pre>${esc(vivo.consola || 'Sin salida todavía.')}</pre></details>
@@ -155,8 +155,8 @@ function detalleCaso(caso, requerimiento, datos) {
         ${escenario.fecha ? `<a href="${rutaArchivo(rutaDelPdf(escenario))}" target="_blank">PDF</a>` : ''}
       </div></li>`).join('');
   const crear = caso.escenarios.length === 0
-    ? `<a class="boton boton-primario" href="#/req/${encodeURIComponent(requerimiento)}/editor?caso=${encodeURIComponent(caso.id)}">${icono('plus')}Crear escenario</a>`
-    : `<button class="boton boton-primario" type="button" data-ejecutar="@${esc(caso.id)}" ${vivo.ejecutando ? 'disabled' : ''}>${icono('play')}Ejecutar caso</button>`;
+    ? `<a class="boton" href="#/req/${encodeURIComponent(requerimiento)}/editor?caso=${encodeURIComponent(caso.id)}">${icono('plus')}Crear prueba</a>`
+    : `<button class="boton" type="button" data-ejecutar="@${esc(caso.id)}" ${vivo.ejecutando ? 'disabled' : ''}>${icono('play')}Ejecutar caso</button>`;
   return `<section class="tarjeta detalle" aria-labelledby="titulo-caso">
     <div class="detalle-cabeza">
       <div class="detalle-titulo">
@@ -204,7 +204,7 @@ export async function vistaCasos(contenedor, requerimiento, parametros) {
   let ultimoSiguiente = '';
   const pintarCifras = () => {
     contenedor.querySelector('#filtros').innerHTML = FILTROS.map(([valor, etiqueta, nombre, clase]) =>
-      `<label class="cifra"><input type="radio" name="filtro" value="${valor}" ${valor === filtro ? 'checked' : ''} class="oculto-visual"><span class="numero">${totales(valor)}</span><span class="cifra-etiqueta ${clase}">${icono(nombre)}${etiqueta}</span></label>`).join('');
+      `<label class="cifra"><input type="radio" name="filtro" value="${valor}" ${valor === filtro ? 'checked' : ''} class="oculto-visual"><span class="cifra-etiqueta ${clase}">${icono(nombre)}${etiqueta}</span><span class="numero">${totales(valor)}</span></label>`).join('');
     const siguiente = siguientePaso(datos, requerimiento);
     if (siguiente !== ultimoSiguiente) contenedor.querySelector('#siguiente').innerHTML = siguiente;
     ultimoSiguiente = siguiente;
@@ -224,7 +224,7 @@ export async function vistaCasos(contenedor, requerimiento, parametros) {
   const pintarBoton = () => {
     contenedor.querySelector('#boton-ejecucion').innerHTML = vivo.ejecutando
       ? `<button class="boton boton-peligro" type="button" id="detener">${icono('square')}Detener</button>`
-      : `${conClaude() && datos.casos.some((caso) => !['pasó', 'no automatizable', 'defecto conocido'].includes(caso.estado)) ? `<button class="boton boton-primario" type="button" id="automatizar">${icono('sparkles')}Automatizar con Claude</button>` : ''}<button class="boton" type="button" data-ejecutar="@${esc(requerimiento)}">${icono('play')}Ejecutar todo</button>`;
+      : `${conClaude() && datos.casos.some((caso) => !['pasó', 'no automatizable', 'defecto conocido'].includes(caso.estado)) ? `<button class="boton" type="button" id="automatizar">${icono('sparkles')}Automatizar con Claude</button>` : ''}<button class="boton" type="button" data-ejecutar="@${esc(requerimiento)}">${icono('play')}Ejecutar todo</button>`;
   };
 
   let pendiente = false;
@@ -297,6 +297,7 @@ export async function vistaCasos(contenedor, requerimiento, parametros) {
     const ejecutar = evento.target.closest('[data-ejecutar]');
     if (ejecutar) {
       ejecutar.disabled = true;
+      if (JSON.parse(sessionStorage.getItem('conexion') ?? 'null')?.ok === false) avisar('La última revisión de conexión falló. Si el sistema no abre, revisa la VPN.', 'falla');
       try {
         await api('POST', '/api/ejecutar', { tags: ejecutar.dataset.ejecutar, headless: localStorage.getItem('sinVentana') === 'true' });
         contenedor.querySelector('#vivo').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });

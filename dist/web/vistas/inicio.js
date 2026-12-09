@@ -1,6 +1,6 @@
 import { api, avisar, conCarga, esc, ErrorApi, spinner, subirExcel } from '../api.js';
 import { activarDocumentos, campoDocumentos } from '../documentos.js';
-import { conClaude } from '../asistente.js';
+import { conClaude, elegirAsistente } from '../asistente.js';
 import { icono, pintarIconos } from '../iconos.js';
 import { marcarPaso } from '../pasos.js';
 import { iniciarRecorrido, recorridoVisto } from '../recorrido.js';
@@ -29,7 +29,7 @@ function filaRequerimiento(requerimiento) {
   return `<li><a class="fila-req" href="#/req/${encodeURIComponent(requerimiento.nombre)}">
     <span class="chip chip-req">${esc(requerimiento.nombre)}</span>
     <span class="fila-req-texto"><strong>${esc(requerimiento.titulo || requerimiento.archivo || 'Sin Excel')}</strong>${detalle}</span>
-    <span class="anillo" style="--valor: ${avance}" role="img" aria-label="${avance}% de los casos pasaron"><span>${avance}%</span></span>
+    <span class="avance-req ${avance === 100 ? 'completo' : ''}">${pasaron} de ${requerimiento.total}</span>
     ${icono('arrow-right', 'flecha')}
   </a></li>`;
 }
@@ -69,15 +69,15 @@ function confirmacion(resultado) {
       <p>Revisa que cada dato venga de la columna correcta. Normalmente ya está bien.</p>
       <div class="rejilla-campos">${campos}</div>
       ${resultado.urls?.length ? `<label class="campo">URL del sistema (sale del Excel)<select name="url">${resultado.urls.map((url) => `<option>${esc(url)}</option>`).join('')}<option value="">No cambiarla</option></select></label>` : ''}
-      <label class="campo">Módulo donde se crean los escenarios<input name="modulo" value="general" autocomplete="off"></label>
+      <label class="campo">Módulo (carpeta) donde se guardan las pruebas<input name="modulo" value="general" autocomplete="off"></label>
       ${campoDocumentos()}
       <div class="acciones acciones-paso">
         <a class="boton boton-volver boton-grande" href="#/">${icono('arrow-left')}Volver</a>
         <button class="boton" type="submit" value="revisar">Revisar uno por uno</button>
         ${conClaude()
-          ? `<button class="boton" type="submit" value="todos">Crear los ${resultado.total} escenarios</button>
+          ? `<button class="boton" type="submit" value="todos">Crear las ${resultado.total} pruebas</button>
         <button class="boton boton-primario boton-grande" type="submit" value="claude">${icono('sparkles')}Automatizar con Claude</button>`
-          : `<button class="boton boton-primario boton-grande" type="submit" value="todos">Crear los ${resultado.total} escenarios${icono('arrow-right')}</button>`}
+          : `<button class="boton boton-primario boton-grande" type="submit" value="todos">Crear las ${resultado.total} pruebas${icono('arrow-right')}</button>`}
       </div>
     </form>
   </section>`;
@@ -101,7 +101,13 @@ export async function vistaInicio(contenedor, parametros = new URLSearchParams()
       <h1 id="titulo-inicio">Empecemos por el Excel de casos</h1>
       <p class="texto-suave">Súbelo y te guiamos paso a paso hasta ejecutar las pruebas con su evidencia.</p>
       <div id="paso-carga" class="paso-carga">${zonaDeCarga()}</div>
+      <ol class="camino-resultado" aria-label="Qué obtienes">
+        <li>${icono('file-spreadsheet')}Tu Excel de casos</li><li class="separador-camino" aria-hidden="true">${icono('arrow-right')}</li>
+        <li>${icono('list-checks')}Pruebas en Dado / Cuando / Entonces</li><li class="separador-camino" aria-hidden="true">${icono('arrow-right')}</li>
+        <li>${icono('file-text')}PDF con una captura por paso</li>
+      </ol>
       ${recorridoVisto() ? '' : `<button class="enlace-boton primera-vez" type="button" id="ver-recorrido">${icono('route')}¿Primera vez? Mira el recorrido de 1 minuto</button>`}
+      ${conClaude() ? '' : `<button class="enlace-boton primera-vez" type="button" id="usar-claude">${icono('sparkles')}¿Quieres que Claude automatice los casos? Actívalo aquí</button>`}
     </section>
     <section class="recientes" id="recientes" aria-labelledby="titulo-recientes" hidden>
       <h2 id="titulo-recientes">${icono('history')}O sigue con uno que ya empezaste</h2>
@@ -114,6 +120,11 @@ export async function vistaInicio(contenedor, parametros = new URLSearchParams()
     evento.currentTarget.remove();
     iniciarRecorrido();
   });
+  contenedor.querySelector('#usar-claude')?.addEventListener('click', async () => {
+    await elegirAsistente();
+    document.getElementById('modo-actual').textContent = conClaude() ? 'Con Claude' : 'Sin asistente';
+    await vistaInicio(contenedor, parametros);
+  });
 
   async function cargarLista() {
     try {
@@ -121,7 +132,9 @@ export async function vistaInicio(contenedor, parametros = new URLSearchParams()
       contenedor.querySelector('#lista-req').innerHTML = requerimientos.map(filaRequerimiento).join('');
       contenedor.querySelector('#recientes').hidden = requerimientos.length === 0;
     } catch (error) {
-      avisar(`No se pudieron leer los requerimientos: ${error.message}`, 'falla');
+      contenedor.querySelector('#recientes').hidden = false;
+      contenedor.querySelector('#lista-req').innerHTML = `<li class="tarjeta tarjeta-error" role="alert">${icono('triangle-alert')}<div><strong>No se pudieron leer tus requerimientos</strong><p>${esc(error.message)}</p><button class="boton" type="button" id="reintentar-lista">${icono('refresh-cw')}Reintentar</button></div></li>`;
+      contenedor.querySelector('#reintentar-lista').addEventListener('click', cargarLista);
     }
     pintarIconos(contenedor);
   }
@@ -137,13 +150,13 @@ export async function vistaInicio(contenedor, parametros = new URLSearchParams()
       const boton = evento.submitter;
       try {
         let destino = `#/req/${encodeURIComponent(resultado.requerimiento)}`;
-        await conCarga(boton, boton.value === 'todos' ? 'Creando escenarios…' : boton.value === 'claude' ? 'Preparando a Claude…' : 'Guardando…', async () => {
+        await conCarga(boton, boton.value === 'todos' ? 'Creando pruebas…' : boton.value === 'claude' ? 'Preparando a Claude…' : 'Guardando…', async () => {
           const ruta = `/api/requerimientos/${encodeURIComponent(resultado.requerimiento)}`;
           await api('PUT', `${ruta}/columnas`, columnas);
           if (url) await api('PUT', '/api/url-del-sistema', { url });
           if (boton.value === 'todos') {
             const { creados } = await api('POST', `${ruta}/escenarios`, { modulo });
-            avisar(`Se crearon ${creados.length} escenarios en el módulo ${modulo || 'general'}`, 'ok');
+            avisar(`Se crearon ${creados.length} pruebas en el módulo ${modulo || 'general'}`, 'ok');
           }
           if (boton.value === 'claude') {
             await api('POST', '/api/automatizacion', { requerimiento: resultado.requerimiento, modulo });

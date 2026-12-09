@@ -135,7 +135,7 @@ export async function vistaAutomatizar(contenedor, requerimiento) {
   contenedor.innerHTML = `<section class="automatizar" aria-labelledby="titulo-auto">
     <div class="columna-auto">
       <div class="equipo" id="oficina-auto"></div>
-      <details class="bitacora-auto" open><summary>Bitácora</summary><ol id="bitacora-auto"></ol></details>
+      <details class="bitacora-auto"><summary>Bitácora</summary><ol id="bitacora-auto"></ol></details>
       <header class="cabecera-auto"><h1 id="titulo-auto"></h1><span class="contador" id="contador"></span></header>
       <div class="barra-auto" id="barra-auto" role="progressbar" aria-valuemin="0"><span></span></div>
       <p class="gasto-auto" id="gasto-auto" title="Estimado con precios de la API. Con plan Pro o Max se descuenta de tu cuota."></p>
@@ -154,6 +154,11 @@ export async function vistaAutomatizar(contenedor, requerimiento) {
       <div class="acciones acciones-paso"><a class="boton boton-volver boton-grande" href="#/req/${encodeURIComponent(requerimiento)}">${icono('arrow-left')}Volver</a></div>
     </div>
     <aside class="columna-codigo" aria-label="Lo que hace Claude">
+      <div class="pestanas-lado" role="tablist" aria-label="Qué ver">
+        <button type="button" role="tab" data-lado="codigo" aria-selected="true">${icono('file-code')}Código</button>
+        <button type="button" role="tab" data-lado="navegador" aria-selected="false">${icono('globe')}Navegador</button>
+        <button type="button" role="tab" data-lado="archivos" aria-selected="false">${icono('folder-open')}Archivos</button>
+      </div>
       <div class="tarjeta panel-codigo">
         <div class="pestanas-codigo" role="tablist">
           ${AGENTES.slice(0, 3).map((agente) => `<button type="button" role="tab" class="pestana-codigo" data-capa="${agente.id}" aria-selected="false">${icono(agente.icono)}${agente.nombre}</button>`).join('')}
@@ -161,11 +166,10 @@ export async function vistaAutomatizar(contenedor, requerimiento) {
           <span class="etiqueta-aprendiendo">${icono('graduation-cap')}Aprendiendo</span>
         </div>
         <div class="codigo-vivo" id="codigo-vivo"><span class="codigo-vacio">${icono('file-code')}Aquí aparece el código, con una nota en cada línea que explica qué hace</span></div>
-        ${panelAprender()}
+        <details class="aprender-plegable"><summary>Aprender sobre este código</summary>${panelAprender()}</details>
       </div>
-      <div class="tarjeta mini-navegador" id="mini-navegador" data-estado="quieto">
+      <div class="tarjeta mini-navegador" id="mini-navegador" data-estado="quieto" hidden>
         <div class="barra-mini">
-          <span class="puntos-ventana" aria-hidden="true"><i></i><i></i><i></i></span>
           <span class="direccion-mini">${icono('globe')}<span id="paso-mini">Navegador</span></span>
           <span class="vivo-mini">En vivo</span>
         </div>
@@ -175,7 +179,7 @@ export async function vistaAutomatizar(contenedor, requerimiento) {
           <span class="cargando-mini" role="status"><span class="anillo-mini">${icono('globe')}</span><span class="texto-cargando" id="texto-cargando">Preparando el navegador…</span></span>
         </div>
       </div>
-      <div class="tarjeta panel-archivos">
+      <div class="tarjeta panel-archivos" hidden>
         <h2>${icono('folder-open')}En el repositorio</h2>
         <ul class="archivos-auto" id="archivos-auto"></ul>
       </div>
@@ -197,6 +201,14 @@ export async function vistaAutomatizar(contenedor, requerimiento) {
 
   let transmitiendo = false;
   const vistaMini = contenedor.querySelector('.vista-mini');
+  contenedor.querySelector('.pestanas-lado').addEventListener('click', (evento) => {
+    const lado = evento.target.closest('[data-lado]');
+    if (!lado) return;
+    for (const boton of contenedor.querySelectorAll('[data-lado]')) boton.setAttribute('aria-selected', String(boton === lado));
+    contenedor.querySelector('.panel-codigo').hidden = lado.dataset.lado !== 'codigo';
+    navegador.hidden = lado.dataset.lado !== 'navegador';
+    contenedor.querySelector('.panel-archivos').hidden = lado.dataset.lado !== 'archivos';
+  });
 
   function verImagen(fuente) {
     imagenMini.src = fuente;
@@ -208,6 +220,7 @@ export async function vistaAutomatizar(contenedor, requerimiento) {
     if (activa === transmitiendo) return;
     transmitiendo = activa;
     navegador.classList.toggle('en-vivo', activa);
+    contenedor.querySelector('[data-lado="navegador"]').classList.toggle('en-vivo', activa);
     if (activa) verImagen('/api/vivo');
     else if (ultimaPantalla) verImagen(rutaArchivo(ultimaPantalla));
     else {

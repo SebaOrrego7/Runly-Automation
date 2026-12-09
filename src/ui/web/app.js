@@ -1,5 +1,5 @@
 import { api, esc, fechaCorta, spinner } from './api.js';
-import { elegirAsistente, modoAsistente } from './asistente.js';
+import { elegirAsistente, modoAsistente, usarManualPorDefecto } from './asistente.js';
 import { cargarIconos, icono, pintarIconos } from './iconos.js';
 import { conectarEventos } from './vivo.js';
 import { marcarPaso, ultimoRequerimiento } from './pasos.js';
@@ -26,6 +26,9 @@ async function navegar() {
   const paso = partes[0] === 'automatizar' ? 3 : partes[0] === 'req' && partes[1] ? 3 : partes[0] === 'evidencias' ? 4 : 1;
   if (partes[0] === 'req' && partes[1]) localStorage.setItem('ultimoRequerimiento', partes[1]);
   marcarPaso(paso);
+  const enlaceEvidencias = document.getElementById('enlace-evidencias');
+  if (partes[0] === 'evidencias') enlaceEvidencias.setAttribute('aria-current', 'page');
+  else enlaceEvidencias.removeAttribute('aria-current');
   vista.innerHTML = `<div class="carga-centrada carga-vista">${spinner('grande')}</div>`;
   vista.classList.remove('vista-entra');
   void vista.offsetWidth;
@@ -53,21 +56,21 @@ async function navegar() {
 }
 
 function pintarConexion(estado) {
-  const caja = document.getElementById('conexion');
+  const caja = document.getElementById('conexion-barra');
   if (estado?.revisando) {
-    caja.className = 'conexion revisando';
-    caja.innerHTML = `<span class="opcion-menu">${spinner('chico')}Revisando conexión…</span>`;
+    caja.className = 'conexion-barra';
+    caja.disabled = true;
+    caja.innerHTML = `${spinner('chico')}Revisando…`;
     return;
   }
+  caja.disabled = false;
   const ok = estado?.ok;
-  caja.className = `conexion ${estado ? (ok ? 'conexion-ok' : 'conexion-falla') : ''}`;
-  const titulo = !estado ? '' : ok ? 'Conectado' : 'Sin conexión';
-  const detalle = estado
+  caja.className = `conexion-barra ${estado ? (ok ? 'conexion-ok' : 'conexion-falla') : ''}`;
+  const titulo = !estado ? 'Revisar conexión' : ok ? 'Conectado' : 'Sin conexión';
+  caja.title = estado
     ? `${ok ? 'Revisada' : estado.mensaje ?? 'Revisa la VPN y la URL'} · ${fechaCorta(estado.fecha)}. Clic para revisar otra vez.`
     : 'Confirma que el sistema abre (VPN y URL) antes de ejecutar.';
-  caja.innerHTML = `<button class="opcion-menu" type="button" id="revisar-conexion" title="${esc(detalle)}">${icono(estado && !ok ? 'wifi-off' : 'wifi')}Revisar conexión${titulo ? `<span class="estado-conexion"><span class="punto"></span>${titulo}</span>` : ''}</button>`;
-  pintarIconos(caja);
-  caja.querySelector('#revisar-conexion').addEventListener('click', revisarConexion);
+  caja.innerHTML = `<span class="punto"></span>${titulo}`;
 }
 
 async function revisarConexion() {
@@ -136,7 +139,25 @@ function pintarModo() {
   document.getElementById('modo-actual').textContent = modoAsistente() === 'claude' ? 'Con Claude' : 'Sin asistente';
 }
 
-if (!modoAsistente()) await elegirAsistente();
+usarManualPorDefecto();
 pintarModo();
+document.getElementById('conexion-barra').addEventListener('click', revisarConexion);
+
+let ultimaG = 0;
+document.addEventListener('keydown', (evento) => {
+  if (evento.ctrlKey || evento.metaKey || evento.altKey || evento.target.closest?.('input, textarea, select, [contenteditable]')) return;
+  if (evento.key === '/') {
+    const buscar = document.getElementById('buscar');
+    if (buscar) {
+      evento.preventDefault();
+      buscar.focus();
+    }
+  } else if (evento.key === 'g') {
+    ultimaG = Date.now();
+  } else if (Date.now() - ultimaG < 1200 && (evento.key === 'e' || evento.key === 'i')) {
+    ultimaG = 0;
+    location.hash = evento.key === 'e' ? '#/evidencias' : '#/';
+  }
+});
 window.addEventListener('hashchange', navegar);
 await navegar();

@@ -3,24 +3,24 @@ import { icono, pintarIconos } from './iconos.js';
 
 const PASOS = [
   {
-    selector: '#zona-carga, [data-paso="1"]', icono: 'file-up', titulo: '1. Sube el Excel de casos',
+    selector: '#zona-carga', icono: 'file-up', titulo: 'Sube el Excel de casos',
     texto: 'Arrástralo aquí. El código del requerimiento (R100) se toma del nombre del archivo.',
   },
   {
-    selector: '[data-paso="2"]', icono: 'file-spreadsheet', titulo: '2. Revisa las columnas',
+    selector: '[data-paso="2"]', icono: 'file-spreadsheet', titulo: 'Revisa las columnas',
     texto: 'Confirmas qué columna es el ID, el nombre, los pasos y el resultado esperado. Normalmente ya viene bien.',
   },
   {
-    selector: '[data-paso="3"]', icono: 'pencil', titulo: '3. Crea y ejecuta los escenarios',
-    texto: 'Desde cada caso, en palabras o en Gherkin con colores, y ejecútalos viendo cada paso en vivo. Lo que falte automatizar lo hace Claude.',
+    selector: '[data-paso="3"]', icono: 'pencil', titulo: 'Escribe y ejecuta las pruebas',
+    texto: 'Desde cada caso, en palabras o en Dado / Cuando / Entonces con colores, y ejecútalas viendo cada paso en vivo. Lo que falte automatizar lo hace Claude.',
   },
   {
-    selector: '[data-paso="4"]', icono: 'file-text', titulo: '4. Revisa la evidencia',
+    selector: '[data-paso="4"]', icono: 'file-text', titulo: 'Revisa la evidencia',
     texto: 'Abre el PDF con las capturas de cada paso y el reporte Allure de lo que se ejecutó.',
   },
   {
     selector: '#menu-boton', icono: 'settings', titulo: 'Ajustes',
-    texto: 'Tema y color, revisar la conexión (VPN), asistente, evidencias y este recorrido.',
+    texto: 'Tema y color, asistente, ejecutar sin ventana y este recorrido. La conexión (VPN) y las evidencias están en la barra.',
   },
 ];
 
@@ -75,7 +75,7 @@ function mostrar(nuevoIndice) {
   objetivo?.classList.add('objetivo-recorrido');
   const ultimo = indice === PASOS.length - 1;
   elemento.innerHTML = `<div class="recorrido-cabeza"><span class="recorrido-icono">${icono(paso.icono)}</span>
-      <span class="texto-suave">Paso ${indice + 1} de ${PASOS.length}</span>
+      <span class="texto-suave">${indice + 1} de ${PASOS.length}</span>
       <button type="button" class="boton-icono" data-recorrido="cerrar" aria-label="Cerrar el recorrido">${icono('x')}</button></div>
     <h2 id="recorrido-titulo">${esc(paso.titulo)}</h2>
     <p>${esc(paso.texto)}</p>

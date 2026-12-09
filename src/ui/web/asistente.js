@@ -7,6 +7,10 @@ export function modoAsistente() {
   return localStorage.getItem(CLAVE);
 }
 
+export function usarManualPorDefecto() {
+  if (!modoAsistente()) localStorage.setItem(CLAVE, 'manual');
+}
+
 export function conClaude() {
   return modoAsistente() === 'claude';
 }
@@ -33,13 +37,14 @@ export function elegirAsistente() {
     const dialogo = document.createElement('dialog');
     dialogo.className = 'dialogo-asistente';
     dialogo.setAttribute('aria-labelledby', 'titulo-asistente');
-    dialogo.innerHTML = `<h2 id="titulo-asistente">¿Cómo quieres trabajar?</h2>
+    dialogo.innerHTML = `<button class="boton-icono cerrar-dialogo" type="button" data-cerrar aria-label="Cerrar" autofocus>${icono('x')}</button>
+      <h2 id="titulo-asistente">¿Cómo quieres trabajar?</h2>
       <div class="dos-opciones opciones-asistente">
-        <button class="opcion-grande" type="button" data-opcion-modo="claude" style="--orden:0">
+        <button class="opcion-grande" type="button" data-opcion-modo="claude">
           <span class="opcion-icono">${icono('sparkles')}</span><strong>Con Claude</strong>
           <span class="texto-suave">Automatiza los casos solo, con tu cuenta.</span>
         </button>
-        <button class="opcion-grande" type="button" data-elegir-modo="manual" style="--orden:1">
+        <button class="opcion-grande" type="button" data-elegir-modo="manual">
           <span class="opcion-icono">${icono('pencil')}</span><strong>Sin asistente</strong>
           <span class="texto-suave">Escribes los escenarios tú.</span>
         </button>
@@ -72,12 +77,14 @@ export function elegirAsistente() {
     }
 
     dialogo.addEventListener('cancel', (evento) => {
-      if (!modoAsistente()) evento.preventDefault();
+      evento.preventDefault();
+      cerrar(modoAsistente() ?? 'manual');
     });
     dialogo.addEventListener('click', async (evento) => {
       const opcion = evento.target.closest('[data-opcion-modo]');
       const elegir = evento.target.closest('[data-elegir-modo]');
       const accion = evento.target.closest('[data-accion]');
+      if (evento.target.closest('[data-cerrar]')) cerrar(modoAsistente() ?? 'manual');
       if (elegir) cerrar(elegir.dataset.elegirModo);
       if (opcion) {
         dialogo.querySelectorAll('.opcion-grande').forEach((boton) => boton.setAttribute('aria-pressed', String(boton === opcion)));

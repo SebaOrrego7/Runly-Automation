@@ -14,13 +14,13 @@ export async function vistaEvidencias(contenedor) {
     </section>`).join('');
   const trazas = datos.trazas.length
     ? `<section class="tarjeta"><h2>Trazas de escenarios fallidos</h2>
-        <p class="texto-suave">Se abren con <code>npx playwright show-trace "ruta"</code> o arrastrando el archivo a trace.playwright.dev.</p>
+        <details class="texto-suave"><summary>Cómo abrir una traza</summary><p>Con <code>npx playwright show-trace "ruta"</code> o arrastrando el archivo a trace.playwright.dev.</p></details>
         <ul class="lista-simple">${datos.trazas.map((traza) => `<li><a href="${rutaArchivo(traza.ruta)}" download>${icono('folder-open')}${esc(traza.escenario)}</a><span class="texto-suave">${fechaCorta(traza.fecha)}</span></li>`).join('')}</ul></section>`
     : '';
   contenedor.innerHTML = `<header class="cabecera-vista"><div><h1>Evidencias</h1>
-      <p class="texto-suave">Los PDF de cada escenario y de cada feature, y los reportes de la última ejecución.</p></div>
+      <p class="texto-suave">Los PDF de cada prueba y los reportes de la última ejecución.</p></div>
       <div class="barra">${reportes}</div></header>
-    ${grupos || '<div class="tarjeta vacio">Todavía no hay evidencias. Ejecuta un caso desde Casos y aparecerán aquí.</div>'}
+    ${grupos || '<div class="tarjeta vacio">Todavía no hay evidencias. Ejecuta un caso y aparecerá aquí. <a href="#/">Ir a mis requerimientos</a></div>'}
     ${trazas}`;
   return null;
 }
