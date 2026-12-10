@@ -25,6 +25,7 @@ import { type Copia, restaurarPerdidas, tomarCopia } from './proteccion';
 import { leerPistas } from './planilla';
 import { casosConEstado } from './requerimientos';
 import { anotarAntes, anotarDespues, descartarTrabajo, instruccionDeContinuar, olvidarTrabajo, sobrantesDelTexto, trabajosPendientes } from './trabajo';
+import { incumplimientos, instruccionDeReglas } from './reglas';
 import { type Enrutador, ErrorDeUsuario, leerJson, responderJson } from './rutas';
 
 export type EstadoAutomatizacion = 'pendiente' | 'escribiendo' | 'ejecutando' | 'corrigiendo' | 'esperando' | 'listo' | 'fallo' | 'detenido';
@@ -269,6 +270,7 @@ function instruccion(caso: DatosCaso, rutaFeature: string, modulo: string, reque
     `Steps en src/steps/${requerimiento}/${modulo}/ y página en src/pages/${requerimiento}/${modulo}/, registrada en src/support/fixtures.ts. Reutiliza los pasos y páginas que ya existen.`,
     'Antes de escribir, recorre el caso en el sistema con el MCP de Playwright (browser_navigate, browser_snapshot, browser_click, browser_type, browser_file_upload) siguiendo los pasos y datos del Excel, y anota el rol y el texto real de cada elemento. Usa browser_snapshot para mirar (no capturas). Después escribe feature, steps y page de una vez con esos localizadores. URL en app.url de src/resources/config.properties; el usuario y la clave en src/resources/config.local.properties, que nunca se copian al código.',
     ...documentosDelRequerimiento(requerimiento),
+    ...instruccionDeReglas(),
     'Al terminar corre `npx bddgen` para comprobar que no falte ningún paso. No ejecutes las pruebas: las ejecuta el Automatizador. Termina con una línea corta de lo que hiciste.',
     AHORRO,
     FALTAN_DATOS,
@@ -557,6 +559,15 @@ async function trabajarCaso(caso: CasoAutomatizado, entradaInicial: string, opci
       entrada = [`Restauré ${restaurados.join(', ')} porque borraste o cambiaste líneas que ya existían. Haz lo mismo solo agregando líneas o en archivos nuevos.`, REGLA_PREGUNTA, ...notasPendientes()].join('\n\n');
       continue;
     }
+    const antes = copias.get(caso.id);
+    const faltas = incumplimientos(caso.archivos.filter((ruta) => fs.existsSync(path.join(RAIZ, ruta)))
+      .map((ruta) => ({ ruta, texto: fs.readFileSync(path.join(RAIZ, ruta), 'utf-8'), antes: antes?.get(ruta)?.toString('utf-8') ?? '' })));
+    if (faltas.length && caso.intentos < INTENTOS) {
+      contar(`${caso.id} no cumple tus reglas: lo corrijo antes de probarlo`);
+      entrada = [`No cumpliste las reglas del usuario:\n${faltas.slice(0, 20).join('\n')}\nCorrígelo sin ejecutar las pruebas.`, REGLA_PREGUNTA, ...notasPendientes()].join('\n\n');
+      continue;
+    }
+    if (faltas.length) contar(`${caso.id} quedó sin cumplir una regla: ${faltas[0]}`);
     caso.estado = 'ejecutando';
     contar(`Ejecutando ${caso.id} en el navegador`);
     let resultado = await probar(caso.id, opciones.comandoPruebas);
@@ -810,7 +821,7 @@ async function recorrer(opciones: Opciones, elegidos: ReturnType<typeof casosCon
       const pista = leerPistas(opciones.requerimiento)[caso.id];
       const ayuda = pista ? `\n\nPista del usuario para este caso (síguela; búscalo en el sistema antes de preguntar):\n${pista}` : '';
       const pedido = (perfil
-        ? [...instruccionExistente(perfil, datos, opciones.requerimiento), mapaDelProyecto(RAIZ, perfil), ...documentosDelRequerimiento(opciones.requerimiento), AHORRO, FALTAN_DATOS, REGLA_PREGUNTA, ...notasPendientes()].join('\n\n')
+        ? [...instruccionExistente(perfil, datos, opciones.requerimiento), mapaDelProyecto(RAIZ, perfil), ...documentosDelRequerimiento(opciones.requerimiento), ...instruccionDeReglas(), AHORRO, FALTAN_DATOS, REGLA_PREGUNTA, ...notasPendientes()].join('\n\n')
         : instruccion(datos, rutaDelEscenario(datos, opciones), opciones.modulo, opciones.requerimiento)) + ayuda
         + instruccionDeContinuar(opciones.requerimiento, caso.id).map((texto) => `\n\n${texto}`).join('');
       const motivo = await trabajarCaso(caso, pedido, opciones, comando);

@@ -25,7 +25,7 @@ export const ARCHIVO_PERFIL = 'runly.json';
 export const SUBCARPETA = 'automatizacion';
 
 const IGNORADAS = new Set(['node_modules', '.git', 'target', 'dist', 'build', 'planillas', '.features-gen', 'test-results', 'playwright-report', 'coverage']);
-const SIN_PESO = /^(\..*|readme.*|license.*|planillas|target)$/i;
+export const SIN_PESO = /^(\..*|readme.*|license.*|planillas|target)$/i;
 const COMANDO_VALIDO = /^(npx|npm|pnpm|yarn)( [\w@:./=-]+)*$/;
 
 export function archivosDelProyecto(raiz: string, relativa = '', nivel = 0): string[] {

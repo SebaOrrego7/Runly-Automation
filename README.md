@@ -19,16 +19,22 @@ O dentro de Claude Code:
 
 Después, en la carpeta de tu repositorio, escribe `/runly`.
 
+Para actualizar:
+
+    claude plugin marketplace update runly
+    claude plugin update runly@runly
+
 
 ## Cómo se usa
 
 1. **`/runly`.** Abre Runly en el navegador. Pregunta si el proyecto es nuevo o ya existe:
-   - **Nuevo:** crea la plantilla (Playwright + Gherkin, con PDF y reporte Allure) e instala lo necesario.
+   - **Nuevo:** eliges la carpeta, crea la plantilla (Playwright + Gherkin, con PDF y reporte Allure) e instala lo necesario.
    - **Ya existe, con Playwright:** confirmas cómo está armado (se rellena solo) y Claude escribe igual, sin
      reescribir tu código. La evidencia es el reporte de Playwright.
    - **Ya existe, sin Playwright:** crea la plantilla en la carpeta `automatizacion`.
 2. **Sube el Excel.** Cualquier nombre sirve. Puedes agregar documentos de apoyo (manuales, datos, usuarios).
-3. **Revisa columnas.** Confirma cuál es el ID, el nombre, los pasos y el resultado esperado.
+3. **Revisa columnas.** Confirma cuál es el ID, el nombre, los pasos y el resultado esperado, y las reglas que Claude
+   debe cumplir.
 4. **Escenarios.** Escribe los escenarios o pídele a Claude que los automatice. Claude recorre los casos de uno
    en uno: explora el sistema, escribe el código, la prueba se ejecuta y, si falla, se corrige (hasta 3 intentos).
    Si no puede seguir sin ti, te hace una pregunta corta con la captura.

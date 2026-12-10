@@ -1,11 +1,11 @@
 import { borrarAMedias, botonBorrar, buscarAMedias } from '../aMedias.js';
 import { api, avisar, conCarga, esc, fechaCorta, rutaArchivo, spinner } from '../api.js';
 import { activarDocumentos, botonDocumentos } from '../documentos.js';
-import { activarRevision, botonRevisar } from '../revision.js';
 import { conClaude } from '../asistente.js';
 import { icono, pintarIconos } from '../iconos.js';
 import { rutaDelPdf } from '../nombres.js';
 import { escuchar, vivo } from '../vivo.js';
+import { pestanasPlan } from '../pestanasPlan.js';
 
 export const ESTADOS = {
   'pasó': { icono: 'circle-check', clase: 'ok', etiqueta: 'Pasó' },
@@ -178,6 +178,12 @@ function detalleCaso(caso, requerimiento, datos) {
 }
 
 export async function vistaCasos(contenedor, requerimiento, parametros) {
+  const { automatizacion: corrida } = await api('GET', '/api/automatizacion');
+  const propia = corrida?.requerimiento === requerimiento;
+  if (propia && corrida.enCurso && !parametros.get('ver')) {
+    location.replace(`#/automatizar/${encodeURIComponent(requerimiento)}`);
+    return null;
+  }
   let datos = await api('GET', `/api/requerimientos/${encodeURIComponent(requerimiento)}/casos`);
   let filtro = parametros.get('filtro') ?? 'todos';
   let busqueda = '';
@@ -185,16 +191,14 @@ export async function vistaCasos(contenedor, requerimiento, parametros) {
 
   let aMedias = {};
   const totales = (valor) => datos.casos.filter((caso) => coincide(caso, valor, '')).length;
-  contenedor.innerHTML = `<header class="cabecera-vista">
+  contenedor.innerHTML = `${propia ? pestanasPlan(requerimiento, 'casos', corrida.enCurso) : ''}<header class="cabecera-vista">
       <div><span class="chip chip-req">${esc(requerimiento)}</span><h1>${esc(datos.titulo || datos.archivo || requerimiento)}</h1></div>
       <div class="barra">
         ${datos.casos.length > 10 ? `<label class="buscador">${icono('search')}<span class="oculto-visual">Buscar caso</span><input type="search" id="buscar" placeholder="Buscar caso…"></label>` : ''}
         ${botonDocumentos()}
-        ${conClaude() ? botonRevisar() : ''}
         <span id="boton-ejecucion"></span>
       </div>
     </header>
-    <section class="revision-plan" id="revision-plan" aria-live="polite" hidden></section>
     <div id="siguiente"></div>
     <div class="cifras" role="radiogroup" aria-label="Filtrar casos" id="filtros"></div>
     <div class="cuerpo-casos">
@@ -355,7 +359,6 @@ export async function vistaCasos(contenedor, requerimiento, parametros) {
   });
   pintarIconos(contenedor);
   activarDocumentos(contenedor, requerimiento);
-  activarRevision(contenedor, requerimiento);
   return () => {
     dejarDeEscuchar();
     clearTimeout(recarga);

@@ -65,11 +65,19 @@ export function responderJson(res: ServerResponse, estado: number, datos: unknow
   res.end(JSON.stringify(datos));
 }
 
+export function errorLegible(mensaje: string): string {
+  if (/Executable doesn't exist/i.test(mensaje)) return 'Falta instalar el navegador. Ejecuta "npx playwright install chromium" e intenta de nuevo.';
+  if (/launchPersistentContext|browserType\.launch/.test(mensaje)) return 'No pude abrir el navegador. Cierra la ventana de navegador que haya quedado abierta e intenta de nuevo.';
+  if (/net::ERR_|ENOTFOUND|ECONNREFUSED|ECONNRESET/.test(mensaje)) return 'El sistema no responde: revisa la VPN o la dirección.';
+  const linea = mensaje.replace(/\u001b\[[0-9;]*m/g, '').split('\n')[0].trim();
+  return linea.length > 200 ? `${linea.slice(0, 199)}…` : linea || 'Algo falló. Revisa la terminal de Runly.';
+}
+
 export function responderError(res: ServerResponse, error: unknown): void {
   if (error instanceof RutaNoPermitida) return responderJson(res, 400, { error: error.message });
   if (error instanceof ErrorDeUsuario) return responderJson(res, error.estado, { error: error.message, ...error.datos });
   console.error(error);
-  responderJson(res, 500, { error: error instanceof Error ? error.message : String(error) });
+  responderJson(res, 500, { error: errorLegible(error instanceof Error ? error.message : String(error)) });
 }
 
 export async function leerCuerpo(req: IncomingMessage, limiteBytes = 50 * 1024 * 1024): Promise<Buffer> {

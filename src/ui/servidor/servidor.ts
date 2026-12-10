@@ -6,7 +6,7 @@ import { estaDentro, RAIZ } from './archivos';
 import { avisos, ejecucionEnCurso, pestanasAbiertas, registrarEjecucion } from './ejecucion';
 import { registrarAprender } from './aprender';
 import { registrarMonedas } from './monedas';
-import { registrarRevision } from './revision';
+import { registrarReglas } from './reglas';
 import { registrarDocumentacion } from './documentacion';
 import { cancelarAcceso, registrarAsistente } from './asistente';
 import { registrarAyudante } from './ayudante';
@@ -142,7 +142,7 @@ function crearEnrutador(): Enrutador {
   registrarFormatos(enrutador);
   registrarAprender(enrutador);
   registrarMonedas(enrutador);
-  registrarRevision(enrutador);
+  registrarReglas(enrutador);
   registrarDocumentacion(enrutador);
   registrarAyudante(enrutador);
   return enrutador;

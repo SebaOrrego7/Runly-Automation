@@ -1,8 +1,9 @@
 import { spawn } from 'node:child_process';
 import * as fs from 'node:fs';
+import * as os from 'node:os';
 import * as path from 'node:path';
 import { RAIZ } from './archivos';
-import { detectarProyecto, esCarpetaPersonal, guardarPerfil, leerPerfil, SUBCARPETA } from './perfil';
+import { detectarProyecto, esCarpetaPersonal, guardarPerfil, leerPerfil, SIN_PESO, SUBCARPETA } from './perfil';
 import { copiarPlantilla, DIR_PLANTILLA } from './plantilla';
 import { exigirRequisitos } from './requisitos';
 import { type Enrutador, ErrorDeUsuario, leerJson, responderJson } from './rutas';
@@ -47,12 +48,39 @@ function abrirEn(carpeta: string): Promise<string> {
   });
 }
 
+const aMedias = (carpeta: string): boolean => leerPerfil(carpeta)?.tipo === 'plantilla'
+  || (fs.existsSync(path.join(carpeta, 'package.json')) && !fs.existsSync(path.join(carpeta, 'node_modules')) && fs.existsSync(path.join(carpeta, 'src', 'scripts', 'ejecutar.ts')));
+
+export function problemaDeDestino(carpeta: string, casa: string = os.homedir()): string {
+  if (esCarpetaPersonal(carpeta, casa)) return 'Es una carpeta personal: entra en otra o crea una nueva.';
+  if (!aMedias(carpeta) && !fs.readdirSync(carpeta).every((nombre) => SIN_PESO.test(nombre))) return 'Ya tiene cosas: elige una vacía o crea una nueva.';
+  return '';
+}
+
+export const esRutaLocal = (ruta: string): boolean => path.isAbsolute(ruta) && !/^[\\/]{2}/.test(ruta);
+
+export function listarCarpetas(pedida?: string, casa: string = os.homedir()) {
+  const existe = Boolean(pedida) && esRutaLocal(pedida!) && fs.existsSync(pedida!) && fs.statSync(pedida!).isDirectory();
+  const ruta = existe ? path.resolve(pedida!) : casa;
+  let entradas: fs.Dirent[];
+  try {
+    entradas = fs.readdirSync(ruta, { withFileTypes: true });
+  } catch {
+    throw new ErrorDeUsuario('No tienes permiso para abrir esa carpeta.', 403);
+  }
+  const carpetas = entradas.filter((entrada) => entrada.isDirectory() && !/^[.$]/.test(entrada.name) && !['node_modules', 'AppData'].includes(entrada.name))
+    .map((entrada) => entrada.name).sort((a, b) => a.localeCompare(b, 'es')).slice(0, 500);
+  const atajos = [['Mi usuario', ''], ['Escritorio', 'Desktop'], ['Documentos', 'Documents']]
+    .map(([nombre, sub]) => ({ nombre, ruta: path.join(casa, sub) })).filter((atajo) => fs.existsSync(atajo.ruta));
+  const padre = path.dirname(ruta);
+  return { ruta, padre: padre === ruta ? '' : padre, carpetas, atajos, problema: problemaDeDestino(ruta, casa) };
+}
+
 export function carpetaNueva(raiz: string, nombre: string): string {
   const limpio = nombre.trim();
   if (!/^[\p{L}\p{N}_][\p{L}\p{N}_ -]{0,59}$/u.test(limpio)) throw new ErrorDeUsuario('El nombre de la carpeta solo puede tener letras, números, espacios y guiones.');
   const carpeta = path.join(raiz, limpio);
-  const aMedias = leerPerfil(carpeta)?.tipo === 'plantilla' || (fs.existsSync(path.join(carpeta, 'package.json')) && !fs.existsSync(path.join(carpeta, 'node_modules')) && fs.existsSync(path.join(carpeta, 'src', 'scripts', 'ejecutar.ts')));
-  if (!aMedias && fs.existsSync(carpeta) && (!fs.statSync(carpeta).isDirectory() || fs.readdirSync(carpeta).length)) throw new ErrorDeUsuario(`Ya existe "${limpio}" y tiene cosas. Elige otro nombre.`, 409);
+  if (!aMedias(carpeta) && fs.existsSync(carpeta) && (!fs.statSync(carpeta).isDirectory() || fs.readdirSync(carpeta).length)) throw new ErrorDeUsuario(`Ya existe "${limpio}" y tiene cosas. Elige otro nombre.`, 409);
   return carpeta;
 }
 
@@ -101,9 +129,23 @@ export function registrarProyecto(enrutador: Enrutador): void {
     responderJson(res, 200, estadoDelProyecto());
   });
 
+  enrutador.ruta('GET', '/api/carpetas', ({ url }, res) => {
+    responderJson(res, 200, listarCarpetas(url.searchParams.get('ruta') ?? path.dirname(RAIZ)));
+  });
+
+  enrutador.ruta('POST', '/api/carpetas', async ({ req }, res) => {
+    const { dentro, nombre } = await leerJson<{ dentro?: string; nombre?: string }>(req);
+    const carpeta = carpetaNueva(listarCarpetas(dentro).ruta, String(nombre ?? ''));
+    fs.mkdirSync(carpeta, { recursive: true });
+    responderJson(res, 200, listarCarpetas(carpeta));
+  });
+
   enrutador.ruta('POST', '/api/proyecto/carpeta', async ({ req }, res) => {
-    const { nombre } = await leerJson<{ nombre?: string }>(req);
-    const carpeta = carpetaNueva(RAIZ, String(nombre ?? ''));
+    const { ruta } = await leerJson<{ ruta?: string }>(req);
+    const carpeta = path.resolve(String(ruta ?? ''));
+    if (!ruta || !esRutaLocal(ruta) || !fs.existsSync(carpeta) || !fs.statSync(carpeta).isDirectory()) throw new ErrorDeUsuario('Elige una carpeta.');
+    const problema = fs.existsSync(path.join(carpeta, 'node_modules')) && leerPerfil(carpeta)?.tipo === 'plantilla' ? '' : problemaDeDestino(carpeta);
+    if (problema) throw new ErrorDeUsuario(problema, 409);
     const url = await unaVez(async () => {
       if (!fs.existsSync(path.join(carpeta, 'node_modules'))) {
         exigirRequisitos();

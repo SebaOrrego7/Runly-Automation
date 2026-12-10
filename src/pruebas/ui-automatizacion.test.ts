@@ -224,3 +224,37 @@ test('si un caso falla pausa antes de seguir con los demás, y "seguir sin pausa
   const final = await trabajo;
   assert.deepEqual(final.casos.map((caso) => [caso.id, caso.estado]), [['CP003', 'fallo'], ['CP005', 'listo']]);
 });
+
+test('si el código no cumple las reglas, lo hace corregir antes de ejecutar la prueba', async () => {
+  fs.writeFileSync(registro, '');
+  const pagina = path.join('src', 'pages', REQUERIMIENTO, 'ReglasPage.ts');
+  const conEspera = path.join(temporal, 'claude-espera.js');
+  fs.writeFileSync(conEspera, `
+const fs = require('fs');
+let entrada = '';
+process.stdin.on('data', (parte) => entrada += parte).on('end', () => {
+  const corrige = entrada.includes('No cumpliste las reglas');
+  const texto = corrige ? 'export const listo = 1;' : 'await page.waitForTimeout(1000);';
+  fs.appendFileSync(${JSON.stringify(registro)}, (corrige ? 'corregir regla' : entrada.includes('No usar XPath') ? 'escribir con reglas' : 'escribir') + '\\n');
+  fs.mkdirSync(${JSON.stringify(path.dirname(pagina))}, { recursive: true });
+  fs.writeFileSync(${JSON.stringify(pagina)}, texto);
+  console.log(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Write', input: { file_path: ${JSON.stringify(pagina)}, content: texto } }] } }));
+  console.log(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: 'Listo' }));
+});`);
+  const pruebas = path.join(temporal, 'pasa.js');
+  fs.writeFileSync(pruebas, `require('fs').appendFileSync(${JSON.stringify(registro)}, 'ejecutar\\n'); console.log('1 passed');`);
+
+  const estado = await automatizar({
+    requerimiento: REQUERIMIENTO,
+    modulo: 'inicio',
+    casos: ['CP001'],
+    comandoAsistente: [process.execPath, conEspera],
+    comandoPruebas: [process.execPath, pruebas],
+    comprobarConexion: conexionOk,
+  });
+
+  fs.rmSync(path.dirname(pagina), { recursive: true, force: true });
+  const llamadas = fs.readFileSync(registro, 'utf8').trim().split('\n');
+  assert.equal(estado.casos[0].estado, 'listo');
+  assert.deepEqual(llamadas.slice(llamadas.indexOf('escribir con reglas')), ['escribir con reglas', 'corregir regla', 'ejecutar']);
+});

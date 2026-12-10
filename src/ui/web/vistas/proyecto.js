@@ -1,4 +1,5 @@
 import { api, avisar, conCarga, esc } from '../api.js';
+import { elegirCarpeta } from '../carpetas.js';
 import { icono, pintarIconos } from '../iconos.js';
 import { cargarProyecto, faltaConfigurar } from '../proyecto.js';
 
@@ -70,8 +71,8 @@ export async function vistaProyecto(contenedor) {
         <span class="herramienta" aria-disabled="true">Cypress<small>pronto</small></span>
       </div>
       <div class="ficha ficha-nota carpeta-nueva" data-seccion="carpeta" hidden>${icono('folder-plus')}
-        <label>Lo crearé en una carpeta nueva dentro de <code>${esc(datos.ruta)}</code>
-          <input name="carpeta" value="mis-pruebas" maxlength="60" autocomplete="off" aria-label="Nombre de la carpeta nueva"></label>
+        <p>¿Dónde guardo el proyecto?<code id="destino-proyecto"></code></p>
+        <button class="boton" type="button" id="elegir-carpeta">${icono('folder-open')}Elegir carpeta…</button>
       </div>
       ${personal ? `<div class="ficha ficha-nota" data-seccion="existe">${icono('folder-open')}<p>Esta es una carpeta personal. Para un proyecto que ya existe, abre la terminal dentro de su carpeta y escribe <code>/runly</code>.</p></div>` : datos.guardado?.tipo === 'subcarpeta' ? `<div class="ficha ficha-nota" data-seccion="existe">${icono('folder-open')}<p>Las pruebas de este proyecto están en la carpeta <code>automatizacion</code>.</p></div>` : `<div data-seccion="existe">${cuestionario(datos)}</div>`}
       <p class="error-proyecto" id="error-proyecto" role="alert" hidden></p>
@@ -81,6 +82,7 @@ export async function vistaProyecto(contenedor) {
   const formulario = contenedor.querySelector('#form-proyecto');
   const boton = contenedor.querySelector('#continuar-proyecto');
   const error = contenedor.querySelector('#error-proyecto');
+  let destino = puedeSerNuevo ? datos.ruta : '';
   const subcarpeta = () => datos.guardado?.tipo === 'subcarpeta' || (datos.situacion === 'sin-playwright' && datos.guardado?.tipo !== 'existente');
 
   function pintar() {
@@ -96,14 +98,20 @@ export async function vistaProyecto(contenedor) {
       const comando = String(campos.get('comando') || 'npx playwright test').trim();
       vista.textContent = `${campos.get('gherkin') === 'si' ? 'npx bddgen && ' : ''}${comando}${comando.startsWith('npx ') ? '' : ' --'} --grep CP001`;
     }
-    const aparte = nuevo && !puedeSerNuevo;
-    formulario.querySelector('[data-seccion="carpeta"]').hidden = !aparte;
+    formulario.querySelector('[data-seccion="carpeta"]').hidden = !nuevo;
+    formulario.querySelector('#destino-proyecto').textContent = destino || 'Todavía no eliges ninguna';
     error.hidden = true;
-    boton.disabled = (personal && !nuevo) || (aparte && !String(campos.get('carpeta')).trim());
-    boton.textContent = aparte ? 'Crear en la carpeta nueva' : nuevo ? 'Crear el proyecto' : datos.guardado?.tipo === 'subcarpeta' ? 'Abrir automatizacion' : subcarpeta() ? 'Crear en automatizacion' : 'Continuar al Excel';
+    boton.disabled = (personal && !nuevo) || (nuevo && !destino);
+    boton.textContent = nuevo ? 'Crear el proyecto' : datos.guardado?.tipo === 'subcarpeta' ? 'Abrir automatizacion' : subcarpeta() ? 'Crear en automatizacion' : 'Continuar al Excel';
   }
 
   formulario.addEventListener('input', pintar);
+  formulario.querySelector('#elegir-carpeta').addEventListener('click', async () => {
+    const elegida = await elegirCarpeta(destino);
+    if (!elegida) return;
+    destino = elegida;
+    pintar();
+  });
   formulario.addEventListener('change', (evento) => {
     const campo = evento.target;
     const texto = campo.value.trim();
@@ -117,8 +125,8 @@ export async function vistaProyecto(contenedor) {
     error.hidden = true;
     try {
       await conCarga(boton, crea ? 'Preparando, puede tardar unos minutos…' : 'Guardando…', async () => {
-        if (nuevo && !puedeSerNuevo) {
-          const { url } = await api('POST', '/api/proyecto/carpeta', { nombre: campos.carpeta });
+        if (nuevo && destino !== datos.ruta) {
+          const { url } = await api('POST', '/api/proyecto/carpeta', { ruta: destino });
           location.href = url;
           return;
         }

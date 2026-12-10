@@ -37,9 +37,6 @@ async function navegar() {
   const paso = partes[0] === 'preparar' ? 2 : partes[0] === 'automatizar' || partes[0] === 'armar' ? 3 : partes[0] === 'req' && partes[1] ? 3 : partes[0] === 'evidencias' || partes[0] === 'documentacion' ? 4 : partes[0] === 'proyecto' ? 0 : 1;
   if (['req', 'preparar', 'automatizar'].includes(partes[0]) && partes[1]) localStorage.setItem('ultimoRequerimiento', partes[1]);
   marcarPaso(paso);
-  const enlaceEvidencias = document.getElementById('enlace-evidencias');
-  if (partes[0] === 'documentacion') enlaceEvidencias.setAttribute('aria-current', 'page');
-  else enlaceEvidencias.removeAttribute('aria-current');
   vista.innerHTML = `<div class="carga-centrada carga-vista">${spinner('grande')}</div>`;
   vista.classList.remove('vista-entra');
   void vista.offsetWidth;

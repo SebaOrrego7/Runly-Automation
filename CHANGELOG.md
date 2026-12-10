@@ -1,5 +1,15 @@
 # Cambios
 
+## v0.2.6
+
+- Reglas para Claude en "Revisa columnas": las de la base y las tuyas. Si usa XPath o esperas fijas, lo corrige antes de ejecutar.
+- Pestañas para volver a la vista en vivo sin perderla.
+- Para un proyecto nuevo eliges la carpeta desde Runly.
+- Controles de automatización junto a los casos, un solo "Usar navegador" y mejor vista en pantallas chicas.
+- Tres escenarios, vista grande de la animación y dos juegos en la tele mientras esperas.
+- Los errores del navegador salen en una frase corta.
+- Se quitó "Revisar antes".
+
 ## v0.2.5
 
 - "Cerrar Runly" en Ajustes.

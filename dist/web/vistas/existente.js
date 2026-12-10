@@ -2,7 +2,6 @@ import { borrarAMedias, botonBorrar, buscarAMedias } from '../aMedias.js';
 import { api, avisar, conCarga, esc, rutaArchivo } from '../api.js';
 import { conClaude, elegirAsistente } from '../asistente.js';
 import { elegirCasos } from '../elegirCasos.js';
-import { activarRevision, botonRevisar } from '../revision.js';
 import { icono, pintarIconos } from '../iconos.js';
 
 const ESTADOS = {
@@ -76,6 +75,8 @@ export async function crearPlan(requerimiento, parametros) {
   let { casos, titulo } = await api('GET', ruta);
   let elegido = (casos.find((caso) => caso.id === parametros.get('caso')) ?? casos.find((caso) => caso.estado === 'falló') ?? casos.find((caso) => caso.estado !== 'pasó') ?? casos[0])?.id;
   let siguiendo = !parametros.get('caso');
+  let pestana = 'caso';
+  let veniaEnCurso = false;
   let corriendo = '';
   let activo = true;
   let seccion = null;
@@ -136,6 +137,13 @@ export async function crearPlan(requerimiento, parametros) {
   function pintar() {
     const automatizacion = enlace.estado();
     const enCurso = ocupado();
+    if (enCurso && !veniaEnCurso) {
+      pestana = 'vivo';
+      siguiendo = true;
+    }
+    veniaEnCurso = enCurso;
+    const hayCorrida = automatizacion.casos.length > 0;
+    if (!hayCorrida) pestana = 'caso';
     const trabajando = enCurso ? actual() : null;
     if (siguiendo && trabajando) elegido = trabajando.id;
     const estados = automatizacion.casos.map((caso) => `${caso.id}:${caso.estado}`).join();
@@ -146,7 +154,11 @@ export async function crearPlan(requerimiento, parametros) {
     }
     const caso = casos.find((item) => item.id === elegido);
     const corrida = enCorrida(elegido);
-    const vivo = enCurso && corrida && !['listo', 'fallo', 'detenido', 'pendiente'].includes(corrida.estado);
+    const vivo = pestana === 'vivo';
+    const pestanas = seccion.querySelector('#pestanas-plan');
+    pestanas.hidden = !hayCorrida;
+    pestanas.innerHTML = [['vivo', 'globe', enCurso ? 'En vivo' : 'Última corrida'], ['caso', 'file-text', `Caso ${elegido ?? ''}`]]
+      .map(([id, dibujo, nombre]) => `<button type="button" role="tab" data-pestana="${id}" aria-selected="${pestana === id}">${icono(dibujo)}${esc(nombre)}</button>`).join('');
     const pasaron = casos.filter((item) => item.estado === 'pasó').length;
     const fallaron = casos.filter((item) => item.estado === 'falló').length;
     const pendientes = casos.length - pasaron;
@@ -163,7 +175,6 @@ export async function crearPlan(requerimiento, parametros) {
     const lanzar = seccion.querySelector('#automatizar-pendientes');
     lanzar.hidden = enCurso || !pendientes;
     if (!lanzar.disabled) lanzar.innerHTML = `${icono('sparkles')}Automatizar ${pendientes}`;
-    seccion.querySelector('#revisar-plan')?.toggleAttribute('hidden', enCurso || !pendientes);
 
     const panel = seccion.querySelector('#detalle-plan');
     const motivo = !enCurso && corrida?.estado === 'fallo' ? corrida.motivo ?? '' : '';
@@ -174,7 +185,7 @@ export async function crearPlan(requerimiento, parametros) {
       panel.innerHTML = caso ? detalle(caso, requerimiento, corriendo, enCurso, motivo) : '<p>Este plan no tiene casos.</p>';
     }
     seccion.querySelector('.zona-navegador').hidden = !vivo;
-    seccion.querySelector('.zona-codigo').hidden = !vivo && !(!enCurso && corrida && enlace.hayCodigo());
+    seccion.querySelector('.zona-codigo').hidden = !vivo || (!enCurso && !enlace.hayCodigo());
     seccion.querySelector('.consumo-auto').hidden = !enCurso && !automatizacion.tokens;
     seccion.querySelector('.panel-archivos').hidden = !automatizacion.archivos?.length;
     seccion.querySelector('.bitacora-auto').hidden = !automatizacion.casos.length;
@@ -189,6 +200,14 @@ export async function crearPlan(requerimiento, parametros) {
     const detallePlan = Object.assign(document.createElement('aside'), { id: 'detalle-plan', className: 'panel panel-detalle' });
     detallePlan.setAttribute('aria-label', 'Caso elegido');
     principal.prepend(seccion.querySelector('#pausa-auto'), seccion.querySelector('#preguntas-auto'), seccion.querySelector('#resumen-auto'), detallePlan);
+    detallePlan.insertAdjacentHTML('beforebegin', '<div class="pestanas pestanas-plan" id="pestanas-plan" role="tablist" aria-label="Qué ver" hidden></div>');
+    seccion.querySelector('#pestanas-plan').addEventListener('click', (evento) => {
+      const boton = evento.target.closest('[data-pestana]');
+      if (!boton) return;
+      pestana = boton.dataset.pestana;
+      siguiendo = pestana === 'vivo';
+      pintar();
+    });
     const consumo = seccion.querySelector('.consumo-auto');
     seccion.querySelector('.lado-auto').append(consumo);
     consumo.insertAdjacentHTML('afterbegin', `<button type="button" class="boton-icono abrir-consumo">${icono('chevron-up')}</button>`);
@@ -210,11 +229,9 @@ export async function crearPlan(requerimiento, parametros) {
     const listaPlan = Object.assign(document.createElement('div'), { className: 'lista-plan' });
     seccion.querySelector('#lista-casos').before(listaPlan);
     listaPlan.append(seccion.querySelector('#lista-casos'), seccion.querySelector('.panel-archivos'), seccion.querySelector('.bitacora-auto'));
-    seccion.querySelector('.avance-auto').insertAdjacentHTML('afterend', `<div class="barra" id="acciones-plan">
-      ${botonRevisar()}
+    seccion.querySelector('#controles-auto').insertAdjacentHTML('afterend', `<div class="barra" id="acciones-plan">
       <button class="boton boton-primario" type="button" id="automatizar-pendientes"></button>
     </div>`);
-    seccion.querySelector('.tope-auto').insertAdjacentHTML('beforeend', '<section class="revision-plan" id="revision-plan" aria-live="polite" hidden></section>');
 
     seccion.querySelector('#lista-casos').addEventListener('click', async (evento) => {
       const basura = evento.target.closest('[data-borrar-medias]');
@@ -230,6 +247,7 @@ export async function crearPlan(requerimiento, parametros) {
       if (!fila) return;
       elegido = fila.dataset.caso;
       siguiendo = actual()?.id === elegido;
+      pestana = ocupado() && siguiendo ? 'vivo' : 'caso';
       history.replaceState(null, '', `#/req/${encodeURIComponent(requerimiento)}?caso=${encodeURIComponent(elegido)}`);
       pintar();
     });
@@ -253,7 +271,6 @@ export async function crearPlan(requerimiento, parametros) {
     });
     const lanzar = seccion.querySelector('#automatizar-pendientes');
     lanzar.addEventListener('click', () => automatizar(lanzar));
-    activarRevision(seccion, requerimiento);
     void revisarMedias().then(() => activo && pintar());
   }
 

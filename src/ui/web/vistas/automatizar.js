@@ -12,6 +12,7 @@ import { partirPregunta } from '../pregunta.js';
 import { confirmar } from '../confirmar.js';
 import { borrarAMedias, botonBorrar, buscarAMedias } from '../aMedias.js';
 import { crearPlan } from './existente.js';
+import { actualizarPestanas, pestanasPlan } from '../pestanasPlan.js';
 
 const ETIQUETAS = {
   pendiente: 'En espera',
@@ -174,7 +175,7 @@ function resumen(automatizacion, conPlan) {
     </div>
     <div class="acciones">
       ${pendientes.length ? `<button class="boton" type="button" id="continuar-auto">${icono(interrumpida ? 'play' : 'refresh-cw')}${interrumpida ? 'Continuar' : 'Reintentar'}</button>` : ''}
-      ${conPlan ? '' : `<a class="boton boton-primario boton-grande" href="#/req/${encodeURIComponent(automatizacion.requerimiento)}">Ver casos${icono('arrow-right')}</a>`}
+      ${conPlan ? '' : `<a class="boton boton-primario boton-grande" href="#/req/${encodeURIComponent(automatizacion.requerimiento)}?ver=casos">Ver casos${icono('arrow-right')}</a>`}
     </div>
   </div>`;
 }
@@ -197,22 +198,13 @@ export async function vistaAutomatizar(contenedor, requerimiento, parametros = n
     return null;
   }
 
-  contenedor.innerHTML = `<section class="automatizar" aria-labelledby="titulo-auto">
+  contenedor.innerHTML = `${plan ? '' : pestanasPlan(requerimiento, 'corrida', automatizacion.enCurso)}<section class="automatizar" aria-labelledby="titulo-auto">
     <header class="tope-auto">
-      <a class="boton-icono boton-control" href="${plan ? '#/' : `#/req/${encodeURIComponent(requerimiento)}`}" aria-label="Volver" title="Volver">${icono('arrow-left')}</a>
+      <a class="boton-icono boton-control" href="${plan ? '#/' : `#/req/${encodeURIComponent(requerimiento)}?ver=casos`}" aria-label="Volver" title="Volver">${icono('arrow-left')}</a>
       <div class="avance-auto">
         <div class="cabecera-auto"><h1 id="titulo-auto"></h1><span class="contador" id="contador"></span></div>
         <div class="barra-auto" id="barra-auto" role="progressbar" aria-valuemin="0"><span></span></div>
       </div>
-      <div class="controles-auto" id="controles-auto">
-        <form class="nota-auto" id="nota-auto">
-          <input name="texto" autocomplete="off" placeholder="Dile algo a Claude…" aria-label="Indicación para Claude">
-          <button class="boton-icono boton-control" type="submit" aria-label="Enviar" title="Enviar">${icono('send')}</button>
-        </form>
-        <button class="boton-icono boton-control" type="button" id="pausar-auto" aria-label="Pausar" title="Pausar">${icono('pause')}</button>
-        <button class="boton-icono boton-control peligro" type="button" id="detener-auto" aria-label="Detener" title="Detener">${icono('square')}</button>
-      </div>
-      <button class="boton usar-navegador" type="button" data-usar-navegador title="Usa tú el navegador de Claude: inicia sesión o resuelve algo a mano">${icono('mouse-pointer-click')}Usar navegador</button>
       <section class="consumo-auto" aria-label="Consumo">
         <div class="corrida-auto" id="gasto-auto" title="Costo que informa Claude Code, a precio de lista. Con plan Pro o Max no se cobra aparte: se descuenta de tu cuota. La mayoría de los tokens son relectura de caché, mucho más barata."></div>
         <div class="cuota-auto" id="cuota-auto"></div>
@@ -224,7 +216,7 @@ export async function vistaAutomatizar(contenedor, requerimiento, parametros = n
         <div class="barra-mini">
           <span class="direccion-mini">${icono('globe')}<span id="paso-mini">Navegador</span></span>
           <span class="vivo-mini">En vivo</span>
-          <button class="enlace-boton" type="button" data-usar-navegador>Controlar</button>
+          <button class="boton boton-navegador" type="button" data-usar-navegador title="Usa tú el navegador de Claude: inicia sesión o resuelve algo a mano">${icono('mouse-pointer-click')}Usar navegador</button>
         </div>
         <div class="vista-mini" data-titulo="Navegador" title="Clic para agrandar">
           <img id="imagen-mini" alt="" hidden>
@@ -250,6 +242,14 @@ export async function vistaAutomatizar(contenedor, requerimiento, parametros = n
       <div id="preguntas-auto" class="preguntas-auto"></div>
       <div id="resumen-auto"></div>
       <div class="equipo" id="oficina-auto"></div>
+      <div class="controles-auto" id="controles-auto">
+        <form class="nota-auto" id="nota-auto">
+          <input name="texto" autocomplete="off" placeholder="Dile algo a Claude…" aria-label="Indicación para Claude">
+          <button class="boton-icono boton-control" type="submit" aria-label="Enviar" title="Enviar">${icono('send')}</button>
+        </form>
+        <button class="boton" type="button" id="pausar-auto">${icono('pause')}Pausar</button>
+        <button class="boton boton-peligro" type="button" id="detener-auto">${icono('square')}Detener</button>
+      </div>
       <ol class="cola-casos" id="cola-casos"></ol>
       <div class="tarjeta panel-archivos">
         <h2>${icono('folder-open')}En el repositorio</h2>
@@ -427,7 +427,7 @@ export async function vistaAutomatizar(contenedor, requerimiento, parametros = n
     if (id === 'librero') return { titulo: `Casos del Excel · ${esc(requerimiento)}`, html: lista(plan ? plan.casos() : automatizacion.casos) };
     if (id === 'escritorio') {
       const archivos = [...(automatizacion.archivos ?? [])].reverse().slice(0, 8);
-      return { titulo: 'Escritorio · el código', html: archivos.length ? `<p>Lo último que escribió:</p><ul>${archivos.map((archivo) => `<li><code>${esc(archivo.ruta)}</code> +${archivo.lineas}</li>`).join('')}</ul><p>Al lado de cada línea del código hay una nota que explica qué hace.</p>` : '<p>Todavía no escribe código.</p>' };
+      return { titulo: 'El código', html: archivos.length ? `<p>Lo último que escribió:</p><ul>${archivos.map((archivo) => `<li><code>${esc(archivo.ruta)}</code> +${archivo.lineas}</li>`).join('')}</ul><p>Al lado de cada línea del código hay una nota que explica qué hace.</p>` : '<p>Todavía no escribe código.</p>' };
     }
     if (id === 'servidor') {
       const probados = automatizacion.casos.filter((item) => item.estado !== 'pendiente');
@@ -435,12 +435,12 @@ export async function vistaAutomatizar(contenedor, requerimiento, parametros = n
     }
     if (id === 'sofa') {
       return esperando
-        ? { titulo: `Sofá · Runly espera tu respuesta`, html: `<p><strong>${esc(esperando.id)} · ${esc(esperando.nombre)}</strong></p><p>${esc(esperando.pregunta?.texto ?? '')}</p><button type="button" class="boton boton-primario" data-ir-pregunta>Responder</button>` }
-        : { titulo: 'Sofá', html: '<p>Nadie espera respuesta. Cuando Runly tenga una duda, se sienta aquí.</p>' };
+        ? { titulo: 'Runly espera tu respuesta', html: `<p><strong>${esc(esperando.id)} · ${esc(esperando.nombre)}</strong></p><p>${esc(esperando.pregunta?.texto ?? '')}</p><button type="button" class="boton boton-primario" data-ir-pregunta>Responder</button>` }
+        : { titulo: 'Zona de espera', html: '<p>Nadie espera respuesta. Cuando Runly tenga una duda, se sienta aquí.</p>' };
     }
     if (id === 'cafetera') {
       const corregidos = listos.filter((item) => item.intentos > 1).length;
-      return { titulo: 'Cafetera', html: `<p>Cada caso que pasa, un café.</p><ul><li>Listos: ${listos.length} de ${automatizacion.casos.length}</li><li>Corregidos en otro intento: ${corregidos}</li></ul>` };
+      return { titulo: 'Casos listos', html: `<p>Cada caso que pasa, un brindis.</p><ul><li>Listos: ${listos.length} de ${automatizacion.casos.length}</li><li>Corregidos en otro intento: ${corregidos}</li></ul>` };
     }
     if (id === 'reloj') {
       const hechos = automatizacion.casos.filter((item) => ['listo', 'fallo', 'detenido'].includes(item.estado)).length;
@@ -450,7 +450,7 @@ export async function vistaAutomatizar(contenedor, requerimiento, parametros = n
     return null;
   }
 
-  const oficina = crearOficina(contenedor.querySelector('#oficina-auto'), { titulo: 'Oficina de Runly', clave: `runly-monedas:${proyecto()?.nombre ?? ''}`, alTocar });
+  const oficina = crearOficina(contenedor.querySelector('#oficina-auto'), { clave: `runly-monedas:${proyecto()?.nombre ?? ''}`, alTocar });
   aprender = activarAprender(contenedor, () => codigoPorCapa.get(capaVisible));
 
   let cuotaFresca = null;
@@ -522,12 +522,11 @@ export async function vistaAutomatizar(contenedor, requerimiento, parametros = n
       preguntas.querySelector('input')?.focus();
     }
     contenedor.querySelector('#resumen-auto').innerHTML = automatizacion.enCurso || !automatizacion.casos.length ? '' : resumen(automatizacion, Boolean(plan));
+    actualizarPestanas(contenedor, automatizacion.enCurso);
     contenedor.querySelector('#controles-auto').hidden = !automatizacion.enCurso;
     const botonPausa = contenedor.querySelector('#pausar-auto');
     botonPausa.dataset.pausa = String(!automatizacion.pausa);
-    botonPausa.setAttribute('aria-label', automatizacion.pausa ? 'Seguir' : 'Pausar');
-    botonPausa.title = automatizacion.pausa ? 'Seguir' : 'Pausar';
-    botonPausa.innerHTML = icono(automatizacion.pausa ? 'play' : 'pause');
+    botonPausa.innerHTML = `${icono(automatizacion.pausa ? 'play' : 'pause')}${automatizacion.pausa ? 'Seguir' : 'Pausar'}`;
     const cola = contenedor.querySelector('#cola-casos');
     if (cola) cola.innerHTML = automatizacion.casos.map((caso) => `<li class="caso-auto" data-estado="${caso.estado}">
       ${marca(caso.estado)}<strong>${esc(caso.id)}</strong><span class="nombre-auto">${esc(caso.nombre)}</span><span class="estado-auto">${ETIQUETAS[caso.estado] ?? caso.estado}${EN_CURSO.includes(caso.estado) && caso.modelo ? ` · ${MODELOS[caso.modelo] ?? caso.modelo}` : ''}</span>
