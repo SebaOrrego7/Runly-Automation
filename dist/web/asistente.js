@@ -22,18 +22,33 @@ function estadoClaude(estado) {
     return `<p class="estado-asistente">${icono('circle-dashed')}Claude no está instalado en este equipo.</p>
       <button class="boton boton-primario" type="button" data-accion="instalar">${icono('arrow-down')}Instalar Claude</button>`;
   }
+  if (estado.acceso === 'esperando') {
+    return `<div class="esperando-acceso">
+      <p class="estado-asistente">${spinner('chico')}Termina de entrar en el navegador que se abrió.</p>
+      <details class="otra-forma">
+        <summary>¿Otra cuenta o no se abrió?</summary>
+        <p class="texto-suave">Copia el enlace, ábrelo en una ventana privada y pega aquí el código que te den.</p>
+        <div class="acciones"><button class="boton boton-secundario" type="button" data-copiar="${esc(estado.enlace)}">${icono('copy')}Copiar enlace</button></div>
+        <div class="fila-codigo"><input type="text" data-codigo aria-label="Código" placeholder="Código" autocomplete="off" spellcheck="false"><button class="boton boton-primario" type="button" data-entrar>Entrar</button></div>
+      </details>
+      <div class="acciones"><button class="boton boton-fantasma" type="button" data-accion="cancelar">Cancelar</button></div>
+    </div>`;
+  }
+  const fallo = estado.acceso === 'fallo' ? `<p class="estado-asistente">${icono('triangle-alert')}No se pudo iniciar sesión. Intenta de nuevo.</p>` : '';
   if (!estado.sesion) {
-    return `<p class="estado-asistente">${icono('circle-dashed')}Falta iniciar sesión con tu cuenta de Claude.</p>
+    return `${fallo}<p class="estado-asistente">${icono('circle-dashed')}Falta iniciar sesión con tu cuenta de Claude.</p>
       <button class="boton boton-primario" type="button" data-accion="iniciar">${icono('user-round')}Iniciar sesión</button>`;
   }
-  return `<p class="estado-asistente conectado">${icono('circle-check')}Conectado${estado.cuenta ? ` como <strong>${esc(estado.cuenta)}</strong>` : ''}</p>
+  return `${fallo}<p class="estado-asistente conectado">${icono('circle-check')}Conectado${estado.cuenta ? ` como <strong>${esc(estado.cuenta)}</strong>` : ''}</p>
+    <p class="texto-suave nota-cuenta">La cuenta es la de Claude Code en todo este equipo.</p>
     <div class="acciones">
+      <button class="boton boton-secundario" type="button" data-accion="iniciar">${icono('user-round')}Cambiar de cuenta</button>
       <button class="boton boton-fantasma" type="button" data-accion="cerrar">${icono('log-out')}Cerrar sesión</button>
       <button class="boton boton-primario boton-grande" type="button" data-elegir-modo="claude">Continuar${icono('arrow-right')}</button>
     </div>`;
 }
 
-export function elegirAsistente() {
+export function elegirAsistente({ cuenta = false } = {}) {
   return new Promise((resolver) => {
     const dialogo = document.createElement('dialog');
     dialogo.className = 'dialogo-asistente';
@@ -53,17 +68,20 @@ export function elegirAsistente() {
       <div class="panel-claude" id="panel-claude" hidden></div>`;
     document.body.append(dialogo);
     let sondeo = null;
+    let instalando = false;
     const panel = dialogo.querySelector('#panel-claude');
 
     async function revisar() {
       try {
         const estado = await api('GET', '/api/asistente');
-        panel.innerHTML = estadoClaude(estado);
-        pintarIconos(panel);
-        if (estado.sesion) {
-          clearInterval(sondeo);
-          sondeo = null;
+        if (estado.instalado) instalando = false;
+        const esperando = estado.acceso === 'esperando';
+        if (!(esperando && panel.querySelector('.esperando-acceso'))) {
+          panel.innerHTML = estadoClaude(estado);
+          pintarIconos(panel);
         }
+        clearInterval(sondeo);
+        sondeo = esperando || instalando ? setInterval(revisar, 3000) : null;
       } catch (error) {
         panel.innerHTML = `<p class="estado-asistente">${icono('triangle-alert')}${esc(error.message)}</p>`;
       }
@@ -71,6 +89,7 @@ export function elegirAsistente() {
 
     function cerrar(modo) {
       clearInterval(sondeo);
+      if (panel.querySelector('.esperando-acceso')) api('POST', '/api/asistente', { accion: 'cancelar' }).catch(() => undefined);
       localStorage.setItem(CLAVE, modo);
       dialogo.close();
       dialogo.remove();
@@ -93,22 +112,37 @@ export function elegirAsistente() {
         panel.innerHTML = estadoClaude(null);
         await revisar();
       }
+      const copiar = evento.target.closest('[data-copiar]');
+      if (copiar) {
+        await navigator.clipboard.writeText(copiar.dataset.copiar);
+        avisar('Enlace copiado.', 'ok');
+      }
+      if (evento.target.closest('[data-entrar]')) {
+        try {
+          await api('POST', '/api/asistente', { accion: 'codigo', codigo: panel.querySelector('[data-codigo]').value });
+          avisar('Revisando el código…', 'ok');
+        } catch (error) {
+          avisar(error.message, 'falla');
+        }
+      }
       if (accion) {
-        await conCarga(accion, accion.dataset.accion === 'cerrar' ? 'Cerrando…' : 'Abriendo…', async () => {
+        const nombre = accion.dataset.accion;
+        await conCarga(accion, { cerrar: 'Cerrando…', cancelar: 'Cancelando…' }[nombre] ?? 'Abriendo…', async () => {
           try {
-            await api('POST', '/api/asistente', { accion: accion.dataset.accion });
-            if (accion.dataset.accion !== 'cerrar') {
-              avisar(accion.dataset.accion === 'instalar' ? 'Se abrió una ventana que instala Claude. Esta pantalla se actualiza sola.' : 'Se abrió una ventana: inicia sesión en el navegador y vuelve aquí.', 'ok');
-              clearInterval(sondeo);
-              sondeo = setInterval(revisar, 3000);
+            await api('POST', '/api/asistente', { accion: nombre });
+            if (nombre === 'instalar') {
+              instalando = true;
+              avisar('Se abrió una ventana que instala Claude. Esta pantalla se actualiza sola.', 'ok');
             }
           } catch (error) {
             avisar(error.message, 'falla');
           }
         });
+        panel.innerHTML = '';
         await revisar();
       }
     });
     dialogo.showModal();
+    if (cuenta) dialogo.querySelector('[data-opcion-modo="claude"]').click();
   });
 }

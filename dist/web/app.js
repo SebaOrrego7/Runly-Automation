@@ -162,6 +162,13 @@ document.getElementById('cambiar-asistente').addEventListener('click', async () 
   await navegar();
 });
 
+document.getElementById('cuenta-claude').addEventListener('click', async () => {
+  document.getElementById('menu').hidePopover();
+  await elegirAsistente({ cuenta: true });
+  pintarModo();
+  await navegar();
+});
+
 function pintarModo() {
   document.getElementById('modo-actual').textContent = modoAsistente() === 'claude' ? 'Con Claude' : 'Sin asistente';
 }

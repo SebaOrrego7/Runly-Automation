@@ -4,6 +4,7 @@ import * as path from 'node:path';
 import { RAIZ } from './archivos';
 import { detectarProyecto, guardarPerfil, leerPerfil, SUBCARPETA } from './perfil';
 import { copiarPlantilla, DIR_PLANTILLA } from './plantilla';
+import { exigirRequisitos } from './requisitos';
 import { type Enrutador, ErrorDeUsuario, leerJson, responderJson } from './rutas';
 
 const INSTALAR = 'npm install --no-audit --no-fund';
@@ -82,7 +83,10 @@ export function registrarProyecto(enrutador: Enrutador): void {
   enrutador.ruta('POST', '/api/proyecto/nuevo', async (_pedido, res) => {
     const pendiente = leerPerfil(RAIZ)?.tipo === 'plantilla' && !fs.existsSync(path.join(RAIZ, 'node_modules'));
     if (!pendiente && detectarProyecto(RAIZ).situacion !== 'nuevo') throw new ErrorDeUsuario('Esta carpeta ya tiene un proyecto.', 409);
-    await unaVez(() => crearProyecto(RAIZ));
+    await unaVez(() => {
+      exigirRequisitos();
+      return crearProyecto(RAIZ);
+    });
     responderJson(res, 200, estadoDelProyecto());
   });
 
@@ -92,6 +96,7 @@ export function registrarProyecto(enrutador: Enrutador): void {
       const listo = leerPerfil(carpeta)?.tipo === 'plantilla' && fs.existsSync(path.join(carpeta, 'node_modules'));
       if (!listo) {
         if (fs.existsSync(carpeta) && !leerPerfil(carpeta) && fs.readdirSync(carpeta).length) throw new ErrorDeUsuario(`La carpeta ${SUBCARPETA} ya existe y tiene otras cosas.`, 409);
+        exigirRequisitos();
         await crearProyecto(carpeta);
       }
       guardarPerfil(RAIZ, { tipo: 'subcarpeta' });

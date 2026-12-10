@@ -5,6 +5,7 @@ import { RAIZ } from './archivos';
 import { automatizacionEnCurso } from './automatizacion';
 import { avisos, detener, ejecutar, EjecucionEnCurso, ejecucionEnCurso } from './ejecucion';
 import { anotarArchivos, anotarResultado, carpetaDelReporte, creados, estadosDeCasos, idSeguro, lineaDePrueba, perfilExistente, registrarCreados, sinPruebas, type ResultadoDeCaso } from './existente';
+import { reparar } from './reparar';
 import { motivoCorto, resumenDeCucumber } from './resultados';
 import { archivosDelProyecto, type Perfil } from './perfil';
 import { BUSCADORES, crearPagina, enLinea, enMayusculas, literal, palabrasDe, revisarAccion, type Base } from './paginaNueva';
@@ -516,6 +517,7 @@ export function registrarAyudante(enrutador: Enrutador): void {
   enrutador.ruta('POST', '/api/ayudante/correr', async ({ req }, res) => {
     const perfil = perfilObligatorio();
     const { requerimiento, id } = await leerJson<{ requerimiento: string; id: string }>(req);
+    await reparar('', RAIZ, () => undefined);
     responderJson(res, 200, await correrCaso(perfil, requerimiento, id, archivosParaCorrer(estadosDeCasos(requerimiento)[id])));
   });
 

@@ -3,6 +3,8 @@ import { resaltarGherkin } from '../gherkin.js';
 import { icono, pintarIconos } from '../iconos.js';
 import { esExistente, proyecto } from '../proyecto.js';
 import { activarAprender, codigoConNotas, panelAprender } from '../aprender.js';
+import { cifraDeTokens, dolares, gastoDeLaCorrida } from '../consumo.js';
+import { abrirControl } from '../controlNavegador.js';
 import { crearOficina } from '../oficina.js';
 import { abrirPasosVistos } from '../pasosVistos.js';
 import { escuchar } from '../vivo.js';
@@ -66,69 +68,32 @@ function marca(estado) {
 }
 
 function gasto(automatizacion) {
-  const tokens = automatizacion.tokens ?? 0;
-  const cifra = tokens >= 1_000_000 ? `${(tokens / 1_000_000).toFixed(1)} M` : tokens >= 1000 ? `${Math.round(tokens / 1000)} mil` : String(tokens);
-  const dinero = (automatizacion.costo ?? 0).toLocaleString('es-CL', { style: 'currency', currency: 'USD', currencyDisplay: 'narrowSymbol', minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  return `${icono('coins')}<span>Esta corrida: ≈ ${dinero}</span><span class="separador">·</span><span>${cifra} tokens</span>`;
+  return `${icono('coins')}<span>Esta corrida: ≈ ${dolares(automatizacion.costo ?? 0)}</span><span class="separador">·</span><span>${cifraDeTokens(automatizacion.tokens ?? 0)} tokens</span>`;
 }
 
 function resumenCorrida(automatizacion) {
-  const tokens = automatizacion.tokens ?? 0;
-  const cifra = tokens >= 1_000_000 ? `${(tokens / 1_000_000).toFixed(1)} M` : tokens >= 1000 ? `${Math.round(tokens / 1000)} mil` : String(tokens);
-  const costo = automatizacion.costo ?? 0;
-  const ventanas = Object.entries(automatizacion.cuota ?? {});
-  const medir = (patron) => {
-    const ventana = ventanas.find(([clave]) => patron.test(clave));
-    return ventana ? ventanaDe(ventana, automatizacion.cuotaInicial) : null;
-  };
-  const sesion = medir(/five_hour/);
-  const semana = medir(/seven_day/);
-  const parte = (medida) => (medida.corrida ? `≈ ${medida.corrida} %` : '< 1 %');
-  const tope = ventanas.length ? 0 : Number(localStorage.getItem(TOPE_MENSUAL)) || 0;
-  let grande = costo ? `≈ ${dolares(costo)}` : `${cifra} tokens`;
-  let de = '';
-  let ancho = null;
-  const detalle = [];
-  if (sesion?.medida) {
-    grande = parte(sesion);
-    de = 'de tu sesión';
-    ancho = sesion.corrida;
-    if (semana?.medida) detalle.push(`${parte(semana)} de tu semana`);
-    if (costo) detalle.push(`≈ ${dolares(costo)}`);
-  } else if (!ventanas.length && costo) {
-    ancho = tope ? Math.min(100, (costo / tope) * 100) : null;
-    de = tope ? `${ancho < 1 ? '< 1' : Math.round(ancho)} % de ${dolares(tope)}` : 'sin límite';
-  }
-  if (grande !== `${cifra} tokens`) detalle.push(`${cifra} tokens`);
+  const { grande, de, ancho, detalle } = gastoDeLaCorrida(automatizacion);
+  const gastado = automatizacion.costo || automatizacion.tokens;
   return `<span class="corrida-titulo">${icono('coins')}Gastado en ${automatizacion.enCurso ? 'esta' : 'la última'} corrida</span>
     <span class="corrida-cuanto"><strong class="corrida-cifra">${grande}</strong>${de ? `<span>${de}</span>` : ''}</span>
-    ${ancho === null ? '' : `<span class="barra-corrida" role="meter" aria-label="Gastado en la corrida" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(ancho)}"><i style="inline-size:${costo || tokens ? Math.max(2, ancho) : 0}%"></i></span>`}
-    <span class="corrida-detalle">${detalle.join(' · ')}</span>`;
+    ${ancho === null ? '' : `<span class="barra-corrida" role="meter" aria-label="Gastado en la corrida" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(ancho)}"><i style="inline-size:${gastado ? Math.max(2, ancho) : 0}%"></i></span>`}
+    <span class="corrida-detalle">${detalle}</span>`;
 }
 
-function ventanaDe([clave, { usado, reinicia }], cuotaInicial) {
+function barraDeCuota(nombre, [clave, { usado, reinicia }], parte) {
   const vigente = !reinicia || reinicia * 1000 > Date.now();
   const total = vigente ? Math.round(usado * 100) : 0;
-  const antes = cuotaInicial?.[clave];
-  const medida = vigente && Boolean(antes) && Math.abs(antes.reinicia - reinicia) < 120;
-  const corrida = medida ? Math.max(0, total - Math.round(antes.usado * 100)) : 0;
   const cuando = vigente && reinicia ? new Date(reinicia * 1000).toLocaleString('es-CL', { weekday: 'short', hour: '2-digit', minute: '2-digit' }) : '';
-  return { total, corrida, cuando, medida };
-}
-
-function barraDeCuota(nombre, ventana, cuotaInicial) {
-  const { total, corrida, cuando, medida } = ventanaDe(ventana, cuotaInicial);
   const nivel = total >= 80 ? 'alto' : total >= 50 ? 'medio' : 'bajo';
-  const usado = !medida ? '' : corrida ? `≈ ${corrida} %` : 'menos de 1 %';
+  const propio = vigente ? Math.min(total, Math.round(parte?.[clave] ?? 0)) : 0;
   return `<div class="cuota-fila ${nivel}">
     <span class="cuota-nombre">${nombre}: usado ${total} %</span><strong>Te queda ${100 - total} %</strong>
-    <span class="cuota-barra" role="meter" aria-label="${nombre}, usado" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${total}"><i style="inline-size:${total}%"></i>${corrida ? `<b style="inset-inline-start:${total - corrida}%;inline-size:${corrida}%"></b>` : ''}</span>
-    <small>${usado ? `Esta corrida: ${usado}` : ''}${usado && cuando ? ' · ' : ''}${cuando ? `Se renueva ${cuando}` : ''}</small>
+    <span class="cuota-barra" role="meter" aria-label="${nombre}, usado en toda tu cuenta" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${total}"><i style="inline-size:${total}%"></i>${propio ? `<b style="inset-inline-start:${total - propio}%;inline-size:${propio}%"></b>` : ''}</span>
+    <small>Toda tu cuenta${cuando ? ` · Se renueva ${cuando}` : ''}</small>
   </div>`;
 }
 
 const TOPE_MENSUAL = 'runly-tope-mensual';
-const dolares = (cantidad) => `US$${cantidad.toLocaleString('es-CL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 function barraDeDolares({ costo, gastoMes }) {
   const usado = gastoMes ?? 0;
@@ -144,15 +109,15 @@ function barraDeDolares({ costo, gastoMes }) {
 }
 
 function medidorDeCuota(automatizacion) {
-  const { cuota, cuotaInicial } = automatizacion;
+  const { cuota, parte } = automatizacion;
   const ventanas = Object.entries(cuota ?? {});
   if (!ventanas.length) return automatizacion.costo > 0 ? barraDeDolares(automatizacion) : '';
   const actual = ventanas.find(([clave]) => clave === 'five_hour');
   const semana = ventanas.find(([clave]) => clave === 'seven_day');
   const mes = ventanas.find(([clave]) => /month|thirty|30/.test(clave));
   return [
-    actual && barraDeCuota('Sesión actual', actual, cuotaInicial),
-    (semana || mes) && barraDeCuota(semana ? 'Semana' : 'Mes', semana ?? mes, cuotaInicial),
+    actual && barraDeCuota('Sesión actual', actual, parte),
+    (semana || mes) && barraDeCuota(semana ? 'Semana' : 'Mes', semana ?? mes, parte),
   ].filter(Boolean).join('');
 }
 
@@ -246,6 +211,7 @@ export async function vistaAutomatizar(contenedor, requerimiento, parametros = n
         <button class="boton-icono boton-control" type="button" id="pausar-auto" aria-label="Pausar" title="Pausar">${icono('pause')}</button>
         <button class="boton-icono boton-control peligro" type="button" id="detener-auto" aria-label="Detener" title="Detener">${icono('square')}</button>
       </div>
+      <button class="boton usar-navegador" type="button" data-usar-navegador title="Usa tú el navegador de Claude: inicia sesión o resuelve algo a mano">${icono('mouse-pointer-click')}Usar navegador</button>
       <section class="consumo-auto" aria-label="Consumo">
         <div class="corrida-auto" id="gasto-auto" title="Costo que informa Claude Code, a precio de lista. Con plan Pro o Max no se cobra aparte: se descuenta de tu cuota. La mayoría de los tokens son relectura de caché, mucho más barata."></div>
         <div class="cuota-auto" id="cuota-auto"></div>
@@ -257,6 +223,7 @@ export async function vistaAutomatizar(contenedor, requerimiento, parametros = n
         <div class="barra-mini">
           <span class="direccion-mini">${icono('globe')}<span id="paso-mini">Navegador</span></span>
           <span class="vivo-mini">En vivo</span>
+          <button class="enlace-boton" type="button" data-usar-navegador>Controlar</button>
         </div>
         <div class="vista-mini" data-titulo="Navegador" title="Clic para agrandar">
           <img id="imagen-mini" alt="" hidden>
@@ -290,6 +257,17 @@ export async function vistaAutomatizar(contenedor, requerimiento, parametros = n
       <details class="tarjeta bitacora-auto" open><summary>Bitácora</summary><ol id="bitacora-auto"></ol></details>
     </div>
   </section>`;
+  contenedor.addEventListener('click', async (evento) => {
+    const boton = evento.target.closest('[data-usar-navegador]');
+    if (!boton) return;
+    boton.disabled = true;
+    try {
+      await abrirControl();
+    } catch (error) {
+      avisar(error.message, 'falla');
+    }
+    boton.disabled = false;
+  });
   const barra = contenedor.querySelector('#barra-auto');
   const codigo = contenedor.querySelector('#codigo-vivo');
   const nombreArchivo = contenedor.querySelector('#archivo-vivo');
@@ -419,7 +397,13 @@ export async function vistaAutomatizar(contenedor, requerimiento, parametros = n
 
   const estadosPrevios = new Map();
   let actividadPrevia = '';
+  let listosPremiados = '';
   function registrarCambios() {
+    const listos = automatizacion.casos.filter((caso) => caso.estado === 'listo').map((caso) => `${requerimiento}/${caso.id}`);
+    if (listos.join() !== listosPremiados) {
+      listosPremiados = listos.join();
+      if (listos.length) oficina.premiar(listos);
+    }
     for (const caso of automatizacion.casos) {
       const previo = estadosPrevios.get(caso.id);
       estadosPrevios.set(caso.id, caso.estado);

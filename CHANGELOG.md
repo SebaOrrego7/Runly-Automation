@@ -1,5 +1,15 @@
 # Cambios
 
+## v0.2.3
+
+- Cambiar de cuenta de Claude desde Ajustes, e iniciar sesión sin que se abra una terminal.
+- Antes de crear un proyecto o automatizar revisa Node, npm y Google Chrome, y dice qué instalar.
+- Si faltan dependencias o el navegador de Playwright, Runly los instala solo; Claude pregunta únicamente por lo que solo tú tienes.
+- "Gastado en esta corrida" descuenta lo que usas de Claude en otros proyectos mientras automatiza.
+- "Usar navegador": puedes hacer clic y escribir en el navegador de Claude (iniciar sesión, códigos, ventanas que traban), sin gastar tokens.
+- Apariencia "Terminal" (fondo negro, letra monoespaciada, naranjo por defecto y color a elección) en lugar de "Sistema".
+- Monedas de Runly: una sola billetera para todos tus proyectos; se ganan al saludarlo (cada día en cada proyecto) y por cada caso que quede listo.
+
 ## v0.2.2
 
 - Comandos más cortos: `/runly` o `/runly:iniciar` abre la interfaz, `/runly:terminal` trabaja en el chat, `/runly:falla` y `/runly:modulo`.

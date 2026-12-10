@@ -1,4 +1,4 @@
-import { spawn, spawnSync } from 'node:child_process';
+import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -61,22 +61,84 @@ function abrirConsola(titulo: string, comando: string[]): void {
   spawn(comando[0], comando.slice(1), { detached: true, stdio: 'ignore' }).unref();
 }
 
-export function registrarAsistente(enrutador: Enrutador): void {
+const ENLACE = /https:\/\/(?:[\w-]+\.)*(?:claude\.ai|claude\.com|anthropic\.com)\/\S+/;
+const SIN_ACCESO = { acceso: '', enlace: '' };
+let acceso: { proceso: ChildProcess; acceso: 'esperando' | 'listo' | 'fallo'; enlace: string } | null = null;
+
+export function estadoDelAcceso(): { acceso: string; enlace: string } {
+  return acceso ? { acceso: acceso.acceso, enlace: acceso.enlace } : SIN_ACCESO;
+}
+
+export function cancelarAcceso(): void {
+  acceso?.proceso.kill();
+  acceso = null;
+}
+
+export function iniciarAcceso([programa, ...base]: string[]): Promise<void> {
+  cancelarAcceso();
+  return new Promise((resolver) => {
+    const proceso = spawn(programa, [...base, 'auth', 'login'], { windowsHide: true, timeout: 10 * 60_000 });
+    const este: NonNullable<typeof acceso> = { proceso, acceso: 'esperando', enlace: '' };
+    acceso = este;
+    const espera = setTimeout(resolver, 8_000);
+    const listo = (): void => {
+      clearTimeout(espera);
+      resolver();
+    };
+    let salida = '';
+    const leer = (parte: Buffer): void => {
+      salida = (salida + parte.toString()).slice(-4000);
+      const enlace = ENLACE.exec(salida)?.[0];
+      if (!enlace || este.enlace) return;
+      este.enlace = enlace;
+      listo();
+    };
+    proceso.stdout?.on('data', leer);
+    proceso.stderr?.on('data', leer);
+    proceso.stdin?.on('error', () => undefined);
+    proceso.on('error', () => {
+      este.acceso = 'fallo';
+      listo();
+    });
+    proceso.on('close', (codigo) => {
+      este.acceso = codigo === 0 ? 'listo' : 'fallo';
+      listo();
+    });
+  });
+}
+
+export function entregarCodigo(codigo: string): void {
+  if (!/^[\w#=.~-]{8,2000}$/.test(codigo)) throw new ErrorDeUsuario('Ese código no parece válido: cópialo completo.');
+  if (acceso?.acceso !== 'esperando') throw new ErrorDeUsuario('No hay un inicio de sesión esperando. Vuelve a empezar.', 409);
+  acceso.proceso.stdin?.write(`${codigo}\n`);
+}
+
+export function puedeCambiarCuenta(automatizacion: { enCurso?: boolean; pausa?: string } | null | undefined): boolean {
+  return !automatizacion?.enCurso || Boolean(automatizacion.pausa);
+}
+
+export function registrarAsistente(enrutador: Enrutador, automatizacion: () => Parameters<typeof puedeCambiarCuenta>[0] = () => null): void {
   enrutador.ruta('GET', '/api/asistente', (_pedido, res) => {
-    responderJson(res, 200, estadoAsistente());
+    responderJson(res, 200, { ...estadoAsistente(), ...estadoDelAcceso() });
   });
 
   enrutador.ruta('POST', '/api/asistente', async ({ req }, res) => {
-    const { accion } = await leerJson<{ accion?: string }>(req);
+    const { accion, codigo } = await leerJson<{ accion?: string; codigo?: string }>(req);
     const comando = comandoClaude();
+    if ((accion === 'iniciar' || accion === 'cerrar') && !puedeCambiarCuenta(automatizacion())) throw new ErrorDeUsuario('Claude está trabajando: pausa o detén la automatización antes de cambiar de cuenta.', 409);
     if (accion === 'instalar') {
       if (comando) throw new ErrorDeUsuario('Claude ya está instalado.');
       abrirConsola('Instalar Claude', [process.platform === 'win32' ? 'npm.cmd' : 'npm', 'install', '-g', '@anthropic-ai/claude-code']);
     } else if (accion === 'iniciar') {
       if (!comando) throw new ErrorDeUsuario('Primero instala Claude.');
-      abrirConsola('Iniciar sesion en Claude', [...comando, 'auth', 'login']);
+      await iniciarAcceso(comando);
+    } else if (accion === 'codigo') {
+      entregarCodigo(String(codigo ?? '').trim());
+    } else if (accion === 'cancelar') {
+      cancelarAcceso();
     } else if (accion === 'cerrar') {
       if (!comando) throw new ErrorDeUsuario('Claude no está instalado.');
+      cancelarAcceso();
       correrClaude(comando, ['auth', 'logout']);
     } else {
       throw new ErrorDeUsuario('Acción no válida.');

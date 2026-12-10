@@ -1,3 +1,4 @@
+import { api } from './api.js';
 let c = null;
 let ahora = 0;
 let lamparaEncendida = true;
@@ -357,12 +358,11 @@ let detenerAnterior = null;
 
 const cajaDe = (objeto) => (typeof objeto.caja === 'function' ? objeto.caja() : objeto.caja);
 
-function leerPremio(clave) {
+function monedasDelNavegador(clave) {
   try {
-    const guardado = JSON.parse(localStorage.getItem(clave) ?? '{}');
-    return { monedas: Number(guardado.monedas) || 0, dia: guardado.dia ?? '' };
+    return Number(JSON.parse(localStorage.getItem(clave) ?? '{}').monedas) || 0;
   } catch {
-    return { monedas: 0, dia: '' };
+    return 0;
   }
 }
 
@@ -372,7 +372,6 @@ function proximoPremio() {
 }
 
 export function crearOficina(raiz, { titulo, alTocar, clave = 'runly-monedas' }) {
-  monedas = leerPremio(clave).monedas;
   raiz.innerHTML = `<div class="oficina">
       <canvas width="320" height="180" role="img" aria-label="Oficina de Runly: el agente camina a la zona de lo que está haciendo"></canvas>
       <p class="globo-oficina" aria-hidden="true"></p>
@@ -391,14 +390,22 @@ export function crearOficina(raiz, { titulo, alTocar, clave = 'runly-monedas' })
     marcador.textContent = monedas ? `${monedas} ${monedas === 1 ? 'moneda' : 'monedas'}` : '';
   };
   pintarMonedas();
-  function ganarMoneda() {
-    const hoy = new Date().toLocaleDateString('en-CA');
-    if (leerPremio(clave).dia === hoy) return false;
-    monedas = leerPremio(clave).monedas + 1;
-    localStorage.setItem(clave, JSON.stringify({ monedas, dia: hoy }));
-    pintarMonedas();
-    return true;
+  async function pedirMonedas(ganancia) {
+    try {
+      const respuesta = await api('POST', '/api/monedas', { previas: monedasDelNavegador(clave), ...ganancia });
+      monedas = respuesta.monedas;
+      pintarMonedas();
+      return respuesta.ganadas;
+    } catch {
+      return 0;
+    }
   }
+  function festejar(ganadas) {
+    const premio = PREMIOS.find(([meta]) => meta <= monedas && meta > monedas - ganadas);
+    efectos.moneda = ahora + 3200;
+    frase = { texto: premio ? `¡Gané ${premio[1]}!` : ganadas === 1 ? '¡Me gané una moneda!' : `¡Me gané ${ganadas} monedas!`, hasta: ahora + 3200 };
+  }
+  pedirMonedas({});
   detenerAnterior?.();
   const contexto = lienzo.getContext('2d');
   c = contexto;
@@ -487,11 +494,8 @@ export function crearOficina(raiz, { titulo, alTocar, clave = 'runly-monedas' })
     const decir = (texto, tiempo = 2400) => { frase = { texto, hasta: ahora + tiempo }; };
     if (objeto.id === 'perro') {
       efectos.corazones = ahora + 2200;
-      if (ganarMoneda()) {
-        efectos.moneda = ahora + 3200;
-        const premio = PREMIOS.find(([meta]) => meta === monedas);
-        decir(premio ? `¡Gané ${premio[1]}!` : '¡Me gané una moneda!', 3200);
-      } else decir('¡Guau! ♥', 2000);
+      decir('¡Guau! ♥', 2000);
+      pedirMonedas({ saludo: true }).then((ganadas) => ganadas && festejar(ganadas));
     }
     if (objeto.id === 'cafetera') { efectos.turbo = ahora + 5000; decir('¡Café! Ahora voy volando'); }
     if (objeto.id === 'librero') { efectos.papeles = ahora + 2800; decir('¡Ups! Se volaron los casos'); }
@@ -506,7 +510,7 @@ export function crearOficina(raiz, { titulo, alTocar, clave = 'runly-monedas' })
     if (objeto.id === 'planta') plantaMovida = { x: objeto.planta, t: ahora };
     const contenido = alTocar(objeto.id) ?? PROPIOS[objeto.id]?.(objeto);
     if (!contenido) return;
-    if (objeto.id === 'perro') contenido.html += `<p>Monedas: <strong>${monedas}</strong>. Gana una al día cuando lo saludas. ${proximoPremio()}</p>`;
+    if (objeto.id === 'perro') contenido.html += `<p>Monedas: <strong>${monedas}</strong>. Gana una al saludarlo (cada día, en cada proyecto) y otra por cada caso que quede listo. ${proximoPremio()}</p>`;
     detalle.hidden = false;
     detalle.innerHTML = `<header><h2>${contenido.titulo}</h2><button type="button" class="boton-icono cerrar-detalle" aria-label="Cerrar">×</button></header>${contenido.html}`;
   }
@@ -533,6 +537,9 @@ export function crearOficina(raiz, { titulo, alTocar, clave = 'runly-monedas' })
   detenerAnterior = () => cancelAnimationFrame(cuadroPedido);
 
   return {
+    premiar(casos) {
+      pedirMonedas({ casos }).then((ganadas) => ganadas && festejar(ganadas));
+    },
     mover(zona, nuevoTexto, etiqueta) {
       texto = nuevoTexto;
       estado.textContent = etiqueta;

@@ -12,9 +12,12 @@ import { listarDocumentos } from './documentos';
 import { escenariosEnDisco } from './escenarios';
 import { cargarCatalogo } from './catalogo';
 import { anotarResultado, capturaDelFallo, creados, carpetaDelReporte, instruccionExistente, lineaDePrueba, perfilExistente, separarPropios, sinPruebas } from './existente';
-import { abrirNavegadorDeClaude, limpiarEnVivo, type NavegadorDeClaude } from './enVivo';
+import { abrirNavegadorDeClaude, limpiarEnVivo, paginaEnVivo, type NavegadorDeClaude } from './enVivo';
 import { SECRETOS } from './claude';
 import { consultarCuota } from './cuota';
+import { reparar } from './reparar';
+import { exigirRequisitos } from './requisitos';
+import { parteDeLaCuenta, partePropia } from './reparto';
 import { ARCHIVO_EVENTOS, avisos, ejecucionEnCurso, ejecutar, revisarConexion } from './ejecucion';
 import { nuevoEscenarioDesdeCaso } from './gherkin';
 import { configuracionMcp } from './mcp';
@@ -105,6 +108,8 @@ export interface Automatizacion {
   costo: number;
   cuota?: Cuota;
   cuotaInicial?: Cuota;
+  parte?: Record<string, number>;
+  sesiones?: string[];
   gastoMes?: number;
   pausa?: string;
   pantalla?: { imagen: string; titulo: string };
@@ -153,7 +158,7 @@ const HERRAMIENTAS = ['Read', 'Edit', 'Write', 'Glob', 'Grep', 'Bash'];
 const SIN_USO = ['drag', 'drop', 'emulate_media', 'evaluate', 'file_upload', 'network_request', 'network_requests', 'resize', 'run_code_unsafe', 'console_messages', 'tabs', 'handle_dialog']
   .map((accion) => `mcp__playwright__browser_${accion}`);
 const VEDADOS = [...SECRETOS, 'Bash(env:*)', 'Bash(printenv:*)'];
-const PROTEGIDOS = ['.claude/**', '.git/**', '.mcp.json', 'package.json', 'runly.json', 'node_modules/**'].map((ruta) => `Edit(${ruta})`);
+const PROTEGIDOS = ['.claude/**', '.git/**', '.mcp.json', 'package.json', 'package-lock.json', 'npm-shrinkwrap.json', '.npmrc', '**/.npmrc', 'runly.json', 'node_modules/**'].map((ruta) => `Edit(${ruta})`);
 const PERMITIDAS = [...HERRAMIENTAS.filter((herramienta) => herramienta !== 'Bash'), 'Bash(npx bddgen:*)', 'Bash(npm run tsc:*)', 'mcp__playwright'];
 const PERMITIDAS_EXISTENTE = [...PERMITIDAS.filter((herramienta) => !herramienta.startsWith('Bash')), 'Bash(npx playwright test --list:*)', 'Bash(npx bddgen:*)', 'Bash(npx tsc --noEmit:*)', 'Bash(npx cucumber-js --dry-run:*)'];
 const TERMINADOS: EstadoAutomatizacion[] = ['listo', 'fallo', 'detenido'];
@@ -246,7 +251,7 @@ export function preguntaDelTexto(texto: string): string | null {
   return linea ? linea.replace(/[*`]/g, '').replace(/^PREGUNTA:\s*/i, '').trim() || null : null;
 }
 
-const REGLA_PREGUNTA = 'Pregunta solo si ya lo buscaste en el sistema, en los datos de entrada y en los documentos del requerimiento. Si aun así no puedes seguir sin una persona (un botón o texto que no existe con ese nombre, datos de prueba que faltan, una pantalla distinta a la del Excel), no adivines: saca una captura con browser_take_screenshot (sin filename: no guardes capturas ni otros archivos sueltos en el proyecto) si estás mirando el sistema y termina con una sola línea `PREGUNTA: resumen | detalle`. El resumen es el caso y el problema en 12 palabras como máximo, sin rutas, direcciones ni explicaciones. El detalle son dos frases cortas: qué falta o qué ves y qué propones. Por ejemplo `PREGUNTA: CP001: faltan el usuario y la clave. | El paso 3 pide RUN y inicio de sesión externo y la configuración no los tiene. ¿Los agregas como portal.usuario y portal.clave?`';
+const REGLA_PREGUNTA = 'Resuelve tú lo que sea del equipo o del código (imports, tipos, localizadores, esperas, nombres parecidos de botones). Si algo no está instalado o `npx` falla, no preguntes ni lo instales: escribe la prueba y termina, Runly instala lo que falte. Pregunta solo por lo que únicamente tiene la persona (credenciales, datos de prueba, la URL, permisos) o si el sistema no tiene lo que pide el Excel, y solo si ya lo buscaste en el sistema, en los datos de entrada y en los documentos del requerimiento. En esos casos, no adivines: saca una captura con browser_take_screenshot (sin filename: no guardes capturas ni otros archivos sueltos en el proyecto) si estás mirando el sistema y termina con una sola línea `PREGUNTA: resumen | detalle`. El resumen es el caso y el problema en 12 palabras como máximo, sin rutas, direcciones ni explicaciones. El detalle son dos frases cortas: qué falta o qué ves y qué propones. Por ejemplo `PREGUNTA: CP001: faltan el usuario y la clave. | El paso 3 pide RUN y inicio de sesión externo y la configuración no los tiene. ¿Los agregas como portal.usuario y portal.clave?`';
 const AHORRO = 'Gasta pocas peticiones: pide juntas las herramientas que no dependen entre sí, llena los formularios con browser_fill_form en una sola llamada y escribe todos los archivos en la misma respuesta. No releas lo que acabas de escribir ni vuelvas a mirar una pantalla que ya viste.';
 const FALTAN_DATOS = 'Antes de usar cualquier herramienta, compara lo que pide el caso (usuario, clave, RUN u otro dato) con las claves de configuración, los datos de entrada y las indicaciones del usuario. Si falta un dato sin el que no se puede terminar, o las claves que hay son de otro sistema, responde solo con la PREGUNTA, sin explorar ni escribir. Nunca inventes nombres de claves ni escribas código a la espera de datos. Si el caso prueba un rechazo (clave o dato erróneo a propósito), ese valor no es secreto ni falta: usa el del caso o inventa uno claramente inválido y escríbelo en la prueba.';
 
@@ -361,7 +366,6 @@ function correr(comando: string[], argumentos: string[], entrada: string, caso: 
         const cuota = cuotaDelEvento(evento);
         if (cuota && actual) {
           actual.cuota = cuota;
-          actual.cuotaInicial ??= cuota;
           guardar();
         }
         if (evento.type === 'result') {
@@ -519,6 +523,11 @@ async function trabajarCaso(caso: CasoAutomatizado, entradaInicial: string, opci
     if (!opciones.comandoAsistente) {
       const alTerminar = await consultarCuota(true);
       if (alTerminar && actual) actual.cuota = alTerminar;
+      if (respuesta.sesion && actual) actual.sesiones = [...new Set([...(actual.sesiones ?? []), respuesta.sesion])];
+      if (alTerminar && actual?.cuotaInicial) {
+        const fraccion = partePropia(Date.parse(actual.inicio), new Set(actual.sesiones));
+        if (fraccion !== null) actual.parte = parteDeLaCuenta(actual.cuotaInicial, alTerminar, fraccion);
+      }
     }
     if (respuesta.sobran?.length) {
       const { borrados } = descartarTrabajo(opciones.requerimiento, caso.id, respuesta.sobran);
@@ -550,7 +559,8 @@ async function trabajarCaso(caso: CasoAutomatizado, entradaInicial: string, opci
     }
     caso.estado = 'ejecutando';
     contar(`Ejecutando ${caso.id} en el navegador`);
-    const resultado = await probar(caso.id, opciones.comandoPruebas);
+    let resultado = await probar(caso.id, opciones.comandoPruebas);
+    if (!resultado.paso && !detenido && !opciones.comandoPruebas && await reparar(resultado.salida, RAIZ, contar)) resultado = await probar(caso.id);
     if (detenido) break;
     if (perfil) anotarResultado(opciones.requerimiento, caso.id, resultado.paso ? 'pasó' : 'falló', caso.archivos, { motivo: resultado.paso ? undefined : motivoDeLaFalla(resultado.salida) });
     if (!resultado.paso && SIN_CONEXION.test(resultado.salida)) {
@@ -615,6 +625,7 @@ export async function automatizar(opciones: Opciones): Promise<Automatizacion> {
   const { casos } = casosConEstado(opciones.requerimiento);
   const elegidos = casos.filter((caso) => opciones.casos ? opciones.casos.includes(caso.id) : !['pasó', 'no automatizable', 'defecto conocido'].includes(caso.estado));
   if (elegidos.length === 0) throw new ErrorDeUsuario('No hay casos por automatizar: los de este Excel ya están automatizados.');
+  if (!opciones.comandoAsistente) exigirRequisitos();
   detenido = false;
   notas = [];
   respuestas = [];
@@ -650,8 +661,10 @@ export async function automatizar(opciones: Opciones): Promise<Automatizacion> {
     if (alEmpezar) actual.cuota = actual.cuotaInicial = alEmpezar;
   }
   guardar();
+  await cerrarNavegadorPropio();
   limpiarEnVivo();
   modoVivo = 'sin-ventana';
+  if (!opciones.comandoAsistente && !opciones.comandoPruebas) await reparar('', RAIZ, contar);
   const vivo = { navegador: opciones.comandoAsistente ? null : await prepararNavegador() };
   try {
     return await recorrer(opciones, elegidos, comando, vivo);
@@ -659,6 +672,29 @@ export async function automatizar(opciones: Opciones): Promise<Automatizacion> {
     mcpEnVivo = null;
     await vivo.navegador?.cerrar();
   }
+}
+
+let navegadorPropio: NavegadorDeClaude | null = null;
+
+async function cerrarNavegadorPropio(): Promise<void> {
+  const navegador = navegadorPropio;
+  navegadorPropio = null;
+  await navegador?.cerrar();
+}
+
+async function abrirParaUsar(): Promise<{ pausado: boolean }> {
+  if (actual?.enCurso) {
+    if (!paginaEnVivo()) throw new ErrorDeUsuario('El navegador todavía se está abriendo. Intenta de nuevo.', 409);
+    if (actual.pausa) return { pausado: false };
+    pausar(true);
+    return { pausado: true };
+  }
+  if (!navegadorPropio) {
+    limpiarEnVivo();
+    navegadorPropio = await abrirNavegadorDeClaude('sin-ventana', perfilExistente()?.url);
+    await navegadorPropio.revisar();
+  }
+  return { pausado: false };
 }
 
 async function prepararNavegador(): Promise<NavegadorDeClaude | null> {
@@ -907,6 +943,17 @@ export function registrarAutomatizacion(enrutador: Enrutador): void {
       else fs.writeFileSync(ARCHIVO, JSON.stringify(estado, null, 2));
     }
     responderJson(res, 200, resultado);
+  });
+
+  enrutador.ruta('POST', '/api/navegador/abrir', async (_pedido, res) => {
+    responderJson(res, 200, await abrirParaUsar());
+  });
+
+  enrutador.ruta('POST', '/api/navegador/cerrar', async ({ req }, res) => {
+    const { seguir } = await leerJson<{ seguir?: boolean }>(req);
+    if (seguir && actual?.enCurso) pausar(false);
+    await cerrarNavegadorPropio();
+    responderJson(res, 200, { ok: true });
   });
 
   enrutador.ruta('POST', '/api/automatizacion/detener', (_pedido, res) => {
