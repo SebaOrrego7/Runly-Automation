@@ -124,7 +124,10 @@ export async function vistaInicio(contenedor, parametros = new URLSearchParams()
       ${conClaude() ? '' : `<button class="enlace-boton primera-vez" type="button" id="usar-claude">${icono('sparkles')}¿Quieres que Claude automatice los casos? Actívalo aquí</button>`}
     </section>
     <section class="recientes" id="recientes" aria-labelledby="titulo-recientes" hidden>
-      <h2 id="titulo-recientes">${icono('history')}O sigue con uno que ya empezaste</h2>
+      <div class="cabeza-recientes">
+        <h2 id="titulo-recientes"><button type="button" class="titulo-plegable" id="plegar-recientes" data-ver disabled>${icono('history')}O sigue con uno que ya empezaste<span class="flecha-recientes">${icono('chevron-down')}</span></button></h2>
+        <button type="button" class="boton ojo-quitados" id="ver-quitados" data-ver hidden></button>
+      </div>
       <ul class="lista-req" id="lista-req"></ul>
       <div class="pie-historial" id="pie-historial"></div>
     </section>`;
@@ -169,8 +172,16 @@ export async function vistaInicio(contenedor, parametros = new URLSearchParams()
         const visibles = requerimientos.filter((item) => !ocultos.has(item.nombre));
         const escondidos = requerimientos.filter((item) => ocultos.has(item.nombre));
         lista.innerHTML = [...visibles.map((item) => filaRequerimiento(item)), ...(verOcultos ? escondidos.map((item) => filaRequerimiento(item, true)) : [])].join('');
-        pie.innerHTML = `${escondidos.length ? `<button class="enlace-boton" type="button" data-ver>${verOcultos ? 'Esconder los quitados' : `Ver quitados (${escondidos.length})`}</button>` : ''}
-          ${visibles.length > 1 ? '<button class="enlace-boton" type="button" data-limpiar>Limpiar la lista</button>' : ''}`;
+        const titulo = contenedor.querySelector('#plegar-recientes');
+        const ojo = contenedor.querySelector('#ver-quitados');
+        titulo.disabled = !escondidos.length;
+        ojo.hidden = !escondidos.length;
+        titulo.setAttribute('aria-expanded', String(verOcultos || visibles.length > 0));
+        ojo.setAttribute('aria-pressed', String(verOcultos));
+        ojo.innerHTML = `${icono(verOcultos ? 'eye-off' : 'eye')}${verOcultos ? 'Esconder' : `Ver quitados (${escondidos.length})`}`;
+        titulo.classList.toggle('abierto', verOcultos);
+        pie.innerHTML = visibles.length > 1 ? '<button class="enlace-boton" type="button" data-limpiar>Limpiar la lista</button>' : '';
+        pintarIconos(contenedor.querySelector('.cabeza-recientes'));
         pintarIconos(lista);
       };
       contenedor.querySelector('#recientes').addEventListener('click', (evento) => {

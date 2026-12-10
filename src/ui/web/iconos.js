@@ -1,4 +1,5 @@
 const NOMBRES = [
+  'eye', 'eye-off',
   'list-checks', 'pencil', 'images', 'wifi-off', 'refresh-cw', 'search', 'play', 'square',
   'circle-check', 'circle-x', 'circle-dashed', 'ban', 'bug', 'triangle-alert', 'file-spreadsheet',
   'upload', 'chevron-down', 'chevron-up', 'chevron-right', 'file-text', 'external-link', 'terminal', 'plus', 'save', 'check', 'x',

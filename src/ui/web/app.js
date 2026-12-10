@@ -1,5 +1,6 @@
 import { api, esc, fechaCorta, spinner } from './api.js';
 import { elegirAsistente, modoAsistente, usarManualPorDefecto } from './asistente.js';
+import { estadoDeConexion } from './conexion.js';
 import { cargarIconos, icono, pintarIconos } from './iconos.js';
 import { conectarEventos } from './vivo.js';
 import { marcarPaso, ultimoRequerimiento } from './pasos.js';
@@ -78,6 +79,8 @@ async function navegar() {
   pintarIconos(vista);
 }
 
+let vencimiento = null;
+
 function pintarConexion(estado) {
   const caja = document.getElementById('conexion-barra');
   if (estado?.revisando) {
@@ -87,13 +90,14 @@ function pintarConexion(estado) {
     return;
   }
   caja.disabled = false;
-  const ok = estado?.ok;
-  caja.className = `conexion-barra ${estado ? (ok ? 'conexion-ok' : 'conexion-falla') : ''}`;
-  const titulo = !estado ? 'Revisar conexión' : ok ? 'Conectado' : 'Sin conexión';
-  caja.title = estado
-    ? `${ok ? 'Revisada' : estado.mensaje ?? 'Revisa la VPN y la URL'} · ${fechaCorta(estado.fecha)}. Clic para revisar otra vez.`
-    : 'Confirma que el sistema abre (VPN y URL) antes de ejecutar.';
-  caja.innerHTML = `<span class="punto"></span>${titulo}`;
+  const { clase, titulo } = estadoDeConexion(estado);
+  caja.className = `conexion-barra ${clase}`;
+  caja.title = clase
+    ? `${estado.ok ? 'Se abrió tu aplicativo' : estado.mensaje} · ${fechaCorta(estado.fecha)}. Clic para probar otra vez.`
+    : 'Abre la dirección de tu aplicativo (no solo internet): si pide VPN y no la tienes, falla.';
+  caja.innerHTML = `<span class="punto"></span>${esc(titulo)}`;
+  clearTimeout(vencimiento);
+  if (clase) vencimiento = setTimeout(() => pintarConexion(null), 5 * 60_000);
 }
 
 async function revisarConexion() {

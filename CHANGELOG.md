@@ -1,5 +1,10 @@
 # Cambios
 
+## v0.2.1
+
+- El botón de conexión dice qué dirección probó, avisa si falta la URL y olvida el resultado a los 5 minutos.
+- Los planes quitados se abren tocando el título o con "Ver quitados".
+
 ## v0.2.0
 
 - Apariencia "Noche": fondo azul violeta con estrellas y luna.

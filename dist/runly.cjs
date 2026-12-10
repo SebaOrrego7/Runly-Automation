@@ -834,13 +834,13 @@ async function revisarConexion() {
   });
 }
 async function revisarUrl(url) {
-  if (!url) return { ok: true, mensaje: "Sin URL configurada." };
+  if (!url) return { ok: true, sinUrl: true, mensaje: "Sin URL configurada." };
   try {
     const respuesta = await fetch(url, { signal: AbortSignal.timeout(2e4) });
     const problema = explicarCodigoHttp(respuesta.status);
-    return problema ? { ok: false, mensaje: `SIN CONEXI\xD3N: ${problema}` } : { ok: true, mensaje: "Conectado." };
+    return problema ? { ok: false, url, mensaje: `SIN CONEXI\xD3N: ${problema}` } : { ok: true, url, mensaje: "Conectado." };
   } catch (error) {
-    return { ok: false, mensaje: `SIN CONEXI\xD3N: ${explicarFalloDeCarga(String(error.cause ?? error))}` };
+    return { ok: false, url, mensaje: `SIN CONEXI\xD3N: ${explicarFalloDeCarga(String(error.cause ?? error))}` };
   }
 }
 var clientes = /* @__PURE__ */ new Set();

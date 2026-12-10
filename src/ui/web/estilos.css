@@ -1584,3 +1584,13 @@ a.opcion-menu { text-decoration: none; color: inherit; }
 @media (max-width: 560px) { .ayudante .argumento-elemento { grid-template-columns: minmax(0, 1fr); } }
 .marco { position: relative; }
 .autoria { position: absolute; inset-block-end: 3px; inset-inline-end: 14px; color: var(--texto-tenue); font-size: 0.66rem; opacity: 0.75; pointer-events: none; }
+.cabeza-recientes { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.cabeza-recientes h2 { margin: 0; }
+.titulo-plegable { display: inline-flex; align-items: center; gap: 8px; padding: 6px 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.titulo-plegable:disabled { cursor: default; }
+.titulo-plegable:not(:disabled):hover { color: var(--texto-fuerte); }
+.titulo-plegable svg { inline-size: 18px; block-size: 18px; flex: none; }
+.flecha-recientes { display: inline-flex; transition: rotate var(--dur-corta); }
+.titulo-plegable:disabled .flecha-recientes { display: none; }
+.titulo-plegable.abierto .flecha-recientes { rotate: 180deg; }
+.ojo-quitados svg { inline-size: 16px; block-size: 16px; }

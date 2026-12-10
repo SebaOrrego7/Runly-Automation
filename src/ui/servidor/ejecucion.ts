@@ -137,7 +137,7 @@ function eventosAnteriores(): Record<string, unknown>[] {
   });
 }
 
-export async function revisarConexion(): Promise<{ ok: boolean; mensaje: string }> {
+export async function revisarConexion(): Promise<{ ok: boolean; mensaje: string; url?: string; sinUrl?: boolean }> {
   const perfil = perfilExistente();
   if (perfil) return revisarUrl(perfil.url);
   return new Promise((resolver) => {
@@ -151,14 +151,14 @@ export async function revisarConexion(): Promise<{ ok: boolean; mensaje: string 
   });
 }
 
-async function revisarUrl(url: string): Promise<{ ok: boolean; mensaje: string }> {
-  if (!url) return { ok: true, mensaje: 'Sin URL configurada.' };
+async function revisarUrl(url: string): Promise<{ ok: boolean; mensaje: string; url?: string; sinUrl?: boolean }> {
+  if (!url) return { ok: true, sinUrl: true, mensaje: 'Sin URL configurada.' };
   try {
     const respuesta = await fetch(url, { signal: AbortSignal.timeout(20_000) });
     const problema = explicarCodigoHttp(respuesta.status);
-    return problema ? { ok: false, mensaje: `SIN CONEXIÓN: ${problema}` } : { ok: true, mensaje: 'Conectado.' };
+    return problema ? { ok: false, url, mensaje: `SIN CONEXIÓN: ${problema}` } : { ok: true, url, mensaje: 'Conectado.' };
   } catch (error) {
-    return { ok: false, mensaje: `SIN CONEXIÓN: ${explicarFalloDeCarga(String((error as Error).cause ?? error))}` };
+    return { ok: false, url, mensaje: `SIN CONEXIÓN: ${explicarFalloDeCarga(String((error as Error).cause ?? error))}` };
   }
 }
 
