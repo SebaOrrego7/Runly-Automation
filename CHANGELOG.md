@@ -1,5 +1,9 @@
 # Cambios
 
+## v0.2.10
+
+- Comando `/runly:cerrar` para cerrar Runly desde la terminal.
+
 ## v0.2.9
 
 - Runly se actualiza solo al abrirse, y se agrega el comando `/runly:actualizar`.

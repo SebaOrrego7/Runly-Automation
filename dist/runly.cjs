@@ -38,6 +38,31 @@ __export(servidor_exports, {
 });
 module.exports = __toCommonJS(servidor_exports);
 
+// src/ui/servidor/cerrar.ts
+async function pedir(puerto, ruta, metodo = "GET") {
+  const base = `http://127.0.0.1:${puerto}`;
+  try {
+    const respuesta = await fetch(`${base}${ruta}`, { method: metodo, headers: { Origin: base }, signal: AbortSignal.timeout(2e3) });
+    return await respuesta.json();
+  } catch {
+    return null;
+  }
+}
+async function cerrarAbiertos(puertos, forzar = false) {
+  const cerrados = [];
+  const ocupados = [];
+  await Promise.all(puertos.map(async (puerto) => {
+    if (!(await pedir(puerto, "/api/salud"))?.ok) return;
+    const proyecto = await pedir(puerto, "/api/proyecto");
+    if (!proyecto?.ruta) return;
+    const abierto = { puerto, carpeta: proyecto.ruta };
+    const estado = await pedir(puerto, "/api/automatizacion");
+    if (estado?.automatizacion?.enCurso && !forzar) ocupados.push(abierto);
+    else if (await pedir(puerto, "/api/apagar", "POST")) cerrados.push(abierto);
+  }));
+  return { cerrados, ocupados };
+}
+
 // src/ui/servidor/actualizar.ts
 var import_node_child_process2 = require("node:child_process");
 var fs2 = __toESM(require("node:fs"));
@@ -4972,7 +4997,16 @@ if (require.main === module && process.argv.includes("--plantilla")) {
 } else if (require.main === module) {
   void arrancar();
 }
+async function cerrarDesdeTerminal() {
+  const indice = process.argv.indexOf("--puerto");
+  const puertos = indice > 0 ? [Number(process.argv[indice + 1])] : Array.from({ length: 20 }, (_, numero) => PUERTO_PREDETERMINADO + numero);
+  const { cerrados, ocupados } = await cerrarAbiertos(puertos, process.argv.includes("--forzar"));
+  for (const { puerto, carpeta: carpeta2 } of cerrados) console.log(`Cerrado: http://127.0.0.1:${puerto}/ (${carpeta2})`);
+  for (const { puerto, carpeta: carpeta2 } of ocupados) console.log(`Sigue abierto porque est\xE1 automatizando: http://127.0.0.1:${puerto}/ (${carpeta2}). Para cerrarlo igual: --forzar`);
+  if (!cerrados.length && !ocupados.length) console.log("No hay ning\xFAn Runly abierto.");
+}
 async function arrancar() {
+  if (process.argv.includes("--cerrar")) return cerrarDesdeTerminal();
   if (!process.argv.includes("--sin-actualizar") && !process.env.RUNLY_SIN_ACTUALIZAR) {
     const nueva = await buscarVersionNueva(process.argv[1]).catch(() => null);
     if (nueva) {

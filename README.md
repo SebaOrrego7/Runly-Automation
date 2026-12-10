@@ -20,7 +20,7 @@ O dentro de Claude Code:
 Después, en la carpeta de tu repositorio, escribe `/runly`.
 
 Runly se actualiza solo: al abrirlo revisa si hay una versión nueva en este repositorio y la instala.
-Para desactivarlo, define la variable de entorno `RUNLY_SIN_ACTUALIZAR=1`. Para actualizar a mano: `/runly:actualizar`.
+Para desactivarlo, define la variable de entorno `RUNLY_SIN_ACTUALIZAR=1`. Para actualizar a mano: `/runly:actualizar`. Para cerrar Runly desde la terminal: `/runly:cerrar`.
 
 
 ## Cómo se usa

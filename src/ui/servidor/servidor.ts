@@ -1,3 +1,4 @@
+import { cerrarAbiertos } from './cerrar';
 import { buscarVersionNueva } from './actualizar';
 import { spawn, spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
@@ -241,7 +242,17 @@ if (require.main === module && process.argv.includes('--plantilla')) {
   void arrancar();
 }
 
+async function cerrarDesdeTerminal(): Promise<void> {
+  const indice = process.argv.indexOf('--puerto');
+  const puertos = indice > 0 ? [Number(process.argv[indice + 1])] : Array.from({ length: 20 }, (_, numero) => PUERTO_PREDETERMINADO + numero);
+  const { cerrados, ocupados } = await cerrarAbiertos(puertos, process.argv.includes('--forzar'));
+  for (const { puerto, carpeta } of cerrados) console.log(`Cerrado: http://127.0.0.1:${puerto}/ (${carpeta})`);
+  for (const { puerto, carpeta } of ocupados) console.log(`Sigue abierto porque está automatizando: http://127.0.0.1:${puerto}/ (${carpeta}). Para cerrarlo igual: --forzar`);
+  if (!cerrados.length && !ocupados.length) console.log('No hay ningún Runly abierto.');
+}
+
 async function arrancar(): Promise<void> {
+  if (process.argv.includes('--cerrar')) return cerrarDesdeTerminal();
   if (!process.argv.includes('--sin-actualizar') && !process.env.RUNLY_SIN_ACTUALIZAR) {
     const nueva = await buscarVersionNueva(process.argv[1]).catch(() => null);
     if (nueva) {
