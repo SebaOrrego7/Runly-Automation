@@ -1,3 +1,4 @@
+import { conIdsEstables, type Registrado } from './cambios';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { type Fila, leerHojas } from '../../../plantilla/src/utilidades/xlsx';
@@ -240,7 +241,25 @@ export function leerCasos(requerimiento: string): CasosDeLaHoja & { archivo: str
     return { archivo: origen ?? ARCHIVO_CASOS, hoja: '', columnas: {}, encabezados: [], casos: (casos ?? []).map((caso) => ({ ...caso, id: idDeCaso(caso.id) })), urls: [] };
   }
   if (!excel) return { archivo: null, hoja: '', columnas: {}, encabezados: [], casos: [], urls: [] };
-  return casosDelExcel(excel, columnasGuardadas(requerimiento));
+  return lecturaDelPlan(requerimiento, excel, columnasGuardadas(requerimiento));
+}
+
+export function lecturaDelPlan(requerimiento: string, excel: string, columnas: Columnas) {
+  const lectura = casosDelExcel(excel, columnas);
+  return lectura.columnas.id ? lectura : { ...lectura, casos: conIdsEstables(lectura.casos, leerRegistro(requerimiento)).casos };
+}
+
+function leerRegistro(requerimiento: string): Registrado[] {
+  const ruta = path.join(carpetaDelRequerimiento(requerimiento), 'ids.json');
+  return fs.existsSync(ruta) ? JSON.parse(fs.readFileSync(ruta, 'utf-8')) as Registrado[] : [];
+}
+
+export function fijarIds(requerimiento: string): void {
+  const excel = excelDelRequerimiento(requerimiento);
+  if (!excel) return;
+  const { columnas, casos } = casosDelExcel(excel, columnasGuardadas(requerimiento));
+  if (columnas.id || !casos.length) return;
+  fs.writeFileSync(path.join(carpetaDelRequerimiento(requerimiento), 'ids.json'), JSON.stringify(conIdsEstables(casos, leerRegistro(requerimiento)).registro, null, 2));
 }
 
 export function urlsDeFilas(filas: Fila[]): string[] {

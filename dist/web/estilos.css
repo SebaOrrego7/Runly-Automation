@@ -1806,3 +1806,7 @@ a.opcion-menu { text-decoration: none; color: inherit; }
 .previa-columnas [hidden], .aviso-sin-esperado[hidden] { display: none; }
 .previa-columnas svg { flex: none; inline-size: 16px; block-size: 16px; }
 .previa-columnas > button { justify-self: start; display: inline-flex; align-items: center; gap: 6px; }
+
+.cambios-plan { display: grid; gap: 4px; padding: 10px 14px; border: 1px solid var(--pendiente); border-radius: var(--radio); text-align: start; }
+.cambios-plan p { margin: 0; }
+.cambios-plan label { display: flex; gap: 8px; align-items: center; }

@@ -1,5 +1,13 @@
 # Cambios
 
+## v0.2.8
+
+- Avisos cuando Claude pregunta, se pausa o termina y no estás mirando la pestaña.
+- Descarga los resultados del plan en un CSV.
+- Al subir de nuevo un plan se ve qué casos son nuevos, cambiaron o se eliminaron.
+- Sin columna de ID, cada caso conserva su número aunque reordenes las filas.
+- El tema Noche es el predeterminado.
+
 ## v0.2.7
 
 - El plan de pruebas también puede ser un CSV, sin gastar tokens.

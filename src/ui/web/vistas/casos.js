@@ -196,6 +196,7 @@ export async function vistaCasos(contenedor, requerimiento, parametros) {
       <div class="barra">
         ${datos.casos.length > 10 ? `<label class="buscador">${icono('search')}<span class="oculto-visual">Buscar caso</span><input type="search" id="buscar" placeholder="Buscar caso…"></label>` : ''}
         ${botonDocumentos()}
+        <a class="boton" href="/api/requerimientos/${encodeURIComponent(requerimiento)}/resultados.csv" download>${icono('download')}Resultados</a>
         <span id="boton-ejecucion"></span>
       </div>
     </header>

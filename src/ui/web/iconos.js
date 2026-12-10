@@ -4,8 +4,7 @@ const NOMBRES = [
   'circle-check', 'circle-x', 'circle-dashed', 'ban', 'bug', 'triangle-alert', 'file-spreadsheet',
   'upload', 'chevron-down', 'chevron-up', 'chevron-right', 'file-text', 'external-link', 'terminal', 'plus', 'save', 'check', 'x',
   'type', 'notebook-text', 'folder-open', 'trash-2', 'arrow-up', 'arrow-down', 'circle-help', 'shield-check',
-  'circle', 'folder-plus', 'arrow-right', 'arrow-left', 'file-up', 'history', 'monitor', 'route', 'sparkles', 'send', 'user-round', 'log-out', 'sun', 'moon', 'pause', 'footprints', 'app-window', 'globe', 'file-code', 'coins', 'settings', 'image-off', 'chevron-left', 'folder-archive', 'graduation-cap', 'message-circle-question', 'copy', 'crosshair', 'info'
-];
+  'circle', 'folder-plus', 'arrow-right', 'arrow-left', 'file-up', 'history', 'monitor', 'route', 'sparkles', 'send', 'user-round', 'log-out', 'sun', 'moon', 'pause', 'footprints', 'app-window', 'globe', 'file-code', 'coins', 'settings', 'image-off', 'chevron-left', 'folder-archive', 'graduation-cap', 'message-circle-question', 'copy', 'crosshair', 'info', 'download'];
 
 const cache = new Map();
 

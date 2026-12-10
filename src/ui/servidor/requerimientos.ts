@@ -5,11 +5,13 @@ import { cargarCatalogo } from './catalogo';
 import { CARPETA_FEATURES, escenariosEnDisco, leerEstado } from './escenarios';
 import { estadosDeCasos, perfilExistente } from './existente';
 import { guardarPerfil } from './perfil';
-import { excelDelRequerimiento, casosDelExcel,
+import { excelDelRequerimiento, casosDelExcel, fijarIds, lecturaDelPlan,
   ARCHIVO_COLUMNAS, carpetaDelRequerimiento, claveEscenario, type Columnas, estadoDelCaso, type EstadoCaso, guardarColumnas, guardarPista, leerCasos, leerPistas,
   nombreLegible, requerimientoDelNombre,
 } from './planilla';
 import { nuevoEscenarioDesdeCaso } from './gherkin';
+import { compararCasos } from './cambios';
+import { csvDeResultados } from './exportar';
 import { type Enrutador, ErrorDeUsuario, leerCuerpo, leerJson, responderJson } from './rutas';
 
 const CARPETA_PLANILLAS = path.join(RAIZ, 'planillas');
@@ -91,6 +93,14 @@ function nombreDelArchivo(encabezado: string | string[] | undefined): string {
   return nombre;
 }
 
+function lecturaSiExiste(requerimiento: string) {
+  try {
+    return leerCasos(requerimiento);
+  } catch {
+    return null;
+  }
+}
+
 function columnasLimpias(columnas: Columnas): Columnas {
   const limpias: Columnas = {};
   for (const campo of ['id', 'nombre', 'pasos', 'esperado', 'datos'] as const) {
@@ -114,14 +124,27 @@ export function registrarRequerimientos(enrutador: Enrutador): void {
     const carpetaLocal = carpetaDelRequerimiento(requerimiento);
     const carpeta = carpetaLocal;
     fs.mkdirSync(carpeta, { recursive: true });
+    const anterior = lecturaSiExiste(requerimiento);
+    if (anterior?.casos.length) fijarIds(requerimiento);
     fs.writeFileSync(path.join(carpeta, archivo), cuerpo);
-    fs.rmSync(path.join(carpeta, ARCHIVO_COLUMNAS), { force: true });
+    if (JSON.stringify(casosDelExcel(path.join(carpeta, archivo)).encabezados) !== JSON.stringify(anterior?.encabezados)) {
+      fs.rmSync(path.join(carpeta, ARCHIVO_COLUMNAS), { force: true });
+    }
+    if (anterior?.casos.length) fijarIds(requerimiento);
     const { hoja, columnas, encabezados, casos, urls } = leerCasos(requerimiento);
-    responderJson(res, 200, { requerimiento, archivo, hoja, columnas, encabezados, urls, total: casos.length });
+    const cambios = anterior?.casos.length && casos.length ? compararCasos(anterior.casos, casos) : null;
+    responderJson(res, 200, { requerimiento, archivo, hoja, columnas, encabezados, urls, total: casos.length, cambios });
   });
 
   enrutador.ruta('GET', '/api/requerimientos/:req/casos', ({ parametros }, res) => {
     responderJson(res, 200, casosConEstado(parametros.req));
+  });
+
+  enrutador.ruta('GET', '/api/requerimientos/:req/resultados.csv', ({ parametros }, res) => {
+    carpetaDelRequerimiento(parametros.req);
+    const { casos } = casosConEstado(parametros.req);
+    res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="resultados-${parametros.req}.csv"`, 'Cache-Control': 'no-store' });
+    res.end(csvDeResultados(casos));
   });
 
   enrutador.ruta('PUT', '/api/url-del-sistema', async ({ req }, res) => {
@@ -155,13 +178,14 @@ export function registrarRequerimientos(enrutador: Enrutador): void {
   enrutador.ruta('POST', '/api/requerimientos/:req/previa', async ({ parametros, req }, res) => {
     const excel = excelDelRequerimiento(parametros.req);
     if (!excel) throw new ErrorDeUsuario('No hay un Excel ni un CSV en este plan.', 404);
-    const { casos, columnas } = casosDelExcel(excel, columnasLimpias(await leerJson<Columnas>(req)));
+    const { casos, columnas } = lecturaDelPlan(parametros.req, excel, columnasLimpias(await leerJson<Columnas>(req)));
     responderJson(res, 200, { total: casos.length, casos: casos.slice(0, 50), columnas });
   });
 
   enrutador.ruta('PUT', '/api/requerimientos/:req/columnas', async ({ parametros, req }, res) => {
     const limpias = columnasLimpias(await leerJson<Columnas>(req));
     guardarColumnas(parametros.req, limpias);
+    fijarIds(parametros.req);
     responderJson(res, 200, { columnas: limpias });
   });
 

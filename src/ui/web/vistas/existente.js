@@ -231,6 +231,7 @@ export async function crearPlan(requerimiento, parametros) {
     listaPlan.append(seccion.querySelector('#lista-casos'), seccion.querySelector('.panel-archivos'), seccion.querySelector('.bitacora-auto'));
     seccion.querySelector('#controles-auto').insertAdjacentHTML('afterend', `<div class="barra" id="acciones-plan">
       <button class="boton boton-primario" type="button" id="automatizar-pendientes"></button>
+      <a class="boton" href="/api/requerimientos/${encodeURIComponent(requerimiento)}/resultados.csv" download>${icono('download')}Resultados</a>
     </div>`);
 
     seccion.querySelector('#lista-casos').addEventListener('click', async (evento) => {

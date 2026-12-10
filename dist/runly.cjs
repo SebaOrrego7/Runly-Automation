@@ -130,7 +130,7 @@ function pasoDefinido(texto, catalogo) {
 var PALABRAS = ["Given", "When", "Then", "And", "But"];
 var ANCHO_PALABRA = 6;
 function celdas(linea) {
-  return linea.replace(/^\|/, "").replace(/\|$/, "").split("|").map((celda) => celda.trim());
+  return linea.replace(/^\|/, "").replace(/\|$/, "").split("|").map((celda2) => celda2.trim());
 }
 function analizarFeature(texto) {
   const feature = { nombre: "", descripcion: "", tags: [], escenarios: [] };
@@ -1296,7 +1296,7 @@ function filasDelCsv(texto) {
   registros[registros.length - 1].push(valor);
   return registros.map((registro2, indice) => ({
     numero: indice + 1,
-    celdas: registro2.map((celda, columna2) => [letraDeColumna(columna2), celda.replace(/\r\n/g, "\n").trim()]).filter(([, celda]) => celda !== "")
+    celdas: registro2.map((celda2, columna2) => [letraDeColumna(columna2), celda2.replace(/\r\n/g, "\n").trim()]).filter(([, celda2]) => celda2 !== "")
   })).filter((fila) => fila.celdas.length > 0);
 }
 function leerHojas(ruta) {
@@ -1309,8 +1309,8 @@ function leerHojas(ruta) {
     const filas = [];
     for (const fila of leer4(destino).matchAll(/<row [^>]*?r="(\d+)"[^>]*?(?:\/>|>([\s\S]*?)<\/row>)/g)) {
       const celdas2 = [];
-      for (const celda of (fila[2] ?? "").matchAll(/<c r="([A-Z]+)\d+"([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
-        const [, columna2, atributos, cuerpo = ""] = celda;
+      for (const celda2 of (fila[2] ?? "").matchAll(/<c r="([A-Z]+)\d+"([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
+        const [, columna2, atributos, cuerpo = ""] = celda2;
         const crudo = /<v>([\s\S]*?)<\/v>/.exec(cuerpo)?.[1] ?? "";
         let valor = decodificar2(crudo);
         if (atributos.includes('t="s"')) valor = compartidos[Number(crudo)] ?? "";
@@ -1333,8 +1333,8 @@ function zip(archivos2) {
   const locales = [];
   const centrales = [];
   let posicion = 0;
-  for (const [nombre, contenido] of Object.entries(archivos2)) {
-    const datos = Buffer.from(contenido, "utf-8");
+  for (const [nombre, contenido2] of Object.entries(archivos2)) {
+    const datos = Buffer.from(contenido2, "utf-8");
     const nombreBytes = Buffer.from(nombre, "utf-8");
     const suma = (0, import_node_zlib2.crc32)(datos);
     const local = Buffer.alloc(30);
@@ -1646,6 +1646,43 @@ ${[...metodos.values()].join("\n\n")}
 var fs12 = __toESM(require("node:fs"));
 var path14 = __toESM(require("node:path"));
 
+// src/ui/servidor/cambios.ts
+var COINCIDENCIAS = [
+  (caso, anterior) => caso.nombre === anterior.nombre && caso.pasos === anterior.pasos,
+  (caso, anterior) => Boolean(caso.nombre) && caso.nombre === anterior.nombre,
+  (caso, anterior) => Boolean(caso.pasos) && caso.pasos === anterior.pasos
+];
+function conIdsEstables(casos, registro2) {
+  const asignados = /* @__PURE__ */ new Map();
+  const usados = /* @__PURE__ */ new Set();
+  for (const coincide2 of COINCIDENCIAS) {
+    casos.forEach((caso, indice) => {
+      if (asignados.has(indice)) return;
+      const anterior = registro2.find((item) => !usados.has(item.id) && coincide2(caso, item));
+      if (!anterior) return;
+      asignados.set(indice, anterior.id);
+      usados.add(anterior.id);
+    });
+  }
+  let ultimo2 = Math.max(0, ...registro2.map((item) => Number(item.id.replace(/\D/g, ""))));
+  const conId = casos.map((caso, indice) => ({ ...caso, id: asignados.get(indice) ?? `CP${String(++ultimo2).padStart(3, "0")}` }));
+  const actuales = new Set(conId.map((caso) => caso.id));
+  return {
+    casos: conId,
+    registro: [...conId.map(({ id, nombre, pasos }) => ({ id, nombre, pasos })), ...registro2.filter((item) => !actuales.has(item.id))]
+  };
+}
+var contenido = ({ nombre, pasos, esperado, datos }) => JSON.stringify([nombre, pasos, esperado, datos ?? ""]);
+function compararCasos(antes, despues) {
+  const previos = new Map(antes.map((caso) => [caso.id, contenido(caso)]));
+  const actuales = new Set(despues.map((caso) => caso.id));
+  return {
+    nuevos: despues.filter((caso) => !previos.has(caso.id)).map((caso) => caso.id),
+    modificados: despues.filter((caso) => previos.has(caso.id) && previos.get(caso.id) !== contenido(caso)).map((caso) => caso.id),
+    eliminados: antes.filter((caso) => !actuales.has(caso.id)).map((caso) => caso.id)
+  };
+}
+
 // src/ui/servidor/planilla.ts
 var fs11 = __toESM(require("node:fs"));
 var path13 = __toESM(require("node:path"));
@@ -1808,7 +1845,22 @@ function leerCasos(requerimiento) {
     return { archivo: origen ?? ARCHIVO_CASOS, hoja: "", columnas: {}, encabezados: [], casos: (casos ?? []).map((caso) => ({ ...caso, id: idDeCaso(caso.id) })), urls: [] };
   }
   if (!excel2) return { archivo: null, hoja: "", columnas: {}, encabezados: [], casos: [], urls: [] };
-  return casosDelExcel(excel2, columnasGuardadas(requerimiento));
+  return lecturaDelPlan(requerimiento, excel2, columnasGuardadas(requerimiento));
+}
+function lecturaDelPlan(requerimiento, excel2, columnas) {
+  const lectura = casosDelExcel(excel2, columnas);
+  return lectura.columnas.id ? lectura : { ...lectura, casos: conIdsEstables(lectura.casos, leerRegistro(requerimiento)).casos };
+}
+function leerRegistro(requerimiento) {
+  const ruta = path13.join(carpetaDelRequerimiento(requerimiento), "ids.json");
+  return fs11.existsSync(ruta) ? JSON.parse(fs11.readFileSync(ruta, "utf-8")) : [];
+}
+function fijarIds(requerimiento) {
+  const excel2 = excelDelRequerimiento(requerimiento);
+  if (!excel2) return;
+  const { columnas, casos } = casosDelExcel(excel2, columnasGuardadas(requerimiento));
+  if (columnas.id || !casos.length) return;
+  fs11.writeFileSync(path13.join(carpetaDelRequerimiento(requerimiento), "ids.json"), JSON.stringify(conIdsEstables(casos, leerRegistro(requerimiento)).registro, null, 2));
 }
 function urlsDeFilas(filas) {
   const conteo = /* @__PURE__ */ new Map();
@@ -1849,6 +1901,21 @@ function estadoDelCaso(caso, escenarios, resultados) {
   if (ultimos.some((resultado) => resultado && resultado !== "passed" && resultado !== "skipped")) return "fall\xF3";
   if (ultimos.every((resultado) => resultado === "passed")) return "pas\xF3";
   return "sin ejecutar";
+}
+
+// src/ui/servidor/exportar.ts
+function celda(valor) {
+  const seguro = /^[=+\-@\t\r]/.test(valor) ? `'${valor}` : valor;
+  return `"${seguro.replace(/"/g, '""')}"`;
+}
+function csvDeResultados(casos) {
+  const filas = casos.map((caso) => {
+    const fecha = caso.fecha ?? (caso.escenarios ?? []).map((escenario) => escenario.fecha ?? "").sort().at(-1) ?? "";
+    const motivo = caso.motivo ?? caso.escenarios?.find((escenario) => escenario.error)?.error ?? "";
+    return [caso.id, caso.nombre, caso.estado.charAt(0).toUpperCase() + caso.estado.slice(1), fecha.slice(0, 10), motivo, caso.pasos, caso.esperado];
+  });
+  return `\uFEFF${[["ID", "Nombre", "Estado", "Fecha", "Motivo", "Pasos", "Resultado esperado"], ...filas].map((fila) => fila.map(celda).join(";")).join("\r\n")}\r
+`;
 }
 
 // src/ui/servidor/requerimientos.ts
@@ -1922,6 +1989,13 @@ function nombreDelArchivo(encabezado) {
   }
   return nombre;
 }
+function lecturaSiExiste(requerimiento) {
+  try {
+    return leerCasos(requerimiento);
+  } catch {
+    return null;
+  }
+}
 function columnasLimpias(columnas) {
   const limpias = {};
   for (const campo of ["id", "nombre", "pasos", "esperado", "datos"]) {
@@ -1943,13 +2017,25 @@ function registrarRequerimientos(enrutador) {
     const carpetaLocal = carpetaDelRequerimiento(requerimiento);
     const carpeta2 = carpetaLocal;
     fs12.mkdirSync(carpeta2, { recursive: true });
+    const anterior = lecturaSiExiste(requerimiento);
+    if (anterior?.casos.length) fijarIds(requerimiento);
     fs12.writeFileSync(path14.join(carpeta2, archivo2), cuerpo);
-    fs12.rmSync(path14.join(carpeta2, ARCHIVO_COLUMNAS), { force: true });
+    if (JSON.stringify(casosDelExcel(path14.join(carpeta2, archivo2)).encabezados) !== JSON.stringify(anterior?.encabezados)) {
+      fs12.rmSync(path14.join(carpeta2, ARCHIVO_COLUMNAS), { force: true });
+    }
+    if (anterior?.casos.length) fijarIds(requerimiento);
     const { hoja, columnas, encabezados, casos, urls } = leerCasos(requerimiento);
-    responderJson(res, 200, { requerimiento, archivo: archivo2, hoja, columnas, encabezados, urls, total: casos.length });
+    const cambios = anterior?.casos.length && casos.length ? compararCasos(anterior.casos, casos) : null;
+    responderJson(res, 200, { requerimiento, archivo: archivo2, hoja, columnas, encabezados, urls, total: casos.length, cambios });
   });
   enrutador.ruta("GET", "/api/requerimientos/:req/casos", ({ parametros }, res) => {
     responderJson(res, 200, casosConEstado(parametros.req));
+  });
+  enrutador.ruta("GET", "/api/requerimientos/:req/resultados.csv", ({ parametros }, res) => {
+    carpetaDelRequerimiento(parametros.req);
+    const { casos } = casosConEstado(parametros.req);
+    res.writeHead(200, { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="resultados-${parametros.req}.csv"`, "Cache-Control": "no-store" });
+    res.end(csvDeResultados(casos));
   });
   enrutador.ruta("PUT", "/api/url-del-sistema", async ({ req }, res) => {
     const { url } = await leerJson(req);
@@ -1981,12 +2067,13 @@ ${texto}`);
   enrutador.ruta("POST", "/api/requerimientos/:req/previa", async ({ parametros, req }, res) => {
     const excel2 = excelDelRequerimiento(parametros.req);
     if (!excel2) throw new ErrorDeUsuario("No hay un Excel ni un CSV en este plan.", 404);
-    const { casos, columnas } = casosDelExcel(excel2, columnasLimpias(await leerJson(req)));
+    const { casos, columnas } = lecturaDelPlan(parametros.req, excel2, columnasLimpias(await leerJson(req)));
     responderJson(res, 200, { total: casos.length, casos: casos.slice(0, 50), columnas });
   });
   enrutador.ruta("PUT", "/api/requerimientos/:req/columnas", async ({ parametros, req }, res) => {
     const limpias = columnasLimpias(await leerJson(req));
     guardarColumnas(parametros.req, limpias);
+    fijarIds(parametros.req);
     responderJson(res, 200, { columnas: limpias });
   });
   enrutador.ruta("PUT", "/api/requerimientos/:req/pista", async ({ parametros, req }, res) => {
@@ -2841,18 +2928,18 @@ ${hoja.leerFilas().map((fila) => fila.celdas.map(([, valor]) => valor).join("	")
     return;
   }
 }
-function guardarDocumento(requerimiento, nombre, contenido) {
+function guardarDocumento(requerimiento, nombre, contenido2) {
   const limpio = path20.basename(nombre.replace(/\\/g, "/"));
   if (!limpio || limpio.startsWith(".")) throw new ErrorDeUsuario("El archivo no tiene un nombre v\xE1lido.");
   const carpeta2 = carpetaDeDocumentos(requerimiento);
   if (path20.extname(limpio).toLowerCase() === ".zip") {
-    const extraidos = extraerZip(contenido, carpeta2);
+    const extraidos = extraerZip(contenido2, carpeta2);
     if (extraidos.length === 0) throw new ErrorDeUsuario("El .zip no tiene archivos.");
     for (const relativa of extraidos) dejarComoTexto(path20.join(carpeta2, relativa));
     return extraidos;
   }
   fs17.mkdirSync(carpeta2, { recursive: true });
-  fs17.writeFileSync(path20.join(carpeta2, limpio), contenido);
+  fs17.writeFileSync(path20.join(carpeta2, limpio), contenido2);
   dejarComoTexto(path20.join(carpeta2, limpio));
   return [limpio];
 }
@@ -3183,8 +3270,8 @@ function tomarCopia(raiz) {
   }
   return copia;
 }
-function lineas(contenido) {
-  return contenido.toString("utf-8").split("\n").map((linea) => linea.trimEnd()).filter(Boolean);
+function lineas(contenido2) {
+  return contenido2.toString("utf-8").split("\n").map((linea) => linea.trimEnd()).filter(Boolean);
 }
 function conservaTodo(antes, despues) {
   const nuevas = lineas(despues);
@@ -3393,8 +3480,8 @@ function registrarArchivo(caso, nombre, entrada) {
   actual2.codigo = [...(actual2.codigo ?? []).filter((anterior) => anterior.ruta !== relativa), { ruta: relativa, texto: texto.slice(0, 4e3) }].slice(-6);
   avisos.emit("evento", { tipo: "automatizacion-codigo", ruta: relativa, nuevo: nombre === "Write" && !previo, texto: texto.slice(0, 4e3), caso: caso.id });
 }
-function guardarImagen(caso, contenido) {
-  const imagen2 = contenido.find((parte) => parte?.type === "image" && parte.source?.data);
+function guardarImagen(caso, contenido2) {
+  const imagen2 = contenido2.find((parte) => parte?.type === "image" && parte.source?.data);
   if (!imagen2) return null;
   const extension = String(imagen2.source.media_type ?? "").includes("png") ? "png" : "jpg";
   fs23.mkdirSync(CARPETA_PREGUNTAS, { recursive: true });

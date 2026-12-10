@@ -1,3 +1,4 @@
+import { iniciarAvisos } from './avisos.js';
 import { api, avisar, esc, fechaCorta, spinner } from './api.js';
 import { elegirAsistente, modoAsistente, usarManualPorDefecto } from './asistente.js';
 import { estadoDeConexion } from './conexion.js';
@@ -210,6 +211,7 @@ function pintarProyecto() {
 }
 
 window.addEventListener('proyecto', pintarProyecto);
+iniciarAvisos();
 
 document.querySelector('.marca').addEventListener('click', async (evento) => {
   if (faltaConfigurar()) return;

@@ -80,6 +80,17 @@ function opcionesDeColumnas(encabezados, elegida) {
   return `<option value="">Sin columna</option>${opciones.join('')}`;
 }
 
+const paraAutomatizar = (cambios) => [...cambios?.nuevos ?? [], ...cambios?.modificados ?? []];
+
+function resumenDeCambios(cambios) {
+  if (!cambios) return '';
+  const grupos = [['Nuevos', cambios.nuevos], ['Modificados', cambios.modificados], ['Eliminados', cambios.eliminados]].filter(([, ids]) => ids.length);
+  const pendientes = paraAutomatizar(cambios).length;
+  return `<div class="cambios-plan" role="status"><strong>${grupos.length ? 'Cambios desde la versión anterior' : 'Sin cambios desde la versión anterior'}</strong>
+    ${grupos.map(([nombre, ids]) => `<p>${nombre} (${ids.length}): ${esc(ids.slice(0, 12).join(', '))}${ids.length > 12 ? '…' : ''}</p>`).join('')}
+    ${pendientes && !esExistente() && conClaude() ? `<label><input type="checkbox" name="soloCambios" checked>Automatizar solo los ${pendientes} nuevos o modificados</label>` : ''}</div>`;
+}
+
 function confirmacion(resultado) {
   const documento = resultado.origen === 'documento';
   const campos = CAMPOS.map(([campo, etiqueta]) => `<label class="campo">${etiqueta}
@@ -89,6 +100,7 @@ function confirmacion(resultado) {
     <h1 id="titulo-confirmacion">Encontramos ${resultado.total} casos</h1>
     <p class="texto-suave">${esc(resultado.archivo)} · ${documento ? formatoLeido(resultado.formato) : `hoja "${esc(resultado.hoja)}"`} · plan ${esc(resultado.requerimiento)}</p>
     <form class="tarjeta form-columnas" id="form-columnas">
+      ${resumenDeCambios(resultado.cambios)}
       ${documento ? previaDeCasos(resultado) : `<p>Revisa que cada dato venga de la columna correcta. Normalmente ya está bien.</p>
       <div class="rejilla-campos">${campos}
         <label class="campo">Fila del primer caso<input name="filaInicio" type="number" min="1" inputmode="numeric" placeholder="Se detecta sola" value="${esc(resultado.columnas.filaInicio ?? '')}"></label></div>
@@ -217,7 +229,7 @@ export async function vistaInicio(contenedor, parametros = new URLSearchParams()
     activarDocumentos(contenedor, resultado.requerimiento);
     contenedor.querySelector('#form-columnas').addEventListener('submit', async (evento) => {
       evento.preventDefault();
-      const { modulo, url, nota, ...columnas } = Object.fromEntries(new FormData(evento.target));
+      const { modulo, url, nota, soloCambios, ...columnas } = Object.fromEntries(new FormData(evento.target));
       const boton = evento.submitter;
       if (boton.value === 'claude' && !conClaude()) await elegirAsistente();
       if (boton.value === 'claude' && !conClaude()) return avisar('Para automatizar hay que activar Claude.', 'info');
@@ -234,7 +246,7 @@ export async function vistaInicio(contenedor, parametros = new URLSearchParams()
           }
           if (boton.value === 'claude' && esExistente()) destino += '?elegir=1';
           else if (boton.value === 'claude') {
-            await api('POST', '/api/automatizacion', { requerimiento: resultado.requerimiento, modulo });
+            await api('POST', '/api/automatizacion', { requerimiento: resultado.requerimiento, modulo, casos: soloCambios ? paraAutomatizar(resultado.cambios) : undefined });
             destino = `#/automatizar/${encodeURIComponent(resultado.requerimiento)}`;
           }
         });
