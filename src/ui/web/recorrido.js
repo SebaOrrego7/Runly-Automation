@@ -15,12 +15,12 @@ const PASOS = [
     texto: 'Desde cada caso, en palabras o en Dado / Cuando / Entonces con colores, y ejecútalas viendo cada paso en vivo. Lo que falte automatizar lo hace Claude.',
   },
   {
-    selector: '[data-paso="4"]', icono: 'file-text', titulo: 'Revisa la evidencia',
-    texto: 'Abre el PDF con las capturas de cada paso y el reporte Allure de lo que se ejecutó.',
+    selector: '[data-paso="4"]', icono: 'file-text', titulo: 'Documentación',
+    texto: 'Descarga la evidencia en PDF, Word, Excel o HTML, con el formato de Runly o con el tuyo. Allure queda por defecto.',
   },
   {
     selector: '#menu-boton', icono: 'settings', titulo: 'Ajustes',
-    texto: 'Tema y color, asistente, ejecutar sin ventana y este recorrido. La conexión (VPN) y las evidencias están en la barra.',
+    texto: 'Tema y color, asistente, ejecutar sin ventana y este recorrido. La conexión (VPN) y la documentación están en la barra.',
   },
 ];
 

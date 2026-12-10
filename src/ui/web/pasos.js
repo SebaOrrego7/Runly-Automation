@@ -5,7 +5,7 @@ export function ultimoRequerimiento() {
 export function marcarPaso(actual) {
   const requerimiento = ultimoRequerimiento();
   const enlaceReq = requerimiento ? `#/req/${encodeURIComponent(requerimiento)}` : null;
-  const destinos = { 1: '#/', 2: null, 3: enlaceReq, 4: '#/evidencias' };
+  const destinos = { 1: '#/', 2: null, 3: enlaceReq, 4: '#/documentacion' };
   const barra = document.querySelector('.pasos-guia');
   const hechos = actual === 2 ? 1 : requerimiento ? Math.min(3, Math.max(0, (actual ?? 1) - 1)) : 0;
   barra.style.setProperty('--avance', String(hechos / 3));

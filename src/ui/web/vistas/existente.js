@@ -2,6 +2,7 @@ import { api, avisar, conCarga, esc, fechaCorta, rutaArchivo } from '../api.js';
 import { conClaude, elegirAsistente } from '../asistente.js';
 import { activarDocumentos, botonDocumentos } from '../documentos.js';
 import { elegirCasos } from '../elegirCasos.js';
+import { activarRevision, botonRevisar } from '../revision.js';
 import { icono, pintarIconos } from '../iconos.js';
 
 const ESTADOS = {
@@ -74,7 +75,8 @@ export async function vistaExistente(contenedor, requerimiento, parametros = new
       <div class="titulo-casos"><h1>${esc(titulo || requerimiento)}</h1><div class="medidor" id="medidor"></div></div>
       <div class="barra">
         ${botonDocumentos()}
-        <button class="boton" type="button" id="informe">${icono('file-text')}Informe</button>
+        ${!enCurso && pendientes ? botonRevisar() : ''}
+        <a class="boton" href="#/documentacion/${encodeURIComponent(requerimiento)}">${icono('file-text')}Documentación</a>
         ${!enCurso && pendientes ? `<button class="boton boton-primario" type="button" id="automatizar-pendientes">${icono('sparkles')}Automatizar ${pendientes}</button>` : ''}
       </div>
     </header>
@@ -83,23 +85,11 @@ export async function vistaExistente(contenedor, requerimiento, parametros = new
       <strong>${esperando ? 'Claude necesita tu respuesta' : 'Claude está trabajando'}</strong>
       <span class="boton boton-primario">${esperando ? 'Responder' : 'Ver en vivo'}${icono('arrow-right')}</span>
     </a>` : ''}
+    <section class="revision-plan" id="revision-plan" aria-live="polite" hidden></section>
     <div class="tres">
       <ul class="casos-existentes" id="lista-casos" aria-label="Casos"></ul>
       <aside class="panel panel-detalle" id="detalle" aria-label="Caso elegido" aria-live="polite"></aside>
     </div>`;
-  contenedor.querySelector('#informe').addEventListener('click', async (evento) => {
-    try {
-      const { ruta: informe } = await conCarga(evento.currentTarget, 'Armando…', () => api('POST', `/api/informe/${encodeURIComponent(requerimiento)}`, {}));
-      const enlace = document.createElement('a');
-      enlace.href = rutaArchivo(informe);
-      enlace.download = `informe-${requerimiento}.html`;
-      enlace.click();
-      avisar(`Descargado. También quedó en ${informe}`, 'ok');
-    } catch (error) {
-      avisar(error.message, 'falla');
-    }
-    pintarIconos(contenedor);
-  });
   const automatizar = async (boton, solo) => {
     if (!conClaude()) await elegirAsistente();
     if (!conClaude()) return avisar('Sin Claude, usa "Armar a mano" en cada caso.', 'info');
@@ -168,6 +158,7 @@ export async function vistaExistente(contenedor, requerimiento, parametros = new
   contenedor.querySelector('#automatizar-pendientes')?.addEventListener('click', (evento) => automatizar(evento.currentTarget));
   pintar();
   activarDocumentos(contenedor, requerimiento);
+  activarRevision(contenedor, requerimiento);
   const botonAutomatizar = contenedor.querySelector('#automatizar-pendientes');
   if (parametros.get('elegir') && botonAutomatizar) {
     history.replaceState(null, '', `#/req/${encodeURIComponent(requerimiento)}`);

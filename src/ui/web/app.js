@@ -10,6 +10,7 @@ import { vistaAutomatizar } from './vistas/automatizar.js';
 import { vistaCasos } from './vistas/casos.js';
 import { vistaEditor } from './vistas/editor.js';
 import { vistaEvidencias } from './vistas/evidencias.js';
+import { vistaDocumentacion } from './vistas/documentacion.js';
 import { vistaInicio } from './vistas/inicio.js';
 import { vistaExistente } from './vistas/existente.js';
 import { vistaProyecto } from './vistas/proyecto.js';
@@ -32,11 +33,11 @@ async function navegar() {
     location.replace('#/proyecto');
     return;
   }
-  const paso = partes[0] === 'automatizar' || partes[0] === 'armar' ? 3 : partes[0] === 'req' && partes[1] ? 3 : partes[0] === 'evidencias' ? 4 : partes[0] === 'proyecto' ? 0 : 1;
+  const paso = partes[0] === 'automatizar' || partes[0] === 'armar' ? 3 : partes[0] === 'req' && partes[1] ? 3 : partes[0] === 'evidencias' || partes[0] === 'documentacion' ? 4 : partes[0] === 'proyecto' ? 0 : 1;
   if (partes[0] === 'req' && partes[1]) localStorage.setItem('ultimoRequerimiento', partes[1]);
   marcarPaso(paso);
   const enlaceEvidencias = document.getElementById('enlace-evidencias');
-  if (partes[0] === 'evidencias') enlaceEvidencias.setAttribute('aria-current', 'page');
+  if (partes[0] === 'documentacion') enlaceEvidencias.setAttribute('aria-current', 'page');
   else enlaceEvidencias.removeAttribute('aria-current');
   vista.innerHTML = `<div class="carga-centrada carga-vista">${spinner('grande')}</div>`;
   vista.classList.remove('vista-entra');
@@ -49,9 +50,10 @@ async function navegar() {
       limpiarVista = await vistaAyudante(vista, partes[1], partes[2]);
     } else if (esExistente() && partes[0] === 'req' && partes[1]) {
       limpiarVista = await vistaExistente(vista, partes[1], parametros);
+    } else if (partes[0] === 'documentacion') {
+      limpiarVista = await vistaDocumentacion(vista, partes[1] ?? ultimoRequerimiento());
     } else if (esExistente() && partes[0] === 'evidencias') {
-      const ultimo = ultimoRequerimiento();
-      location.replace(ultimo ? `#/req/${encodeURIComponent(ultimo)}` : '#/');
+      location.replace('#/documentacion');
       return;
     } else if (partes[0] === 'req' && partes[1]) {
       limpiarVista = partes[2] === 'editor'
@@ -175,12 +177,11 @@ document.addEventListener('keydown', (evento) => {
     ultimaG = Date.now();
   } else if (Date.now() - ultimaG < 1200 && (evento.key === 'e' || evento.key === 'i')) {
     ultimaG = 0;
-    location.hash = evento.key === 'e' ? '#/evidencias' : '#/';
+    location.hash = evento.key === 'e' ? '#/documentacion' : '#/';
   }
 });
 function pintarProyecto() {
   const existente = esExistente();
-  document.getElementById('enlace-evidencias').hidden = existente;
   document.getElementById('sin-ventana').closest('label').hidden = existente;
   document.querySelector('.pasos-guia [data-paso="3"] .paso-nombre').textContent = existente ? 'Automatiza' : 'Escribe y ejecuta';
 }

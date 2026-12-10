@@ -1,5 +1,6 @@
 import { api, avisar, conCarga, esc, fechaCorta, rutaArchivo, spinner } from '../api.js';
 import { activarDocumentos, botonDocumentos } from '../documentos.js';
+import { activarRevision, botonRevisar } from '../revision.js';
 import { conClaude } from '../asistente.js';
 import { icono, pintarIconos } from '../iconos.js';
 import { rutaDelPdf } from '../nombres.js';
@@ -187,9 +188,11 @@ export async function vistaCasos(contenedor, requerimiento, parametros) {
       <div class="barra">
         ${datos.casos.length > 10 ? `<label class="buscador">${icono('search')}<span class="oculto-visual">Buscar caso</span><input type="search" id="buscar" placeholder="Buscar caso…"></label>` : ''}
         ${botonDocumentos()}
+        ${conClaude() ? botonRevisar() : ''}
         <span id="boton-ejecucion"></span>
       </div>
     </header>
+    <section class="revision-plan" id="revision-plan" aria-live="polite" hidden></section>
     <div id="siguiente"></div>
     <div class="cifras" role="radiogroup" aria-label="Filtrar casos" id="filtros"></div>
     <div class="cuerpo-casos">
@@ -332,6 +335,7 @@ export async function vistaCasos(contenedor, requerimiento, parametros) {
   });
   pintarIconos(contenedor);
   activarDocumentos(contenedor, requerimiento);
+  activarRevision(contenedor, requerimiento);
   return () => {
     dejarDeEscuchar();
     clearTimeout(recarga);

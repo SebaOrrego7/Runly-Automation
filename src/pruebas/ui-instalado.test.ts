@@ -22,12 +22,12 @@ test('Claude recibe el navegador de Playwright aunque el repositorio no tenga .m
   const { playwright } = JSON.parse(configuracionMcp()).mcpServers;
   assert.equal(playwright.command, process.execPath);
   assert.equal(fs.existsSync(playwright.args[0]), true);
-  assert.equal(playwright.args.length, 1);
+  assert.deepEqual(playwright.args.slice(1), ['--output-dir', 'target/ui/mcp']);
 });
 
 test('la vista en vivo conecta el navegador de Claude con el de Runly', () => {
   const { playwright } = JSON.parse(configuracionMcp('http://127.0.0.1:9222')).mcpServers;
-  assert.deepEqual(playwright.args.slice(1), ['--cdp-endpoint', 'http://127.0.0.1:9222']);
+  assert.deepEqual(playwright.args.slice(3), ['--cdp-endpoint', 'http://127.0.0.1:9222']);
 });
 
 test('el lanzador del MCP entrega sus argumentos a npx', () => {

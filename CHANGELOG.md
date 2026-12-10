@@ -25,6 +25,9 @@
 - En planes por consumo (sin porcentajes), barra en dólares del mes con tope propio.
 - Los tokens se actualizan mientras Claude trabaja.
 - Al omitir o detener, pregunta si borrar lo que quedó a medias (con copia de respaldo); al relanzar, Claude sigue en esos archivos.
+- "Revisar antes": busca credenciales, datos y conexión que faltan antes de automatizar (opcional).
+- Documentación: evidencia en PDF, Word, Excel o HTML, con un formato Runly claro y con capturas, o copiando un ejemplo tuyo (queda en tu equipo).
+- Las capturas que toma Claude ya no quedan en la raíz del proyecto.
 - Logo de Runly en la barra y en la pestaña.
 - Colores en degradado de dos tonos, a elegir en Ajustes; por defecto, el de Runly.
 - Menos tokens: cada caso empieza una conversación nueva y recibe el mapa del proyecto.

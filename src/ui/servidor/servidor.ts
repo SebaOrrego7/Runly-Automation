@@ -5,6 +5,8 @@ import * as path from 'node:path';
 import { estaDentro, RAIZ } from './archivos';
 import { avisos, ejecucionEnCurso, pestanasAbiertas, registrarEjecucion } from './ejecucion';
 import { registrarAprender } from './aprender';
+import { registrarRevision } from './revision';
+import { registrarDocumentacion } from './documentacion';
 import { registrarAsistente } from './asistente';
 import { registrarAyudante } from './ayudante';
 import { automatizacionEnCurso, registrarAutomatizacion } from './automatizacion';
@@ -46,6 +48,8 @@ const TIPOS: Record<string, string> = {
   '.json': 'application/json; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
+  '.doc': 'application/msword',
+  '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
   '.woff2': 'font/woff2',
@@ -113,6 +117,8 @@ function crearEnrutador(): Enrutador {
   registrarDocumentos(enrutador);
   registrarFormatos(enrutador);
   registrarAprender(enrutador);
+  registrarRevision(enrutador);
+  registrarDocumentacion(enrutador);
   registrarAyudante(enrutador);
   return enrutador;
 }
