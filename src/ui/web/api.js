@@ -1,3 +1,5 @@
+import { icono, pintarIconos } from './iconos.js';
+
 export class ErrorApi extends Error {
   constructor(mensaje, estado, datos) {
     super(mensaje);
@@ -68,9 +70,16 @@ export function avisar(mensaje, tipo = 'info') {
   const contenedor = document.getElementById('avisos');
   const aviso = document.createElement('div');
   aviso.className = `aviso aviso-${tipo}`;
-  aviso.textContent = mensaje;
+  const dibujo = document.createElement('span');
+  dibujo.className = 'aviso-dibujo';
+  dibujo.setAttribute('aria-hidden', 'true');
+  dibujo.innerHTML = icono(tipo === 'ok' ? 'circle-check' : tipo === 'falla' ? 'circle-x' : 'info');
+  const texto = document.createElement('span');
+  texto.textContent = mensaje;
+  aviso.append(dibujo, texto);
+  pintarIconos(aviso);
   contenedor.append(aviso);
-  setTimeout(() => aviso.remove(), 5000);
+  setTimeout(() => aviso.remove(), tipo === 'falla' ? 5000 : 3000);
 }
 
 export function spinner(tamano = '') {

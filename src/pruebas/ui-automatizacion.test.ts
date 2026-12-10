@@ -6,6 +6,8 @@ import { after, before, test } from 'node:test';
 import { automatizar, estadoDeAutomatizacion, narrar, pasoFallido, pasosDelEscenario, pausar, preguntaDelTexto, responder } from '../ui/servidor/automatizacion';
 import { excelDePrueba } from './excelDePrueba';
 
+process.env.RUNLY_GASTO = `${process.env.TEMP ?? '/tmp'}/runly-gasto-pruebas.json`;
+
 const REQUERIMIENTO = 'R9997';
 const temporal = fs.mkdtempSync(path.join(os.tmpdir(), 'automatizar-'));
 const claudeFalso = path.join(temporal, 'claude.js');
@@ -126,10 +128,10 @@ test('retoma sin volver a escribir lo que ya funciona; sigue la misma sesión en
   assert.deepEqual(estado.archivos, [{ ruta: 'src/pages/R/inicio/InicioPage.ts', caso: 'CP004', lineas: 16 }]);
   const llamadas = fs.readFileSync(registro, 'utf8').trim().split('\n');
   assert.deepEqual(llamadas, [
-    'escribir CP001 sonnet',
-    'escribir CP002 sonnet ↺', 'corregir CP002 sonnet ↺',
-    'escribir CP003 sonnet ↺', 'corregir CP003 sonnet ↺', 'corregir CP003 opus ↺',
-    'escribir CP004 sonnet ↺', 'responder CP004 sonnet ↺',
+    'escribir CP001 haiku',
+    'escribir CP002 haiku ↺', 'corregir CP002 sonnet ↺',
+    'escribir CP003 haiku ↺', 'corregir CP003 sonnet ↺', 'corregir CP003 opus ↺',
+    'escribir CP004 haiku ↺', 'responder CP004 haiku ↺',
   ]);
 });
 
@@ -161,7 +163,7 @@ console.log('1 passed');`);
   const estado = await trabajo;
   assert.equal(estado.casos[0].estado, 'listo');
   assert.equal(estado.pausa, undefined);
-  assert.deepEqual(fs.readFileSync(registro, 'utf8').trim().split('\n'), ['escribir CP001 sonnet']);
+  assert.deepEqual(fs.readFileSync(registro, 'utf8').trim().split('\n'), ['escribir CP001 haiku']);
 });
 
 test('revisa la conexión antes de empezar: sin VPN pausa sin gastar en Claude, y al seguir vuelve a revisar', async () => {

@@ -102,7 +102,6 @@ export function registrarFormatos(enrutador: Enrutador): void {
     }
     const requerimiento = String(req.headers['x-requerimiento'] ?? '').trim().toUpperCase() || requerimientoDelNombre(nombre);
     const cuerpo = await leerCuerpo(req);
-    if (!requerimiento) throw new ErrorDeUsuario('No se encontró el requerimiento en el nombre del archivo.', 422, { pideRequerimiento: true });
     const comando = comandoClaude();
     if (!comando) throw new ErrorDeUsuario('Este formato necesita a Claude y no está instalado en este equipo.', 409, { necesitaClaude: true });
     const carpeta = carpetaDelRequerimiento(requerimiento);

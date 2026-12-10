@@ -25,7 +25,7 @@ fs.mkdirSync(path.join(salida, 'web', 'iconos'), { recursive: true });
 for (const nombre of iconos) fs.copyFileSync(path.join('node_modules', 'lucide-static', 'icons', `${nombre}.svg`), path.join(salida, 'web', 'iconos', `${nombre}.svg`));
 
 const fuentes = [...fs.readFileSync('src/ui/web/estilos.css', 'utf-8').matchAll(/url\('\/fuentes\/([^']+)'\)/g)].map((coincidencia) => coincidencia[1]);
-const paquetes = { geist: '@fontsource/geist', 'geist-mono': '@fontsource/geist-mono' };
+const paquetes = { geist: '@fontsource/geist', 'geist-mono': '@fontsource/geist-mono', 'funnel-display': '@fontsource/funnel-display' };
 for (const fuente of fuentes) {
   const [familia, archivo] = fuente.split('/');
   const destino = path.join(salida, 'web', 'fuentes', familia);

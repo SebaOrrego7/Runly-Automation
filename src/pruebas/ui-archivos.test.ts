@@ -30,7 +30,7 @@ test('las rutas dentro de planillas, features y target se aceptan', () => {
 test('el servidor responde la salud', async () => {
   const respuesta = await fetch(`http://127.0.0.1:${servidor.puerto}/api/salud`);
   assert.equal(respuesta.status, 200);
-  assert.deepEqual(await respuesta.json(), { ok: true });
+  assert.deepEqual(await respuesta.json(), { ok: true, pid: process.pid });
 });
 
 test('los estáticos no permiten salir de su carpeta', async () => {

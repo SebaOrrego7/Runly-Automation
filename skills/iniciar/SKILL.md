@@ -28,8 +28,8 @@ La experiencia del usuario es lo principal: poco texto, claro y en español, sin
 
 ## Antes de empezar
 
-Si la carpeta no tiene `playwright.config.ts`, todavía no tiene automatización: usar la skill `runly`, que copia la
-plantilla e instala las dependencias, y seguir aquí.
+Si la carpeta no tiene `src/scripts/ejecutar.ts`, no usa la plantilla de Runly: usar la skill `runly` y seguir en la
+pantalla de Runly, no aquí.
 
 Cada requerimiento (por ejemplo `R100`, tomado del nombre de la planilla) usa
 `planillas/<requerimiento>/`, `avance/<requerimiento>.md` y `src/features/<requerimiento>/`. Si hay

@@ -14,7 +14,7 @@ function escenario(cambios: Partial<EscenarioEnDisco> = {}): EscenarioEnDisco {
 test('el requerimiento se toma del nombre del archivo', () => {
   assert.equal(requerimientoDelNombre('R100_NotificacionRechazosBancarios.xlsx'), 'R100');
   assert.equal(requerimientoDelNombre('r2000-casos.xlsx'), 'R2000');
-  assert.equal(requerimientoDelNombre('casos.xlsx'), null);
+  assert.equal(requerimientoDelNombre('casos.xlsx'), 'casos');
 });
 
 test('el nombre legible sale del archivo sin prefijo ni requerimiento', () => {
@@ -90,7 +90,7 @@ test('una planilla con leyenda arriba, columnas parecidas y un caso en varias fi
     fila(13, [['M', '1º ITERACION']]),
     fila(14, [['B', 'Escenario'], ['C', 'Caso Prueba Crítico'], ['D', 'ID Caso de pruebas'], ['E', 'Descripción Caso de Prueba'],
       ['F', 'Pre-requisito'], ['G', 'N° Paso'], ['H', 'Pasos de Prueba'], ['I', 'Resultado Esperado'], ['J', 'Datos de Entrada']]),
-    fila(15, [['B', 'Normal'], ['C', 'SI'], ['D', 'C001'], ['E', 'Cargar Archivo Emision.'], ['G', '1'], ['H', 'Ingresar al portal.'], ['I', 'Se despliega el inicio.'], ['J', 'URL del portal']]),
+    fila(15, [['B', 'Normal'], ['C', 'SI'], ['D', 'C001'], ['E', 'Subir el archivo.'], ['G', '1'], ['H', 'Ingresar al portal.'], ['I', 'Se despliega el inicio.'], ['J', 'URL del portal']]),
     fila(16, [['G', '2'], ['H', 'Iniciar sesión.'], ['I', 'Se inicia sesión.'], ['J', 'Usuario: 11111111-1 Clave: prueba']]),
     fila(17, [['B', 'Normal'], ['C', 'NO'], ['D', 'C002'], ['E', 'Validar formato'], ['G', '1'], ['H', 'Subir archivo.'], ['I', 'Se valida.']]),
     fila(19, [['C', 'Total Casos'], ['D', '2']]),
@@ -98,7 +98,7 @@ test('una planilla con leyenda arriba, columnas parecidas y un caso en varias fi
   const { columnas, casos } = casosDesdeHoja(filas);
   assert.deepEqual(columnas, { id: 'D', nombre: 'E', pasos: 'H', esperado: 'I', datos: 'J' });
   assert.deepEqual(casos, [
-    { id: 'C001', nombre: 'Cargar Archivo Emision.', pasos: '1. Ingresar al portal.\n2. Iniciar sesión.', esperado: '1. Se despliega el inicio.\n2. Se inicia sesión.', datos: '1. URL del portal\n2. Usuario: 11111111-1 Clave: prueba' },
+    { id: 'C001', nombre: 'Subir el archivo.', pasos: '1. Ingresar al portal.\n2. Iniciar sesión.', esperado: '1. Se despliega el inicio.\n2. Se inicia sesión.', datos: '1. URL del portal\n2. Usuario: 11111111-1 Clave: prueba' },
     { id: 'C002', nombre: 'Validar formato', pasos: '1. Subir archivo.', esperado: '1. Se valida.' },
   ]);
 });
@@ -118,4 +118,17 @@ test('las URLs del Excel salen de la más repetida a la menos, sin duplicados', 
     { numero: 2, celdas: [['F', 'http://portal/login.jsf'], ['H', 'Ir a https://otro2/x.']] as Array<[string, string]> },
   ];
   assert.deepEqual(urlsDeFilas(filas), ['http://portal/login.jsf', 'http://otro:8080/app.jsp', 'https://otro2/x']);
+});
+
+test('lee Acción y Resultado esperado cuando vienen como subtítulos', () => {
+  const filas = [
+    { numero: 1, celdas: [['A', 'N°'], ['E', 'Título del caso de prueba'], ['G', 'Pasos del caso de prueba']] },
+    { numero: 2, celdas: [['G', 'Acción'], ['H', 'Resultado esperado']] },
+    { numero: 3, celdas: [['A', '1'], ['E', 'Ingreso'], ['G', 'Entrar'], ['H', 'Se ve el inicio']] },
+    { numero: 4, celdas: [['A', '2'], ['E', 'Salida'], ['G', 'Salir'], ['H', 'Se cierra']] },
+  ] as Parameters<typeof casosDesdeHoja>[0];
+  const { columnas, casos } = casosDesdeHoja(filas);
+  assert.equal(columnas.esperado, 'H');
+  assert.deepEqual(casos.map((caso) => caso.esperado), ['Se ve el inicio', 'Se cierra']);
+  assert.deepEqual(casosDesdeHoja(filas, { filaInicio: '4' }).casos.map((caso) => caso.id), ['CP002']);
 });

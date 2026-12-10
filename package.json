@@ -15,6 +15,7 @@
   },
   "devDependencies": {
     "@cucumber/gherkin": "^43.1.0",
+    "@fontsource/funnel-display": "^5.3.1",
     "@fontsource/geist": "^5.3.1",
     "@fontsource/geist-mono": "^5.3.1",
     "@playwright/test": "^1.65.2",

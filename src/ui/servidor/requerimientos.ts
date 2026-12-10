@@ -3,8 +3,10 @@ import * as path from 'node:path';
 import { RAIZ, resolverRutaSegura } from './archivos';
 import { cargarCatalogo } from './catalogo';
 import { CARPETA_FEATURES, escenariosEnDisco, leerEstado } from './escenarios';
+import { estadosDeCasos, perfilExistente } from './existente';
+import { guardarPerfil } from './perfil';
 import {
-  ARCHIVO_COLUMNAS, carpetaDelRequerimiento, casosDelExcel, claveEscenario, type Columnas, estadoDelCaso, type EstadoCaso, guardarColumnas, leerCasos,
+  ARCHIVO_COLUMNAS, carpetaDelRequerimiento, casosDelExcel, claveEscenario, type Columnas, estadoDelCaso, type EstadoCaso, guardarColumnas, guardarPista, leerCasos, leerPistas,
   nombreLegible, requerimientoDelNombre,
 } from './planilla';
 import { nuevoEscenarioDesdeCaso } from './gherkin';
@@ -29,20 +31,38 @@ export function modulosDelRequerimiento(requerimiento: string): string[] {
 
 export function casosConEstado(requerimiento: string) {
   const lectura = leerCasos(requerimiento);
+  const titulo = lectura.archivo ? nombreLegible(lectura.archivo) : '';
+  if (perfilExistente()) {
+    const guardados = estadosDeCasos(requerimiento);
+    const pistas = leerPistas(requerimiento);
+    const casos = lectura.casos.map((caso) => ({
+      ...caso,
+      pista: pistas[caso.id],
+      estado: (guardados[caso.id]?.resultado ?? 'sin escenario') as EstadoCaso,
+      escenarios: [],
+      archivos: guardados[caso.id]?.archivos ?? [],
+      reporte: guardados[caso.id]?.reporte,
+      motivo: guardados[caso.id]?.motivo,
+      fecha: guardados[caso.id]?.fecha,
+      captura: guardados[caso.id]?.captura,
+      pdfs: guardados[caso.id]?.pdfs ?? [],
+    }));
+    return { ...lectura, titulo, casos, modulos: [] };
+  }
   const escenarios = escenariosEnDisco(cargarCatalogo());
   const estado = leerEstado();
+  const ajenos = nombresDeRequerimientos().filter((nombre) => nombre !== requerimiento).map((nombre) => `src/features/${nombre}/`);
   const casos = lectura.casos.map((caso) => {
-    const propios = escenarios.filter((escenario) => escenario.tags.some((tag) => tag.toLowerCase() === `@${caso.id}`.toLowerCase()));
+    const propios = escenarios.filter((escenario) => !ajenos.some((carpeta) => escenario.rutaFeature.startsWith(carpeta)) && escenario.tags.some((tag) => tag.toLowerCase() === `@${caso.id}`.toLowerCase()));
     return {
       ...caso,
-      estado: estadoDelCaso(caso, escenarios, estado),
+      estado: estadoDelCaso(caso, propios, estado),
       escenarios: propios.map((escenario) => ({
         ...escenario,
         ...estado[claveEscenario(escenario.rutaFeature, escenario.titulo)],
       })),
     };
   });
-  const titulo = lectura.archivo ? nombreLegible(lectura.archivo) : '';
   return { ...lectura, titulo, casos, modulos: modulosDelRequerimiento(requerimiento) };
 }
 
@@ -81,9 +101,6 @@ export function registrarRequerimientos(enrutador: Enrutador): void {
     const indicado = String(req.headers['x-requerimiento'] ?? '').trim().toUpperCase();
     const requerimiento = indicado || requerimientoDelNombre(archivo);
     const cuerpo = await leerCuerpo(req);
-    if (!requerimiento) {
-      throw new ErrorDeUsuario('No se encontró el requerimiento en el nombre del archivo.', 422, { pideRequerimiento: true });
-    }
     const carpetaLocal = carpetaDelRequerimiento(requerimiento);
     const carpeta = carpetaLocal;
     fs.mkdirSync(carpeta, { recursive: true });
@@ -100,6 +117,11 @@ export function registrarRequerimientos(enrutador: Enrutador): void {
   enrutador.ruta('PUT', '/api/url-del-sistema', async ({ req }, res) => {
     const { url } = await leerJson<{ url?: string }>(req);
     if (!url || !/^https?:\/\/\S+$/.test(url)) throw new ErrorDeUsuario('La URL del sistema debe empezar con http:// o https://');
+    const perfil = perfilExistente();
+    if (perfil) {
+      guardarPerfil(RAIZ, { ...perfil, url });
+      return responderJson(res, 200, { url });
+    }
     const propiedades = path.join(RAIZ, 'src', 'resources', 'config.properties');
     const texto = fs.existsSync(propiedades) ? fs.readFileSync(propiedades, 'utf-8') : '';
     fs.writeFileSync(propiedades, /^app\.url=.*$/m.test(texto) ? texto.replace(/^app\.url=.*$/m, () => `app.url=${url}`) : `app.url=${url}\n${texto}`);
@@ -127,8 +149,16 @@ export function registrarRequerimientos(enrutador: Enrutador): void {
       const valor = columnas[campo];
       if (valor && /^[A-Z]{1,3}$/.test(valor)) limpias[campo] = valor;
     }
+    if (/^\d{1,5}$/.test(columnas.filaInicio ?? '')) limpias.filaInicio = columnas.filaInicio;
     guardarColumnas(parametros.req, limpias);
     responderJson(res, 200, { columnas: limpias });
+  });
+
+  enrutador.ruta('PUT', '/api/requerimientos/:req/pista', async ({ parametros, req }, res) => {
+    const { id, texto } = await leerJson<{ id?: string; texto?: string }>(req);
+    if (!id) throw new ErrorDeUsuario('Falta el caso.');
+    guardarPista(parametros.req, id, texto ?? '');
+    responderJson(res, 200, { ok: true });
   });
 
   enrutador.ruta('GET', '/api/requerimientos/:req/avance', ({ parametros }, res) => {

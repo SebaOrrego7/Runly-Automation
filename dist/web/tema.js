@@ -1,12 +1,17 @@
 import { icono, pintarIconos } from './iconos.js';
 
 const TEMAS = [['claro', 'sun', 'Claro'], ['oscuro', 'moon', 'Oscuro'], ['sistema', 'monitor', 'Sistema']];
-const ACENTOS = [['violeta', 293], ['azul', 258], ['turquesa', 195], ['verde', 152], ['rosa', 355], ['naranja', 45]];
+const ACENTOS = [['runly', 36, 80], ['verde', 150, 195], ['azul', 255, 210], ['turquesa', 190, 140], ['rosa', 355, 45], ['naranja', 45, 85]];
 const sistemaOscuro = matchMedia('(prefers-color-scheme: dark)');
 
 function leer(clave, porDefecto) {
   const guardado = document.cookie.match(new RegExp(`(?:^|; )${clave}=([^;]*)`));
   return guardado?.[1] ?? localStorage.getItem(clave) ?? porDefecto;
+}
+
+function leerAcento() {
+  const acento = leer('acento', 'runly');
+  return ACENTOS.some(([valor]) => valor === acento) ? acento : 'runly';
 }
 
 function guardar(clave, valor) {
@@ -20,7 +25,7 @@ function aplicar() {
   const raiz = document.documentElement;
   const cambiar = () => {
     raiz.dataset.tema = real;
-    raiz.dataset.acento = leer('acento', 'violeta');
+    raiz.dataset.acento = leerAcento();
   };
   if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches && raiz.dataset.tema && raiz.dataset.tema !== real) {
     document.startViewTransition(cambiar);
@@ -31,13 +36,13 @@ function aplicar() {
 
 function pintarPanel(panel) {
   const tema = leer('tema', 'oscuro');
-  const acento = leer('acento', 'violeta');
+  const acento = leerAcento();
   panel.innerHTML = `<h3>Apariencia</h3>
     <div class="segmentado" role="group" aria-label="Tema">${TEMAS.map(([valor, nombreIcono, etiqueta]) =>
       `<button type="button" data-tema="${valor}" aria-pressed="${valor === tema}">${icono(nombreIcono)}${etiqueta}</button>`).join('')}</div>
     <h3>Color</h3>
-    <div class="muestras" role="group" aria-label="Color de acento">${ACENTOS.map(([valor, matiz]) =>
-      `<button type="button" class="muestra" style="--matiz:${matiz}" data-acento="${valor}" aria-pressed="${valor === acento}" aria-label="${valor}" title="${valor[0].toUpperCase()}${valor.slice(1)}"></button>`).join('')}</div>`;
+    <div class="muestras" role="group" aria-label="Color de acento">${ACENTOS.map(([valor, matiz, matiz2]) =>
+      `<button type="button" class="muestra" style="--matiz:${matiz};--matiz2:${matiz2}" data-acento="${valor}" aria-pressed="${valor === acento}" aria-label="${valor}" title="${valor[0].toUpperCase()}${valor.slice(1)}"></button>`).join('')}</div>`;
   pintarIconos(panel);
 }
 

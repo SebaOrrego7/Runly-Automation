@@ -1,0 +1,136 @@
+import { api, avisar, conCarga, esc } from '../api.js';
+import { icono, pintarIconos } from '../iconos.js';
+import { cargarProyecto, faltaConfigurar } from '../proyecto.js';
+
+const marca = (visible) => visible ? `<span class="detectado">${icono('check')}detectado</span>` : '';
+
+function tarjeta(valor, elegida, nombreIcono, titulo, texto) {
+  return `<label class="eleccion">
+    <input type="radio" name="clase" value="${valor}" ${elegida ? 'checked' : ''} class="oculto-visual">
+    <span class="eleccion-icono">${icono(nombreIcono)}</span>
+    <span class="eleccion-texto"><strong>${titulo}</strong><span class="texto-suave">${texto}</span></span>
+    <span class="eleccion-marca">${icono('check')}</span>
+  </label>`;
+}
+
+function opciones(nombre, valores, elegido) {
+  return `<span class="opciones-fila">${valores.map(([valor, texto]) => `<label><input type="radio" name="${nombre}" value="${valor}" ${valor === elegido ? 'checked' : ''} class="oculto-visual"><span>${texto}</span></label>`).join('')}</span>`;
+}
+
+function fila(titulo, control, detectado = false, ayuda = '') {
+  return `<div class="ficha-fila"><span class="ficha-nombre">${titulo}</span><div class="ficha-control">${control}${ayuda ? `<small class="ficha-ayuda">${ayuda}</small>` : ''}</div>${marca(detectado)}</div>`;
+}
+
+function grupo(titulo, texto, opcional = false) {
+  return `<div class="ficha-grupo"><strong>${titulo}</strong>${opcional ? '<span class="pastilla-opcional">Opcional</span>' : ''}<span class="texto-suave">${texto}</span></div>`;
+}
+
+function cuestionario(datos) {
+  const guardado = datos.guardado?.tipo === 'existente' ? datos.guardado : null;
+  const valor = guardado ?? datos.detectado;
+  const nuevo = !guardado;
+  const siNo = [['si', 'Sí'], ['no', 'No']];
+  return `<div class="ficha" data-seccion="playwright">
+    ${grupo('Cómo es tu proyecto', 'Ya viene marcado. Cambia solo lo que esté mal.')}
+    ${fila('Lenguaje', opciones('lenguaje', [['TypeScript', 'TypeScript'], ['JavaScript', 'JavaScript']], valor.lenguaje), nuevo)}
+    ${fila('¿Usa Gherkin?', opciones('gherkin', siNo, valor.gherkin ? 'si' : 'no'), nuevo)}
+    ${fila('¿Usa Page Object Model?', `${opciones('pom', siNo, valor.pom ? 'si' : 'no')}<input name="carpetaPaginas" value="${esc(valor.carpetaPaginas)}" placeholder="Carpeta de las páginas" aria-label="Carpeta de las páginas" autocomplete="off">`, nuevo && valor.pom)}
+    ${grupo('Más detalles', 'Si no sabes alguno, déjalo vacío y continúa.', true)}
+    ${fila('URL del sistema', `<input name="url" type="url" value="${esc(valor.url)}" placeholder="La puedes dejar vacía" aria-label="URL del sistema" autocomplete="off">`, nuevo && Boolean(valor.url), 'La dirección que pruebas. Si tu Excel la trae, te la ofrezco al subirlo.')}
+    ${fila('Un caso de ejemplo', `<input name="ejemplo" list="lista-ejemplos" value="${esc(valor.ejemplo)}" placeholder="La puedes dejar vacía" aria-label="Caso de ejemplo" autocomplete="off"><datalist id="lista-ejemplos">${datos.ejemplos.map((ruta) => `<option value="${esc(ruta)}">`).join('')}</datalist>`, nuevo && Boolean(valor.ejemplo), 'Un archivo de prueba que te guste, para que Claude copie el estilo.')}
+    ${fila('Carpeta de pruebas', `<input name="carpetaPruebas" value="${esc(valor.carpetaPruebas)}" placeholder="tests" aria-label="Carpeta de pruebas" autocomplete="off">`, nuevo && Boolean(datos.ejemplos.length), 'Vacía: uso <code>tests</code>.')}
+    ${fila('Comando de pruebas', `<input name="comando" value="${esc(valor.comando)}" placeholder="npx playwright test" aria-label="Comando de pruebas" autocomplete="off" class="codigo">`, nuevo, 'Vacío: uso <code>npx playwright test</code>.')}
+    <div class="ficha-comando"><span class="texto-suave">Así ejecutaré cada caso</span><code id="vista-comando"></code></div>
+  </div>
+  <div class="ficha ficha-nota" data-seccion="sin-playwright">
+    ${icono('folder-plus')}
+    <p>No encontré Playwright aquí. Crearé las pruebas en la carpeta <code>automatizacion</code>, sin tocar el resto del proyecto.</p>
+  </div>`;
+}
+
+export async function vistaProyecto(contenedor) {
+  const datos = await cargarProyecto();
+  if (datos.guardado?.tipo === 'plantilla' && datos.instalado) {
+    contenedor.innerHTML = `<section class="paso-centrado"><h1>Tu proyecto</h1><p class="texto-suave">Usa la plantilla de Runly. No hay nada que configurar.</p><a class="boton boton-primario boton-grande" href="#/">Ir al inicio</a></section>`;
+    return null;
+  }
+  const elegida = datos.guardado?.tipo === 'plantilla' || (!datos.guardado && datos.situacion === 'nuevo') ? 'nuevo' : 'existe';
+  const puedeSerNuevo = datos.situacion === 'nuevo' || datos.guardado?.tipo === 'plantilla';
+  contenedor.innerHTML = `<section class="paso-centrado proyecto" aria-labelledby="titulo-proyecto">
+    <h1 id="titulo-proyecto">Antes del Excel, cuéntame de tu proyecto</h1>
+    <p class="texto-suave">Estás en <code>${esc(datos.nombre)}</code>. Con esto Claude escribe como tú y gasta menos.</p>
+    <form id="form-proyecto" class="form-proyecto" novalidate>
+      <fieldset class="elecciones"><legend class="oculto-visual">¿Es un proyecto nuevo o uno que ya existe?</legend>
+        ${tarjeta('nuevo', elegida === 'nuevo', 'plus', 'Es nuevo', 'Creo la estructura desde cero')}
+        ${tarjeta('existe', elegida === 'existe', 'folder-open', 'Ya existe', 'Sigo tu estructura, sin reescribir nada')}
+      </fieldset>
+      <div class="herramientas" role="group" aria-label="Herramienta">
+        <span class="herramienta activa">${icono('check')}Playwright</span>
+        <span class="herramienta" aria-disabled="true">Cypress<small>pronto</small></span>
+      </div>
+      ${datos.guardado?.tipo === 'subcarpeta' ? `<div class="ficha ficha-nota" data-seccion="existe">${icono('folder-open')}<p>Las pruebas de este proyecto están en la carpeta <code>automatizacion</code>.</p></div>` : `<div data-seccion="existe">${cuestionario(datos)}</div>`}
+      <p class="error-proyecto" id="error-proyecto" role="alert" hidden></p>
+      <div class="acciones-proyecto"><button class="boton boton-primario boton-grande" type="submit" id="continuar-proyecto"></button></div>
+    </form>
+  </section>`;
+  const formulario = contenedor.querySelector('#form-proyecto');
+  const boton = contenedor.querySelector('#continuar-proyecto');
+  const error = contenedor.querySelector('#error-proyecto');
+  const subcarpeta = () => datos.guardado?.tipo === 'subcarpeta' || (datos.situacion === 'sin-playwright' && datos.guardado?.tipo !== 'existente');
+
+  function pintar() {
+    const campos = new FormData(formulario);
+    const nuevo = campos.get('clase') === 'nuevo';
+    for (const seccion of formulario.querySelectorAll('[data-seccion="existe"]')) seccion.hidden = nuevo;
+    for (const seccion of formulario.querySelectorAll('[data-seccion="playwright"]')) seccion.hidden = subcarpeta();
+    for (const seccion of formulario.querySelectorAll('[data-seccion="sin-playwright"]')) seccion.hidden = !subcarpeta();
+    const carpeta = formulario.querySelector('[name="carpetaPaginas"]');
+    if (carpeta) carpeta.hidden = campos.get('pom') !== 'si';
+    const vista = formulario.querySelector('#vista-comando');
+    if (vista) {
+      const comando = String(campos.get('comando') || 'npx playwright test').trim();
+      vista.textContent = `${campos.get('gherkin') === 'si' ? 'npx bddgen && ' : ''}${comando}${comando.startsWith('npx ') ? '' : ' --'} --grep CP001`;
+    }
+    const bloqueado = nuevo && !puedeSerNuevo;
+    error.hidden = !bloqueado;
+    if (bloqueado) error.textContent = 'Esta carpeta ya tiene archivos. Para empezar de cero, abre Runly en una carpeta vacía.';
+    boton.disabled = bloqueado;
+    boton.textContent = nuevo ? 'Crear el proyecto' : datos.guardado?.tipo === 'subcarpeta' ? 'Abrir automatizacion' : subcarpeta() ? 'Crear en automatizacion' : 'Continuar al Excel';
+  }
+
+  formulario.addEventListener('input', pintar);
+  formulario.addEventListener('change', (evento) => {
+    const campo = evento.target;
+    const texto = campo.value.trim();
+    if (campo.name === 'url' && texto && !/^https?:\/\//i.test(texto)) campo.value = `https://${texto}`;
+  });
+  formulario.addEventListener('submit', async (evento) => {
+    evento.preventDefault();
+    const campos = Object.fromEntries(new FormData(formulario));
+    const nuevo = campos.clase === 'nuevo';
+    const crea = nuevo || subcarpeta();
+    error.hidden = true;
+    try {
+      await conCarga(boton, crea ? 'Preparando, puede tardar unos minutos…' : 'Guardando…', async () => {
+        if (nuevo) await api('POST', '/api/proyecto/nuevo', {});
+        else if (subcarpeta()) {
+          const { url } = await api('POST', '/api/proyecto/subcarpeta', {});
+          location.href = url;
+          return;
+        } else await api('PUT', '/api/proyecto', { ...campos, gherkin: campos.gherkin === 'si', pom: campos.pom === 'si' });
+        await cargarProyecto();
+        if (!faltaConfigurar()) {
+          avisar(nuevo ? 'Proyecto creado' : 'Guardado en runly.json', 'ok');
+          location.hash = '#/';
+          dispatchEvent(new Event('proyecto'));
+        }
+      });
+    } catch (fallo) {
+      error.hidden = false;
+      error.textContent = fallo.message;
+    }
+  });
+  pintar();
+  pintarIconos(contenedor);
+  return null;
+}

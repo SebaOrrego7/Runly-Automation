@@ -8,6 +8,12 @@ Necesitas Node.js 22 o superior, Google Chrome y Claude Code.
 
 ## Instalar
 
+Desde la terminal, con un comando:
+
+    claude plugin install runly --marketplace SebaOrrego7/Runly-Automation
+
+O dentro de Claude Code:
+
     /plugin marketplace add SebaOrrego7/Runly-Automation
     /plugin install runly@runly
 
@@ -16,9 +22,12 @@ Después, en la carpeta de tu repositorio, escribe `/runly`.
 
 ## Cómo se usa
 
-1. **`/runly`.** Si el repositorio no tiene automatización, copia una plantilla (Playwright + Gherkin, con PDF y
-   reporte Allure) e instala lo necesario. No pisa nada que ya exista. Después abre Runly en el navegador.
-2. **Sube el Excel.** El requerimiento se toma del nombre del archivo (por ejemplo `R100_Casos.xlsx`).
+1. **`/runly`.** Abre Runly en el navegador. Pregunta si el proyecto es nuevo o ya existe:
+   - **Nuevo:** crea la plantilla (Playwright + Gherkin, con PDF y reporte Allure) e instala lo necesario.
+   - **Ya existe, con Playwright:** confirmas cómo está armado (se rellena solo) y Claude escribe igual, sin
+     reescribir tu código. La evidencia es el reporte de Playwright.
+   - **Ya existe, sin Playwright:** crea la plantilla en la carpeta `automatizacion`.
+2. **Sube el Excel.** Cualquier nombre sirve. Puedes agregar documentos de apoyo (manuales, datos, usuarios).
 3. **Revisa columnas.** Confirma cuál es el ID, el nombre, los pasos y el resultado esperado.
 4. **Escenarios.** Escribe los escenarios o pídele a Claude que los automatice. Claude recorre los casos de uno
    en uno: explora el sistema, escribe el código, la prueba se ejecuta y, si falla, se corrige (hasta 3 intentos).
@@ -31,8 +40,9 @@ va gastando. Cada persona usa su propia cuenta de Claude.
 
 ## Qué instala en tu repositorio
 
-Solo si no tenía automatización: `playwright.config.ts`, `tsconfig.json`, la carpeta `src` (motor, páginas,
-evidencia) y `planillas`. Si ya tenía `package.json`, solo se agregan los scripts y dependencias que falten.
+En un proyecto nuevo: `playwright.config.ts`, `tsconfig.json`, la carpeta `src` (motor, páginas, evidencia) y
+`planillas`. En uno que ya existe: `runly.json`, `planillas` y las pruebas que Claude escriba. Si Claude borra o
+cambia una línea que ya estaba, Runly la restaura.
 Lo que Runly genera (resultados, capturas, estado) queda en `target/`, que se ignora en git.
 
 

@@ -2,7 +2,6 @@ import { api, conCarga, esc, spinner } from './api.js';
 import { conClaude } from './asistente.js';
 import { icono, pintarIconos } from './iconos.js';
 
-const CLAVE_VISTOS = 'conceptosVistos';
 
 const CATEGORIAS = ['Lo básico', 'Programación', 'TypeScript', 'Gherkin', 'Cucumber', 'Playwright', 'Estructura del proyecto'];
 
@@ -211,93 +210,50 @@ export function codigoConNotas(lineas, htmlLineas, ruta, escribiendo) {
   return `<p class="intro-archivo">${icono('graduation-cap')}<span><b>${esc(ruta.split('/').at(-1))}</b> · ${esc(explicarCapa(ruta).texto)}</span></p>${filas.join('')}`;
 }
 
-export function panelAprender() {
-  return `<div class="panel-aprender" id="panel-aprender">
-    <div class="vistas-aprender" role="tablist" aria-label="Modo aprender">
-      <button type="button" role="tab" data-vista="concepto" aria-selected="true">Concepto</button>
-      <button type="button" role="tab" data-vista="archivo" aria-selected="false">Este archivo</button>
-      <button type="button" role="tab" data-vista="donde" aria-selected="false">Dónde va</button>
-      <button type="button" role="tab" data-vista="temas" aria-selected="false">Todos los temas</button>
-    </div>
-    <div class="contenido-aprender" id="contenido-aprender" aria-live="polite"></div>
-    <div class="vistos-aprender" id="vistos-aprender"></div>
-    ${conClaude() ? `<form class="preguntar-aprender" id="preguntar-aprender">
-      <input name="pregunta" autocomplete="off" placeholder="¿No quedó claro? Pregúntale a Claude…" aria-label="Pregunta para Claude">
-      <button class="boton" type="submit">${icono('message-circle-question')}Preguntar</button>
-    </form>
-    <div class="respuesta-aprender" id="respuesta-aprender" aria-live="polite" hidden></div>` : ''}
-  </div>`;
-}
-
 function explicarCapa(ruta) {
   if (ruta.endsWith('.feature')) return { capa: 'feature', texto: 'Describe el caso en palabras, igual que el Excel. No tiene código: cualquiera del equipo lo puede leer y revisar.' };
   if (/(^|\/)steps\/|\.steps\./.test(ruta)) return { capa: 'steps', texto: 'Conecta cada frase del feature con una acción de la page. Solo delega: no busca botones ni tiene lógica.' };
   return { capa: 'page', texto: 'Sabe dónde está cada cosa de la pantalla y cómo usarla. Si mañana cambia un botón, solo se arregla aquí.' };
 }
 
-function rutasHermanas(ruta) {
-  const partes = /src\/(features|steps|pages)\/([^/]+)\/([^/]+)\//.exec(ruta);
-  if (!partes) return [ruta];
-  const [, , requerimiento, modulo] = partes;
-  return [
-    `src/features/${requerimiento}/${modulo}/${modulo}.feature`,
-    `src/steps/${requerimiento}/${modulo}/${modulo}.steps.ts`,
-    `src/pages/${requerimiento}/${modulo}/${modulo[0].toUpperCase()}${modulo.slice(1)}Page.ts`,
-    'src/support/fixtures.ts',
-  ];
+export function panelAprender() {
+  return `<div class="panel-aprender" id="panel-aprender">
+    <div class="respuesta-aprender" id="respuesta-aprender" aria-live="polite" hidden></div>
+    ${conClaude() ? `<form class="preguntar-aprender" id="preguntar-aprender">
+      <input name="pregunta" autocomplete="off" placeholder="¿Una duda sobre este código? Pregúntale a Claude…" aria-label="Pregunta para Claude">
+      <button class="boton" type="submit">${icono('message-circle-question')}Preguntar</button>
+    </form>` : ''}
+  </div>`;
 }
 
 export function activarAprender(raiz, archivoActual) {
   const panel = raiz.querySelector('#panel-aprender');
-  const contenido = raiz.querySelector('#contenido-aprender');
-  const vistos = new Set(JSON.parse(localStorage.getItem(CLAVE_VISTOS) ?? '[]').filter((id) => CONCEPTOS[id]));
-  let vista = 'archivo';
-  let actual = 'capas';
+  const destino = raiz.querySelector('#respuesta-aprender');
+  let actual = '';
 
   function pintar() {
-    for (const pestana of panel.querySelectorAll('[data-vista]')) pestana.setAttribute('aria-selected', String(pestana.dataset.vista === vista));
-    const ruta = archivoActual()?.ruta ?? '';
-    if (vista === 'concepto') {
-      const concepto = CONCEPTOS[actual];
-      vistos.add(actual);
-      localStorage.setItem(CLAVE_VISTOS, JSON.stringify([...vistos]));
-      contenido.innerHTML = `<span class="categoria-aprender">${concepto.categoria}</span><h3>${concepto.titulo}</h3><p>${concepto.simple}</p>
-        <details><summary>Quiero saber más</summary><p>${concepto.mas}</p></details>
-        <details><summary>Ver un ejemplo</summary><pre class="ejemplo-aprender">${esc(concepto.ejemplo)}</pre></details>
-        <p class="pista-aprender">Haz clic en cualquier palabra subrayada del código.</p>`;
-    } else if (vista === 'archivo') {
-      const { capa, texto } = explicarCapa(ruta);
-      contenido.innerHTML = ruta
-        ? `<span class="categoria-aprender">Capa ${capa}</span><h3>${esc(ruta.split('/').at(-1))}</h3><p>${texto}</p>
-          <p>El <b>feature</b> dice qué se prueba, el <b>step</b> traduce cada frase a una acción y la <b>page</b> sabe hacerla en la pantalla.</p>`
-        : '<p>Cuando Claude escriba un archivo, aquí verás para qué sirve.</p>';
-    } else if (vista === 'donde') {
-      contenido.innerHTML = `<span class="categoria-aprender">Estructura</span><h3>Dónde va cada archivo</h3>
-        <ul class="arbol-aprender">${rutasHermanas(ruta).map((item) => `<li class="${item === ruta ? 'aqui' : ''}">${esc(item)}</li>`).join('')}</ul>
-        <p>Siempre <b>capa / requerimiento / módulo</b>. Si una página ya existe en otro requerimiento, se reutiliza en vez de copiarla.</p>`;
-    } else {
-      contenido.innerHTML = CATEGORIAS.map((categoria) => `<h3 class="tema-aprender">${categoria}</h3><div class="chips-aprender">${Object.entries(CONCEPTOS)
-        .filter(([, concepto]) => concepto.categoria === categoria)
-        .map(([id, concepto]) => `<button type="button" class="chip-aprender ${vistos.has(id) ? 'visto' : ''}" data-c="${id}">${esc(concepto.titulo)}</button>`).join('')}</div>`).join('');
-    }
-    raiz.querySelector('#vistos-aprender').textContent = `Llevas ${vistos.size} de ${Object.keys(CONCEPTOS).length} conceptos.`;
-    for (const marcado of raiz.querySelectorAll('.concepto')) marcado.classList.toggle('elegido', vista === 'concepto' && marcado.dataset.c === actual);
-    for (const linea of raiz.querySelectorAll('.linea-codigo')) linea.classList.toggle('elegida', vista === 'concepto' && linea.dataset.concepto === actual);
+    for (const marcado of raiz.querySelectorAll('.concepto')) marcado.classList.toggle('elegido', marcado.dataset.c === actual);
+    for (const linea of raiz.querySelectorAll('.linea-codigo')) linea.classList.toggle('elegida', linea.dataset.concepto === actual);
+  }
+
+  function responder(html) {
+    destino.hidden = false;
+    destino.innerHTML = `<button type="button" class="boton-icono cerrar-respuesta" aria-label="Cerrar">×</button>${html}`;
   }
 
   function mostrar(id) {
     if (!CONCEPTOS[id]) return;
     actual = id;
-    vista = 'concepto';
+    responder(`<p class="pregunta-hecha">${CONCEPTOS[id].titulo}</p><p class="texto-respuesta">${CONCEPTOS[id].simple}</p>`);
     pintar();
   }
 
   raiz.addEventListener('click', (evento) => {
     const concepto = evento.target.closest('[data-c]');
-    const pestana = evento.target.closest('.vistas-aprender [data-vista]');
     if (concepto) mostrar(concepto.dataset.c);
-    if (pestana) {
-      vista = pestana.dataset.vista;
+    if (evento.target.closest('.cerrar-respuesta')) {
+      destino.hidden = true;
+      actual = '';
       pintar();
     }
   });
@@ -307,16 +263,14 @@ export function activarAprender(raiz, archivoActual) {
     const entrada = evento.target.elements.pregunta;
     const pregunta = entrada.value.trim();
     if (!pregunta) return entrada.focus();
-    const destino = raiz.querySelector('#respuesta-aprender');
-    destino.hidden = false;
-    destino.innerHTML = `${spinner('chico')}Claude está pensando…`;
+    responder(`${spinner('chico')}Claude está pensando…`);
     await conCarga(evento.submitter, 'Preguntando…', async () => {
       try {
-        const { respuesta } = await api('POST', '/api/aprender', { pregunta, concepto: vista === 'concepto' ? CONCEPTOS[actual].titulo : '', ruta: archivoActual()?.ruta ?? '' });
-        destino.innerHTML = `<p class="pregunta-hecha">${esc(pregunta)}</p><p class="texto-respuesta">${esc(respuesta)}</p>`;
+        const { respuesta } = await api('POST', '/api/aprender', { pregunta, concepto: CONCEPTOS[actual]?.titulo ?? '', ruta: archivoActual()?.ruta ?? '' });
+        responder(`<p class="pregunta-hecha">${esc(pregunta)}</p><p class="texto-respuesta">${esc(respuesta)}</p>`);
         entrada.value = '';
       } catch (error) {
-        destino.innerHTML = `<p class="falla">${esc(error.message)}</p>`;
+        responder(`<p class="falla">${esc(error.message)}</p>`);
       }
     });
   });

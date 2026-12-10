@@ -1,5 +1,6 @@
 import { api, avisar, conCarga, esc, spinner } from './api.js';
 import { icono, pintarIconos } from './iconos.js';
+import { esExistente } from './proyecto.js';
 
 const CLAVE = 'modoAsistente';
 
@@ -46,7 +47,7 @@ export function elegirAsistente() {
         </button>
         <button class="opcion-grande" type="button" data-elegir-modo="manual">
           <span class="opcion-icono">${icono('pencil')}</span><strong>Sin asistente</strong>
-          <span class="texto-suave">Escribes los escenarios tú.</span>
+          <span class="texto-suave">${esExistente() ? 'Armas cada prueba en pantalla con los pasos y métodos de tu proyecto. No gasta tokens.' : 'Escribes los escenarios tú.'}</span>
         </button>
       </div>
       <div class="panel-claude" id="panel-claude" hidden></div>`;

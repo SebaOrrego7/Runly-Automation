@@ -43,10 +43,11 @@ after(async () => {
   limpiar();
 });
 
-test('subir un Excel sin requerimiento en el nombre lo pide', async () => {
-  const { estado, datos } = await pedir('POST', '/api/requerimientos/subir', EXCEL, { 'x-nombre-archivo': 'casos.xlsx' });
-  assert.equal(estado, 422);
-  assert.equal(datos.pideRequerimiento, true);
+test('un Excel sin código en el nombre se sube igual, con el nombre del archivo', async () => {
+  const { estado, datos } = await pedir('POST', '/api/requerimientos/subir', EXCEL, { 'x-nombre-archivo': 'plan-universal-api.xlsx' });
+  assert.equal(estado, 200);
+  assert.equal(datos.requerimiento, 'plan-universal-api');
+  fs.rmSync(path.resolve('planillas', 'plan-universal-api'), { recursive: true, force: true });
 });
 
 test('subir algo que no es Excel se rechaza', async () => {

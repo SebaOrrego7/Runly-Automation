@@ -2,7 +2,12 @@ let c = null;
 let ahora = 0;
 let lamparaEncendida = true;
 let gatoDespierto = 0;
-let deDia = false;
+let deDia = true;
+const efectos = { corazones: 0, turbo: 0, papeles: 0, fiesta: 0, moneda: 0 };
+const PREMIOS = [[3, 'un gorro'], [7, 'unos lentes de sol'], [15, 'una corona'], [50, 'el pelaje de oro'], [100, 'el pelaje multicolor']];
+const ORO = { k: '#5a4100', c: '#ffd34d', C: '#e0a800', e: '#b8860b', m: '#fff3b0' };
+let monedas = 0;
+let penumbra = null;
 let plantaMovida = null;
 const agente = { x: 160, y: 168, destino: 'leyendo', llegada: 0, mira: 1 };
 const r = (x, y, w, h, color) => { c.fillStyle = color; c.fillRect(Math.round(x), Math.round(y), w, h); };
@@ -87,6 +92,78 @@ function sombrasDelPiso() {
   sombra(287, 116, 22, 4, .38); sombra(313, 116, 9, 3, .3);
   sombra(301, 168, 10, 3, .3); sombra(113, 74, 8, 2, .3); sombra(261, 76, 7, 2, .3); sombra(183, 74, 7, 2, .3);
   sombra(69, 113, 9, 2, .3);
+}
+
+function oscuridad(t) {
+  if (!penumbra) {
+    penumbra = document.createElement('canvas');
+    penumbra.width = 320;
+    penumbra.height = 180;
+  }
+  const p = penumbra.getContext('2d');
+  p.globalCompositeOperation = 'source-over';
+  p.clearRect(0, 0, 320, 180);
+  p.fillStyle = 'rgba(6,4,22,.9)';
+  p.fillRect(0, 0, 320, 180);
+  p.globalCompositeOperation = 'destination-out';
+  const luz = (x, y, radio, fuerza) => {
+    const halo = p.createRadialGradient(x, y, 2, x, y, radio);
+    halo.addColorStop(0, `rgba(0,0,0,${fuerza})`);
+    halo.addColorStop(1, 'rgba(0,0,0,0)');
+    p.fillStyle = halo;
+    p.beginPath(); p.arc(x, y, radio, 0, Math.PI * 2); p.fill();
+  };
+  const vela = { x: agente.x + 11 * agente.mira, y: agente.y - 14 };
+  const titila = Math.sin(t / 90) * 1.5 + Math.sin(t / 37);
+  luz(vela.x, vela.y - 3, 42 + titila, 1);
+  luz(170, 30, 32, .65);
+  if (lamparaEncendida) luz(69, 80, 78, .95);
+  luz(285, 60, 20, .5);
+  c.drawImage(penumbra, 0, 0);
+  const calor = c.createRadialGradient(vela.x, vela.y - 4, 1, vela.x, vela.y - 4, 34);
+  calor.addColorStop(0, 'rgba(255,170,60,.38)');
+  calor.addColorStop(1, 'rgba(255,170,60,0)');
+  c.fillStyle = calor; c.fillRect(vela.x - 34, vela.y - 38, 68, 68);
+  r(vela.x - 2, vela.y, 4, 7, '#f2efe9'); r(vela.x - 3, vela.y + 7, 6, 2, '#c99d4f');
+  const alto = 4 + Math.round(Math.abs(Math.sin(t / 110)) * 2);
+  r(vela.x - 1, vela.y - alto, 3, alto, '#ff8a2e'); r(vela.x, vela.y - alto + 1, 1, alto - 2, '#fff2b0');
+  if (Math.floor(t / 1700) % 6) { r(19, 156, 2, 1, '#b6ff6a'); r(23, 156, 2, 1, '#b6ff6a'); }
+}
+
+function travesuras(t) {
+  if (monedas >= 50) for (let i = 0; i < 3; i++) if ((Math.floor(t / 260) + i) % 3 === 0) r(agente.x - 12 + i * 11, agente.y - 26 + ((i * 13) % 20), 2, 2, '#fff6ee');
+  if (ahora < efectos.moneda) {
+    const sube = Math.min(18, (3200 - (efectos.moneda - ahora)) / 40);
+    const ancho = Math.max(2, Math.round(Math.abs(Math.cos(t / 120)) * 10));
+    const x = agente.x - ancho / 2, y = agente.y - 36 - sube;
+    r(x, y + 1, ancho, 8, '#c99d4f'); r(x + 1, y, Math.max(1, ancho - 2), 10, '#ffc43d');
+    if (ancho > 6) r(agente.x - 1, y + 2, 2, 6, '#fff2b0');
+    for (let i = 0; i < 6; i++) if ((Math.floor(t / 120) + i) % 3 === 0) r(x - 6 + ((i * 7) % 22), y - 4 + ((i * 11) % 18), 2, 2, '#fff6ee');
+  }
+  if (ahora < efectos.corazones) {
+    for (let i = 0; i < 4; i++) {
+      const subida = ((t / 18 + i * 11) % 30);
+      const x = agente.x - 12 + i * 7 + Math.sin(t / 200 + i) * 2, y = agente.y - 24 - subida;
+      r(x, y, 2, 2, '#ff5b7e'); r(x + 3, y, 2, 2, '#ff5b7e'); r(x, y + 2, 5, 1, '#ff5b7e'); r(x + 1, y + 3, 3, 1, '#ff5b7e'); r(x + 2, y + 4, 1, 1, '#ff5b7e');
+    }
+  }
+  if (ahora < efectos.turbo) for (let i = 0; i < 4; i++) r(agente.x - agente.mira * (14 + ((t / 8 + i * 9) % 14)), agente.y - 18 + i * 4, 6, 1, '#fff6ee');
+  if (ahora < efectos.papeles) {
+    for (let i = 0; i < 14; i++) {
+      const avance = ((t / 14 + i * 23) % 120);
+      const x = 28 + avance * (0.4 + azar(i) * 1.6), y = 36 - Math.sin(avance / 38) * (18 + azar(i + 5) * 20) + avance * 0.7;
+      r(x, y, 5, 6, '#f2efe9'); r(x + 1, y + 2, 3, 1, '#9aa');
+    }
+  }
+  if (ahora < efectos.fiesta) {
+    const colores = ['255,91,46', '255,196,61', '46,107,255', '255,91,126'];
+    for (let i = 0; i < 4; i++) {
+      const x = 160 + Math.sin(t / 260 + i * 1.7) * 130, y = 110 + Math.cos(t / 340 + i * 2.1) * 50;
+      c.fillStyle = `rgba(${colores[(i + Math.floor(t / 250)) % 4]},.32)`;
+      c.beginPath(); c.ellipse(x, y, 34, 18, 0, 0, Math.PI * 2); c.fill();
+    }
+    for (let i = 0; i < 30; i++) r((i * 37) % 320, (t / 10 + i * 41) % 180, 2, 3, `rgb(${colores[i % 4]})`);
+  }
 }
 
 function vineta() {
@@ -186,14 +263,23 @@ function gato(t) {
 
 const PERRO = { k: '#3a2414', c: '#dcae74', C: '#c08f55', e: '#9a6436', m: '#f6e3c0', n: '#2b1a10', t: '#e56b6f', r: '#3f8f7a', g: '#ffd34d' };
 
+function pelaje(t) {
+  if (monedas >= 100) {
+    const tono = (t / 12) % 360;
+    return { ...PERRO, c: `hsl(${tono} 85% 65%)`, C: `hsl(${tono} 70% 50%)`, e: `hsl(${(tono + 60) % 360} 75% 52%)`, m: `hsl(${(tono + 180) % 360} 90% 86%)` };
+  }
+  return monedas >= 50 ? { ...PERRO, ...ORO } : PERRO;
+}
+
 function dibujarAgente(t) {
+  const paleta = pelaje(t);
   const caminando = !agente.llegada;
   const zona = agente.destino;
   const sentado = !caminando && zona === 'esperando';
-  const salto = !caminando && zona === 'listo' ? Math.abs(Math.sin(t / 220)) * 3 : 0;
+  const salto = ahora < efectos.turbo ? Math.abs(Math.sin(t / 90)) * 5 : !caminando && zona === 'listo' ? Math.abs(Math.sin(t / 220)) * 3 : 0;
   const x0 = Math.round(agente.x - 8), y0 = Math.round(agente.y - 21 - salto);
   const espejo = agente.mira < 0;
-  const p = (rx, ry, w, h, color) => r(espejo ? x0 + 16 - rx - w : x0 + rx, y0 + ry, w, h, PERRO[color] ?? color);
+  const p = (rx, ry, w, h, color) => r(espejo ? x0 + 16 - rx - w : x0 + rx, y0 + ry, w, h, paleta[color] ?? color);
   const bloque = (rx, ry, w, h, color) => { p(rx - 1, ry - 1, w + 2, h + 2, 'k'); p(rx, ry, w, h, color); };
   sombra(agente.x, agente.y, 7, 2, .3);
   const pasoA = caminando && Math.floor(t / 130) % 2 ? 1 : 0;
@@ -216,6 +302,9 @@ function dibujarAgente(t) {
   if (!caminando && (zona === 'listo' || zona === 'leyendo')) p(8, 8, 1, 2, 't');
   if (!caminando && zona === 'listo') { bloque(-1, 5, 3, 4, '#f2efe9'); p(-1, 5, 3, 1, '#6e3f22'); }
   if (!caminando && zona === 'leyendo') { bloque(4, 11, 8, 5, '#f2efe9'); p(5, 12, 6, 1, '#3f8f7a'); p(5, 14, 4, 1, '#b9b2a0'); }
+  if (monedas >= 15) { bloque(4, -1, 8, 2, '#ffc43d'); bloque(4, -3, 1, 2, '#ffc43d'); bloque(7, -3, 2, 2, '#ffc43d'); bloque(11, -3, 1, 2, '#ffc43d'); }
+  else if (monedas >= 3) { bloque(4, -1, 8, 2, '#ff5b2e'); p(11, 1, 4, 1, '#ff5b2e'); }
+  if (monedas >= 7) { p(4, 4, 3, 2, 'k'); p(9, 4, 3, 2, 'k'); p(7, 4, 2, 1, 'k'); p(4, 4, 1, 1, '#8ecae6'); p(9, 4, 1, 1, '#8ecae6'); }
 }
 
 const ZONAS = {
@@ -228,7 +317,7 @@ const ZONAS = {
 };
 
 const OBJETOS = [
-  { id: 'perro', nombre: 'Galleto, el agente', caja: () => [agente.x - 9, agente.y - 23, 18, 24] },
+  { id: 'perro', nombre: 'Runly, el agente', caja: () => [agente.x - 9, agente.y - 23, 18, 24] },
   { id: 'gato', nombre: 'Michi, la gata', caja: [14, 150, 32, 20] },
   { id: 'cafetera', nombre: 'Cafetera', caja: [128, 78, 40, 48] },
   { id: 'sofa', nombre: 'Sofá de espera', caja: [192, 102, 64, 30] },
@@ -251,8 +340,9 @@ const OBJETOS = [
 const PROPIOS = {
   gato: () => ({ titulo: 'Michi, la gata', html: '<p>Duerme mientras todo va bien. Cuando un caso falla, se despierta para avisarte.</p>' }),
   lampara: () => ({ titulo: 'Lámpara', html: `<p>La ${lamparaEncendida ? 'encendiste' : 'apagaste'}.</p>` }),
-  ventana: () => ({ titulo: 'Ventana', html: `<p>${deDia ? 'Salió el sol.' : 'Es de noche: Runly puede seguir automatizando mientras descansas.'}</p>` }),
-  cuadro: () => ({ titulo: 'Cuadro', html: '<p>El equipo QA el día que estrenó Runly.</p>' }),
+  ventana: () => ({ titulo: 'Ventana', html: `<p>${deDia ? 'Salió el sol.' : 'Es de noche: Runly sigue trabajando a la luz de una vela. Prueba la lámpara.'}</p>` }),
+  librero: () => null,
+  cuadro: () => ({ titulo: 'Cuadro', html: '<p>El equipo QA el día que estrenó Runly. ¡Fiesta!</p>' }),
   nota: () => ({ titulo: 'Nota en la pared', html: '<p>El usuario y la clave van en <code>src/resources/config.local.properties</code> y se leen con <code>get()</code>. Nunca en el código ni en el .feature.</p>' }),
   cartel: () => ({ titulo: 'Reglas de la base', html: '<ol><li>Interactuar con <code>click</code>, <code>sendKeys</code> y <code>selectText</code> de BasePage: dejan evidencia.</li><li>Verificar con <code>validarVisible</code>.</li><li>Preferir <code>getByRole</code> y texto visible.</li><li>Los steps solo delegan en su página.</li></ol>' }),
   planta: (objeto) => ({ titulo: objeto.nombre, html: '<p>Regada.</p>' }),
@@ -267,12 +357,27 @@ let detenerAnterior = null;
 
 const cajaDe = (objeto) => (typeof objeto.caja === 'function' ? objeto.caja() : objeto.caja);
 
-export function crearOficina(raiz, { titulo, alTocar }) {
+function leerPremio(clave) {
+  try {
+    const guardado = JSON.parse(localStorage.getItem(clave) ?? '{}');
+    return { monedas: Number(guardado.monedas) || 0, dia: guardado.dia ?? '' };
+  } catch {
+    return { monedas: 0, dia: '' };
+  }
+}
+
+function proximoPremio() {
+  const siguiente = PREMIOS.find(([meta]) => meta > monedas);
+  return siguiente ? `Con ${siguiente[0]} desbloquea ${siguiente[1]}.` : 'Ya tiene todos los accesorios.';
+}
+
+export function crearOficina(raiz, { titulo, alTocar, clave = 'runly-monedas' }) {
+  monedas = leerPremio(clave).monedas;
   raiz.innerHTML = `<div class="oficina">
       <canvas width="320" height="180" role="img" aria-label="Oficina de Runly: el agente camina a la zona de lo que está haciendo"></canvas>
       <p class="globo-oficina" aria-hidden="true"></p>
       <span class="estado-oficina" role="status" aria-live="polite"></span>
-      <span class="letrero-oficina"><span aria-hidden="true">★</span>${titulo}<span aria-hidden="true">★</span></span>
+      <span class="letrero-oficina"><span aria-hidden="true">★</span>${titulo}<b class="monedas-oficina"></b><span aria-hidden="true">★</span></span>
     </div>
     <section class="detalle-oficina" aria-live="polite" hidden></section>
     <details class="objetos-oficina"><summary>Elementos de la oficina</summary><div role="group" aria-label="Elementos de la oficina">${OBJETOS.map((objeto, indice) => `<button type="button" class="chip-oficina" data-objeto="${indice}">${objeto.nombre}</button>`).join('')}</div></details>`;
@@ -281,26 +386,45 @@ export function crearOficina(raiz, { titulo, alTocar }) {
   const estado = raiz.querySelector('.estado-oficina');
   const detalle = raiz.querySelector('.detalle-oficina');
   const quieta = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const marcador = raiz.querySelector('.monedas-oficina');
+  const pintarMonedas = () => {
+    marcador.textContent = monedas ? `${monedas} ${monedas === 1 ? 'moneda' : 'monedas'}` : '';
+  };
+  pintarMonedas();
+  function ganarMoneda() {
+    const hoy = new Date().toLocaleDateString('en-CA');
+    if (leerPremio(clave).dia === hoy) return false;
+    monedas = leerPremio(clave).monedas + 1;
+    localStorage.setItem(clave, JSON.stringify({ monedas, dia: hoy }));
+    pintarMonedas();
+    return true;
+  }
   detenerAnterior?.();
   const contexto = lienzo.getContext('2d');
   c = contexto;
   let hover = null;
   let cuadroPedido = 0;
   let texto = '';
+  let frase = { texto: '', hasta: 0 };
   let previo = 0;
   agente.x = ZONAS.entrada.x;
   agente.y = ZONAS.entrada.y;
   agente.destino = 'leyendo';
   agente.llegada = 0;
 
+  function loQueDice() {
+    if (ahora < frase.hasta) return frase.texto;
+    return agente.llegada ? texto : 'Caminando…';
+  }
+
   function pintarGlobo() {
-    globo.textContent = agente.llegada ? texto : 'Caminando…';
+    globo.textContent = loQueDice();
     globo.classList.toggle('duda', Boolean(agente.llegada) && agente.destino === 'esperando');
     globo.hidden = !globo.textContent;
   }
 
   function avanzar(t) {
-    const paso = Math.min(60, previo ? ((t - previo) / 1000) * 55 : 0.9);
+    const paso = Math.min(60, previo ? ((t - previo) / 1000) * (ahora < efectos.turbo ? 170 : 55) : 0.9);
     previo = t;
     if (agente.llegada) return;
     const objetivo = ZONAS[agente.destino];
@@ -340,11 +464,12 @@ export function crearOficina(raiz, { titulo, alTocar }) {
     ];
     piezas.sort((a, b) => a.y - b.y).forEach((pieza) => pieza.dibujar());
     vineta();
+    if (!deDia) oscuridad(t);
+    if (!quieta) travesuras(t);
     if (hover) marcar(hover);
-    const textoGlobo = agente.llegada ? texto : 'Caminando…';
-    if (globo.textContent !== textoGlobo) pintarGlobo();
+    if (globo.textContent !== loQueDice()) pintarGlobo();
     globo.style.left = `${(Math.min(250, Math.max(70, agente.x)) / 320) * 100}%`;
-    globo.style.top = `${((agente.y - 22) / 180) * 100}%`;
+    globo.style.top = `${((agente.y - (ahora < Math.max(efectos.moneda, efectos.corazones) ? 58 : 22)) / 180) * 100}%`;
     cuadroPedido = requestAnimationFrame(cuadro);
   }
 
@@ -359,12 +484,29 @@ export function crearOficina(raiz, { titulo, alTocar }) {
   }
 
   function tocar(objeto) {
+    const decir = (texto, tiempo = 2400) => { frase = { texto, hasta: ahora + tiempo }; };
+    if (objeto.id === 'perro') {
+      efectos.corazones = ahora + 2200;
+      if (ganarMoneda()) {
+        efectos.moneda = ahora + 3200;
+        const premio = PREMIOS.find(([meta]) => meta === monedas);
+        decir(premio ? `¡Gané ${premio[1]}!` : '¡Me gané una moneda!', 3200);
+      } else decir('¡Guau! ♥', 2000);
+    }
+    if (objeto.id === 'cafetera') { efectos.turbo = ahora + 5000; decir('¡Café! Ahora voy volando'); }
+    if (objeto.id === 'librero') { efectos.papeles = ahora + 2800; decir('¡Ups! Se volaron los casos'); }
+    if (objeto.id === 'cuadro') { efectos.fiesta = ahora + 4500; decir('¡Fiesta en la oficina!'); }
     if (objeto.id === 'gato') gatoDespierto = ahora + 2500;
     if (objeto.id === 'lampara') lamparaEncendida = !lamparaEncendida;
-    if (objeto.id === 'ventana') deDia = !deDia;
+    if (objeto.id === 'ventana') {
+      deDia = !deDia;
+      lamparaEncendida = deDia;
+      decir(deDia ? '¡Buenos días!' : '¡Se hizo de noche! Prendo una vela', 3000);
+    }
     if (objeto.id === 'planta') plantaMovida = { x: objeto.planta, t: ahora };
     const contenido = alTocar(objeto.id) ?? PROPIOS[objeto.id]?.(objeto);
     if (!contenido) return;
+    if (objeto.id === 'perro') contenido.html += `<p>Monedas: <strong>${monedas}</strong>. Gana una al día cuando lo saludas. ${proximoPremio()}</p>`;
     detalle.hidden = false;
     detalle.innerHTML = `<header><h2>${contenido.titulo}</h2><button type="button" class="boton-icono cerrar-detalle" aria-label="Cerrar">×</button></header>${contenido.html}`;
   }

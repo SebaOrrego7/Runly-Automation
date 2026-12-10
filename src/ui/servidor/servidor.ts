@@ -6,6 +6,7 @@ import { estaDentro, RAIZ } from './archivos';
 import { avisos, ejecucionEnCurso, pestanasAbiertas, registrarEjecucion } from './ejecucion';
 import { registrarAprender } from './aprender';
 import { registrarAsistente } from './asistente';
+import { registrarAyudante } from './ayudante';
 import { automatizacionEnCurso, registrarAutomatizacion } from './automatizacion';
 import { registrarDocumentos } from './documentos';
 import { registrarFormatos } from './formatos';
@@ -13,6 +14,7 @@ import { registrarEnVivo } from './enVivo';
 import { registrarEvidencias } from './evidencias';
 import { registrarFeatures } from './features';
 import { copiarPlantilla, DIR_PLANTILLA } from './plantilla';
+import { registrarProyecto } from './proyecto';
 import { registrarRequerimientos } from './requerimientos';
 import { Enrutador, responderError, responderJson } from './rutas';
 
@@ -60,6 +62,7 @@ const ESTATICOS: Array<[prefijo: string, carpeta: string]> = [
   ['/iconos/', path.join(RAIZ, 'node_modules', 'lucide-static', 'icons')],
   ['/fuentes/geist/', path.join(RAIZ, 'node_modules', '@fontsource', 'geist', 'files')],
   ['/fuentes/geist-mono/', path.join(RAIZ, 'node_modules', '@fontsource', 'geist-mono', 'files')],
+  ['/fuentes/funnel-display/', path.join(RAIZ, 'node_modules', '@fontsource', 'funnel-display', 'files')],
   ['/target/', path.join(RAIZ, 'target')],
   ['/', DIR_WEB],
 ];
@@ -98,7 +101,8 @@ export function pedidoPropio(host: string | undefined, origen: string | undefine
 
 function crearEnrutador(): Enrutador {
   const enrutador = new Enrutador();
-  enrutador.ruta('GET', '/api/salud', (_pedido, res) => responderJson(res, 200, { ok: true }));
+  enrutador.ruta('GET', '/api/salud', (_pedido, res) => responderJson(res, 200, { ok: true, pid: process.pid }));
+  registrarProyecto(enrutador);
   registrarRequerimientos(enrutador);
   registrarFeatures(enrutador);
   registrarEjecucion(enrutador);
@@ -109,6 +113,7 @@ function crearEnrutador(): Enrutador {
   registrarDocumentos(enrutador);
   registrarFormatos(enrutador);
   registrarAprender(enrutador);
+  registrarAyudante(enrutador);
   return enrutador;
 }
 
@@ -162,6 +167,34 @@ export async function iniciarServidor(puerto: number = PUERTO_PREDETERMINADO): P
   };
 }
 
+async function consultar<T>(puerto: number, ruta: string): Promise<T | null> {
+  try {
+    return await (await fetch(`http://127.0.0.1:${puerto}${ruta}`, { signal: AbortSignal.timeout(2000) })).json() as T;
+  } catch {
+    return null;
+  }
+}
+
+async function relevarAnterior(): Promise<{ puerto: number; ocupado: boolean } | null> {
+  let anterior: { puerto: number; pid: number };
+  try {
+    anterior = JSON.parse(fs.readFileSync(ARCHIVO_SERVIDOR, 'utf8'));
+  } catch {
+    return null;
+  }
+  const salud = await consultar<{ ok?: boolean; pid?: number }>(anterior.puerto, '/api/salud');
+  if (!salud?.ok || (salud.pid && salud.pid !== anterior.pid)) return null;
+  const estado = await consultar<{ automatizacion?: { enCurso?: boolean } }>(anterior.puerto, '/api/automatizacion');
+  if (estado?.automatizacion?.enCurso) return { puerto: anterior.puerto, ocupado: true };
+  try {
+    process.kill(anterior.pid);
+  } catch {
+    return null;
+  }
+  for (let intento = 0; intento < 50 && await consultar(anterior.puerto, '/api/salud'); intento++) await new Promise((resolver) => setTimeout(resolver, 100));
+  return { puerto: anterior.puerto, ocupado: false };
+}
+
 function abrirEnNavegador(url: string): void {
   const comando = process.platform === 'win32' ? 'cmd' : process.platform === 'darwin' ? 'open' : 'xdg-open';
   const argumentos = process.platform === 'win32' ? ['/c', 'start', '', url] : [url];
@@ -174,7 +207,12 @@ if (require.main === module && process.argv.includes('--plantilla')) {
   console.log(instalar ? 'Falta instalar: npm install' : 'Las dependencias ya estaban en package.json.');
 } else if (require.main === module) {
   const indicePuerto = process.argv.indexOf('--puerto');
-  iniciarServidor(indicePuerto > 0 ? Number(process.argv[indicePuerto + 1]) : PUERTO_PREDETERMINADO).then(({ puerto, cerrar }) => {
+  const pedido = indicePuerto > 0 ? Number(process.argv[indicePuerto + 1]) : PUERTO_PREDETERMINADO;
+  relevarAnterior().then((anterior) => {
+    if (!anterior?.ocupado) return iniciarServidor(anterior?.puerto ?? pedido);
+    console.log(`Runly ya está automatizando en http://127.0.0.1:${anterior.puerto}/`);
+    process.exit(0);
+  }).then(({ puerto, cerrar }) => {
     const url = `http://127.0.0.1:${puerto}/`;
     if (process.argv.includes('--oculto')) {
       avisos.once('reiniciar', () => void cerrar().then(() => {

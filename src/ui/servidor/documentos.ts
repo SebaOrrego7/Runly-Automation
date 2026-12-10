@@ -1,6 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { entradasZip } from '../../../plantilla/src/utilidades/xlsx';
+import { entradasZip, leerHojas } from '../../../plantilla/src/utilidades/xlsx';
+import { textoDeDocx } from './formatos';
 import { carpetaDelRequerimiento } from './planilla';
 import { type Enrutador, ErrorDeUsuario, leerCuerpo, responderJson } from './rutas';
 
@@ -40,14 +41,44 @@ export function listarDocumentos(requerimiento: string): string[] {
     .sort();
 }
 
+function dejarComoTexto(ruta: string): void {
+  const extension = path.extname(ruta).toLowerCase();
+  try {
+    if (extension === '.docx') fs.writeFileSync(`${ruta}.txt`, textoDeDocx(fs.readFileSync(ruta)), 'utf-8');
+    if (extension === '.xlsx' || extension === '.xlsm') {
+      const texto = leerHojas(ruta).map((hoja) => `# ${hoja.nombre}\n${hoja.leerFilas().map((fila) => fila.celdas.map(([, valor]) => valor).join('\t')).join('\n')}`);
+      fs.writeFileSync(`${ruta}.txt`, texto.join('\n\n'), 'utf-8');
+    }
+  } catch {
+    return;
+  }
+}
+
+export function guardarDocumento(requerimiento: string, nombre: string, contenido: Buffer): string[] {
+  const limpio = path.basename(nombre.replace(/\\/g, '/'));
+  if (!limpio || limpio.startsWith('.')) throw new ErrorDeUsuario('El archivo no tiene un nombre válido.');
+  const carpeta = carpetaDeDocumentos(requerimiento);
+  if (path.extname(limpio).toLowerCase() === '.zip') {
+    const extraidos = extraerZip(contenido, carpeta);
+    if (extraidos.length === 0) throw new ErrorDeUsuario('El .zip no tiene archivos.');
+    for (const relativa of extraidos) dejarComoTexto(path.join(carpeta, relativa));
+    return extraidos;
+  }
+  fs.mkdirSync(carpeta, { recursive: true });
+  fs.writeFileSync(path.join(carpeta, limpio), contenido);
+  dejarComoTexto(path.join(carpeta, limpio));
+  return [limpio];
+}
+
 export function registrarDocumentos(enrutador: Enrutador): void {
   enrutador.ruta('GET', '/api/requerimientos/:req/documentos', ({ parametros }, res) => {
     responderJson(res, 200, { documentos: listarDocumentos(parametros.req) });
   });
 
   enrutador.ruta('POST', '/api/requerimientos/:req/documentos', async ({ parametros, req }, res) => {
-    const extraidos = extraerZip(await leerCuerpo(req, LIMITE_ZIP), carpetaDeDocumentos(parametros.req));
-    if (extraidos.length === 0) throw new ErrorDeUsuario('El .zip no tiene archivos.');
-    responderJson(res, 200, { agregados: extraidos.length, documentos: listarDocumentos(parametros.req) });
+    const crudo = req.headers['x-nombre-archivo'];
+    const nombre = decodeURIComponent((Array.isArray(crudo) ? crudo[0] : crudo) ?? 'documentos.zip');
+    const agregados = guardarDocumento(parametros.req, nombre, await leerCuerpo(req, LIMITE_ZIP));
+    responderJson(res, 200, { agregados: agregados.length, documentos: listarDocumentos(parametros.req) });
   });
 }

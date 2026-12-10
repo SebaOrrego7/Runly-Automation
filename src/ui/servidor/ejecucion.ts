@@ -5,6 +5,8 @@ import type { ServerResponse } from 'node:http';
 import * as path from 'node:path';
 import { RAIZ, resolverRutaSegura } from './archivos';
 import { CARPETA_FEATURES } from './escenarios';
+import { explicarCodigoHttp, explicarFalloDeCarga } from '../../../plantilla/src/utilidades/conexion';
+import { perfilExistente } from './existente';
 import { type Enrutador, ErrorDeUsuario, leerJson, responderJson } from './rutas';
 
 export class EjecucionEnCurso extends Error {
@@ -30,11 +32,11 @@ export function ejecucionEnCurso(): Ejecucion | null {
   return actual;
 }
 
-export function ejecutar(argumentos: string[], comando: string[] = COMANDO_PRUEBAS, entorno: Record<string, string> = {}): Ejecucion {
+export function ejecutar(argumentos: string[], comando: string[] = COMANDO_PRUEBAS, entorno: Record<string, string> = {}, consola = false): Ejecucion {
   if (actual) throw new EjecucionEnCurso();
   const [programa, ...base] = comando;
   const proceso = spawn(programa, [...base, ...argumentos], {
-    cwd: RAIZ, env: { ...process.env, FORCE_COLOR: '0', ...entorno }, windowsHide: true,
+    cwd: RAIZ, env: { ...process.env, FORCE_COLOR: '0', ...entorno }, windowsHide: true, shell: consola, detached: consola && process.platform !== 'win32',
   });
   const ejecucion: Ejecucion = { proceso, argumentos, inicio: new Date().toISOString() };
   actual = ejecucion;
@@ -59,10 +61,11 @@ export function ejecutar(argumentos: string[], comando: string[] = COMANDO_PRUEB
 }
 
 export function detener(): void {
-  const pid = actual?.proceso.pid;
-  if (!pid) return;
-  if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(pid), '/T', '/F'], { windowsHide: true });
-  else actual?.proceso.kill('SIGTERM');
+  const proceso = actual?.proceso;
+  if (!proceso?.pid) return;
+  if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(proceso.pid), '/T', '/F'], { windowsHide: true });
+  else if (proceso.spawnargs[0] === '/bin/sh') process.kill(-proceso.pid, 'SIGTERM');
+  else proceso.kill('SIGTERM');
 }
 
 export function esperarFin(): Promise<void> {
@@ -134,7 +137,9 @@ function eventosAnteriores(): Record<string, unknown>[] {
   });
 }
 
-export function revisarConexion(): Promise<{ ok: boolean; mensaje: string }> {
+export async function revisarConexion(): Promise<{ ok: boolean; mensaje: string }> {
+  const perfil = perfilExistente();
+  if (perfil) return revisarUrl(perfil.url);
   return new Promise((resolver) => {
     const proceso = spawn(process.execPath, [COMANDO_PRUEBAS[1], path.join(RAIZ, 'src', 'scripts', 'revisarConexion.ts')], {
       cwd: RAIZ, env: { ...process.env, FORCE_COLOR: '0' }, windowsHide: true,
@@ -144,6 +149,17 @@ export function revisarConexion(): Promise<{ ok: boolean; mensaje: string }> {
     proceso.stderr.on('data', (parte: Buffer) => { salida += parte.toString(); });
     proceso.on('close', (codigo) => resolver({ ok: codigo === 0, mensaje: salida.trim() }));
   });
+}
+
+async function revisarUrl(url: string): Promise<{ ok: boolean; mensaje: string }> {
+  if (!url) return { ok: true, mensaje: 'Sin URL configurada.' };
+  try {
+    const respuesta = await fetch(url, { signal: AbortSignal.timeout(20_000) });
+    const problema = explicarCodigoHttp(respuesta.status);
+    return problema ? { ok: false, mensaje: `SIN CONEXIÓN: ${problema}` } : { ok: true, mensaje: 'Conectado.' };
+  } catch (error) {
+    return { ok: false, mensaje: `SIN CONEXIÓN: ${explicarFalloDeCarga(String((error as Error).cause ?? error))}` };
+  }
 }
 
 const clientes = new Set<ServerResponse>();

@@ -5,11 +5,16 @@ import { conectarEventos } from './vivo.js';
 import { marcarPaso, ultimoRequerimiento } from './pasos.js';
 import { iniciarRecorrido } from './recorrido.js';
 import { iniciarTema } from './tema.js';
+import { vistaAyudante } from './vistas/ayudante.js';
 import { vistaAutomatizar } from './vistas/automatizar.js';
 import { vistaCasos } from './vistas/casos.js';
 import { vistaEditor } from './vistas/editor.js';
 import { vistaEvidencias } from './vistas/evidencias.js';
 import { vistaInicio } from './vistas/inicio.js';
+import { vistaExistente } from './vistas/existente.js';
+import { vistaProyecto } from './vistas/proyecto.js';
+import { confirmar } from './confirmar.js';
+import { cargarProyecto, esExistente, faltaConfigurar } from './proyecto.js';
 
 const vista = document.getElementById('vista');
 let limpiarVista = null;
@@ -23,7 +28,11 @@ async function navegar() {
   limpiarVista?.();
   limpiarVista = null;
   const { partes, parametros } = leerRuta();
-  const paso = partes[0] === 'automatizar' ? 3 : partes[0] === 'req' && partes[1] ? 3 : partes[0] === 'evidencias' ? 4 : 1;
+  if (partes[0] !== 'proyecto' && faltaConfigurar()) {
+    location.replace('#/proyecto');
+    return;
+  }
+  const paso = partes[0] === 'automatizar' || partes[0] === 'armar' ? 3 : partes[0] === 'req' && partes[1] ? 3 : partes[0] === 'evidencias' ? 4 : partes[0] === 'proyecto' ? 0 : 1;
   if (partes[0] === 'req' && partes[1]) localStorage.setItem('ultimoRequerimiento', partes[1]);
   marcarPaso(paso);
   const enlaceEvidencias = document.getElementById('enlace-evidencias');
@@ -34,7 +43,17 @@ async function navegar() {
   void vista.offsetWidth;
   vista.classList.add('vista-entra');
   try {
-    if (partes[0] === 'req' && partes[1]) {
+    if (partes[0] === 'proyecto') {
+      limpiarVista = await vistaProyecto(vista);
+    } else if (esExistente() && partes[0] === 'armar' && partes[2]) {
+      limpiarVista = await vistaAyudante(vista, partes[1], partes[2]);
+    } else if (esExistente() && partes[0] === 'req' && partes[1]) {
+      limpiarVista = await vistaExistente(vista, partes[1], parametros);
+    } else if (esExistente() && partes[0] === 'evidencias') {
+      const ultimo = ultimoRequerimiento();
+      location.replace(ultimo ? `#/req/${encodeURIComponent(ultimo)}` : '#/');
+      return;
+    } else if (partes[0] === 'req' && partes[1]) {
       limpiarVista = partes[2] === 'editor'
         ? await vistaEditor(vista, partes[1], parametros)
         : await vistaCasos(vista, partes[1], parametros);
@@ -159,5 +178,21 @@ document.addEventListener('keydown', (evento) => {
     location.hash = evento.key === 'e' ? '#/evidencias' : '#/';
   }
 });
+function pintarProyecto() {
+  const existente = esExistente();
+  document.getElementById('enlace-evidencias').hidden = existente;
+  document.getElementById('sin-ventana').closest('label').hidden = existente;
+  document.querySelector('.pasos-guia [data-paso="3"] .paso-nombre').textContent = existente ? 'Automatiza' : 'Escribe y ejecuta';
+}
+
+window.addEventListener('proyecto', pintarProyecto);
+
+document.querySelector('.marca').addEventListener('click', async (evento) => {
+  if (faltaConfigurar()) return;
+  evento.preventDefault();
+  const nuevo = await confirmar({ titulo: '¿Quieres empezar uno nuevo?', texto: 'No se borra nada: tus planes siguen en la lista del inicio.', aceptar: 'Empezar uno nuevo', cancelar: 'No, seguir aquí', dibujo: 'plus' });
+  if (nuevo) location.hash = '#/proyecto';
+});
 window.addEventListener('hashchange', navegar);
+await cargarProyecto().then(pintarProyecto).catch((error) => console.error(error));
 await navegar();

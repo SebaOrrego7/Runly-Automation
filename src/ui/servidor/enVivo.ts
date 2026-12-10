@@ -64,7 +64,7 @@ export interface NavegadorDeClaude {
   cerrar: () => Promise<void>;
 }
 
-export async function abrirNavegadorDeClaude(modo: ModoEnVivo): Promise<NavegadorDeClaude> {
+export async function abrirNavegadorDeClaude(modo: ModoEnVivo, url?: string): Promise<NavegadorDeClaude> {
   const puerto = await puertoLibre();
   const opciones = opcionesDeLanzamiento(false, modo);
   const { chromium } = await import('playwright');
@@ -89,11 +89,13 @@ export async function abrirNavegadorDeClaude(modo: ModoEnVivo): Promise<Navegado
   return {
     endpoint: `http://127.0.0.1:${puerto}`,
     revisar: async () => {
+      const destino = url ?? get('app.url');
+      if (!destino) return { ok: true, mensaje: '' };
       const pagina = contexto.pages().at(-1) ?? await contexto.newPage();
       let problema: string | null = null;
       for (let intento = 0; intento < 2; intento++) {
         try {
-          const respuesta = await pagina.goto(get('app.url'), { timeout: 20_000, waitUntil: 'domcontentloaded' });
+          const respuesta = await pagina.goto(destino, { timeout: 20_000, waitUntil: 'domcontentloaded' });
           problema = respuesta ? explicarCodigoHttp(respuesta.status()) : null;
           break;
         } catch (error) {

@@ -1,7 +1,8 @@
-import { api, avisar, conCarga, esc, ErrorApi, spinner, subirDocumento, subirExcel } from '../api.js';
-import { activarDocumentos, campoDocumentos } from '../documentos.js';
+import { api, avisar, conCarga, esc, spinner, subirDocumento, subirExcel } from '../api.js';
+import { activarDocumentos, agregarApoyo, campoDocumentos } from '../documentos.js';
 import { conClaude, elegirAsistente } from '../asistente.js';
 import { icono, pintarIconos } from '../iconos.js';
+import { esExistente } from '../proyecto.js';
 import { marcarPaso } from '../pasos.js';
 import { iniciarRecorrido, recorridoVisto } from '../recorrido.js';
 
@@ -17,7 +18,13 @@ function cifra(nombreIcono, clase, valor, etiqueta) {
   return `<span class="cifra-chica ${clase}">${icono(nombreIcono)}<span class="numero">${valor}</span> ${etiqueta}</span>`;
 }
 
-function filaRequerimiento(requerimiento) {
+const CLAVE_OCULTOS = 'planesOcultos';
+
+function planesOcultos() {
+  return new Set(JSON.parse(localStorage.getItem(CLAVE_OCULTOS) ?? '[]'));
+}
+
+function filaRequerimiento(requerimiento, oculto = false) {
   const estados = requerimiento.estados ?? {};
   const pasaron = estados['pasó'] ?? 0;
   const fallaron = estados['falló'] ?? 0;
@@ -26,21 +33,21 @@ function filaRequerimiento(requerimiento) {
     ? `<span class="texto-falla">${esc(requerimiento.error)}</span>`
     : `<span class="cifras-chicas">${cifra('circle-check', 'ok', pasaron, 'pasaron')}${cifra('circle-x', 'falla', fallaron, 'fallaron')}${cifra('pencil', 'pendiente', porAutomatizar, 'por automatizar')}</span>`;
   const avance = requerimiento.total ? Math.round((pasaron / requerimiento.total) * 100) : 0;
-  return `<li><a class="fila-req" href="#/req/${encodeURIComponent(requerimiento.nombre)}">
+  return `<li class="${oculto ? 'oculto-plan' : ''}"><a class="fila-req" href="#/req/${encodeURIComponent(requerimiento.nombre)}">
     <span class="chip chip-req">${esc(requerimiento.nombre)}</span>
     <span class="fila-req-texto"><strong>${esc(requerimiento.titulo || requerimiento.archivo || 'Sin Excel')}</strong>${detalle}</span>
     <span class="avance-req ${avance === 100 ? 'completo' : ''}">${pasaron} de ${requerimiento.total}</span>
     ${icono('arrow-right', 'flecha')}
-  </a></li>`;
+  </a><button class="boton-icono" type="button" data-plan="${esc(requerimiento.nombre)}" aria-label="${oculto ? 'Volver a mostrar' : 'Quitar de la lista'}" title="${oculto ? 'Volver a mostrar' : 'Quitar de la lista'}">${icono(oculto ? 'plus' : 'x')}</button></li>`;
 }
 
 function zonaDeCarga() {
   return `<label class="zona-carga" id="zona-carga">
     <svg class="borde-animado" aria-hidden="true"><rect></rect></svg>
     <span class="zona-icono">${icono('file-up')}</span>
-    <strong>Arrastra aquí el Excel de casos</strong>
+    <strong>Arrastra aquí el Excel de casos y tus documentos</strong>
     <span class="texto-suave">o <span class="enlace-falso">haz clic para elegirlo</span> · Excel, o PDF y Word (los lee Claude)</span>
-    <input type="file" accept=".xlsx,.xlsm,.pdf,.docx,.csv,.md,.txt,.json,.html,.png,.jpg,.jpeg" id="archivo-excel" class="oculto-visual">
+    <input type="file" accept=".xlsx,.xlsm,.pdf,.docx,.csv,.md,.txt,.json,.html,.png,.jpg,.jpeg" id="archivo-excel" class="oculto-visual" multiple>
   </label>`;
 }
 
@@ -79,35 +86,27 @@ function confirmacion(resultado) {
   return `<section class="paso-centrado" aria-labelledby="titulo-confirmacion">
     <span class="sello-ok">${icono('check', 'trazo')}</span>
     <h1 id="titulo-confirmacion">Encontramos ${resultado.total} casos</h1>
-    <p class="texto-suave">${esc(resultado.archivo)} · ${documento ? formatoLeido(resultado.formato) : `hoja "${esc(resultado.hoja)}"`} · requerimiento ${esc(resultado.requerimiento)}</p>
+    <p class="texto-suave">${esc(resultado.archivo)} · ${documento ? formatoLeido(resultado.formato) : `hoja "${esc(resultado.hoja)}"`} · plan ${esc(resultado.requerimiento)}</p>
     <form class="tarjeta form-columnas" id="form-columnas">
       ${documento ? previaDeCasos(resultado) : `<p>Revisa que cada dato venga de la columna correcta. Normalmente ya está bien.</p>
-      <div class="rejilla-campos">${campos}</div>`}
+      <div class="rejilla-campos">${campos}
+        <label class="campo">Fila del primer caso<input name="filaInicio" type="number" min="1" inputmode="numeric" placeholder="Se detecta sola" value="${esc(resultado.columnas.filaInicio ?? '')}"></label></div>`}
       ${!documento && resultado.urls?.length ? `<label class="campo">URL del sistema (sale del Excel)<select name="url">${resultado.urls.map((url) => `<option>${esc(url)}</option>`).join('')}<option value="">No cambiarla</option></select></label>` : ''}
-      <label class="campo">Módulo (carpeta) donde se guardan las pruebas<input name="modulo" value="general" autocomplete="off"></label>
+      ${esExistente() ? '<p class="texto-suave">Claude escribirá las pruebas siguiendo la estructura de tu proyecto.</p>' : '<label class="campo">Módulo (carpeta) donde se guardan las pruebas<input name="modulo" value="general" autocomplete="off"></label>'}
+      ${!documento && !resultado.columnas?.esperado ? `<p class="aviso-sin-esperado" role="status">${icono('triangle-alert')}No encontré una columna de resultado esperado. Sin ella una prueba puede pasar sin comprobar nada: elígela arriba o escribe abajo qué debe verse.</p>` : ''}
       ${campoDocumentos()}
+      <label class="nota-plan">¿Algo que Claude deba saber? (opcional)<textarea name="nota" rows="3" placeholder="Cómo se entra, qué datos usar, qué debe verse al final"></textarea></label>
       <div class="acciones acciones-paso">
         <a class="boton boton-volver boton-grande" href="#/">${icono('arrow-left')}Volver</a>
-        <button class="boton" type="submit" value="revisar">Revisar uno por uno</button>
-        ${conClaude()
+        ${esExistente() ? '' : '<button class="boton" type="submit" value="revisar">Revisar uno por uno</button>'}
+        ${esExistente()
+          ? `<button class="boton boton-primario boton-grande" type="submit" value="claude">${icono('sparkles')}Automatizar con Claude</button>`
+          : conClaude()
           ? `<button class="boton" type="submit" value="todos">Crear las ${resultado.total} pruebas</button>
         <button class="boton boton-primario boton-grande" type="submit" value="claude">${icono('sparkles')}Automatizar con Claude</button>`
           : `<button class="boton boton-primario boton-grande" type="submit" value="todos">Crear las ${resultado.total} pruebas${icono('arrow-right')}</button>`}
       </div>
     </form>
-  </section>`;
-}
-
-function pedidoDeRequerimiento(archivo) {
-  return `<section class="tarjeta pedido-req" aria-labelledby="titulo-pedido">
-    <h2 id="titulo-pedido">¿De qué requerimiento es ${esc(archivo.name)}?</h2>
-    <p class="texto-suave">El nombre del archivo no trae un código como R100.</p>
-    <form class="fila-form" id="form-requerimiento">
-      <label class="campo">Código del requerimiento
-        <input name="requerimiento" required pattern="[Rr]\\d+" placeholder="R100" autocomplete="off"></label>
-      <button class="boton boton-primario" type="submit">${icono('upload')}Subir</button>
-    </form>
-    <div class="acciones acciones-paso"><button class="boton boton-volver boton-grande" type="button" id="volver-zona">${icono('arrow-left')}Volver</button></div>
   </section>`;
 }
 
@@ -118,8 +117,8 @@ export async function vistaInicio(contenedor, parametros = new URLSearchParams()
       <div id="paso-carga" class="paso-carga">${zonaDeCarga()}</div>
       <ol class="camino-resultado" aria-label="Qué obtienes">
         <li>${icono('file-spreadsheet')}Tu Excel de casos</li><li class="separador-camino" aria-hidden="true">${icono('arrow-right')}</li>
-        <li>${icono('list-checks')}Pruebas en Dado / Cuando / Entonces</li><li class="separador-camino" aria-hidden="true">${icono('arrow-right')}</li>
-        <li>${icono('file-text')}PDF con una captura por paso</li>
+        <li>${icono('list-checks')}${esExistente() ? 'Pruebas con tu estructura' : 'Pruebas en Dado / Cuando / Entonces'}</li><li class="separador-camino" aria-hidden="true">${icono('arrow-right')}</li>
+        <li>${icono('file-text')}${esExistente() ? 'Reporte de Playwright' : 'PDF con una captura por paso'}</li>
       </ol>
       ${recorridoVisto() ? '' : `<button class="enlace-boton primera-vez" type="button" id="ver-recorrido">${icono('route')}¿Primera vez? Mira el recorrido de 1 minuto</button>`}
       ${conClaude() ? '' : `<button class="enlace-boton primera-vez" type="button" id="usar-claude">${icono('sparkles')}¿Quieres que Claude automatice los casos? Actívalo aquí</button>`}
@@ -127,6 +126,7 @@ export async function vistaInicio(contenedor, parametros = new URLSearchParams()
     <section class="recientes" id="recientes" aria-labelledby="titulo-recientes" hidden>
       <h2 id="titulo-recientes">${icono('history')}O sigue con uno que ya empezaste</h2>
       <ul class="lista-req" id="lista-req"></ul>
+      <div class="pie-historial" id="pie-historial"></div>
     </section>`;
   const pasoCarga = contenedor.querySelector('#paso-carga');
   const tituloInicio = contenedor.querySelector('#titulo-inicio');
@@ -144,7 +144,31 @@ export async function vistaInicio(contenedor, parametros = new URLSearchParams()
   async function cargarLista() {
     try {
       const { requerimientos } = await api('GET', '/api/requerimientos');
-      contenedor.querySelector('#lista-req').innerHTML = requerimientos.map(filaRequerimiento).join('');
+      let verOcultos = false;
+      const lista = contenedor.querySelector('#lista-req');
+      const pie = contenedor.querySelector('#pie-historial');
+      const pintarHistorial = () => {
+        const ocultos = planesOcultos();
+        const visibles = requerimientos.filter((item) => !ocultos.has(item.nombre));
+        const escondidos = requerimientos.filter((item) => ocultos.has(item.nombre));
+        lista.innerHTML = [...visibles.map((item) => filaRequerimiento(item)), ...(verOcultos ? escondidos.map((item) => filaRequerimiento(item, true)) : [])].join('');
+        pie.innerHTML = `${escondidos.length ? `<button class="enlace-boton" type="button" data-ver>${verOcultos ? 'Esconder los quitados' : `Ver quitados (${escondidos.length})`}</button>` : ''}
+          ${visibles.length > 1 ? '<button class="enlace-boton" type="button" data-limpiar>Limpiar la lista</button>' : ''}`;
+        pintarIconos(lista);
+      };
+      contenedor.querySelector('#recientes').addEventListener('click', (evento) => {
+        const boton = evento.target.closest('button');
+        if (!boton) return;
+        const ocultos = planesOcultos();
+        if (boton.dataset.ver !== undefined) verOcultos = !verOcultos;
+        else if (boton.dataset.limpiar !== undefined) requerimientos.forEach((item) => ocultos.add(item.nombre));
+        else if (boton.dataset.plan) {
+          if (!ocultos.delete(boton.dataset.plan)) ocultos.add(boton.dataset.plan);
+        } else return;
+        localStorage.setItem(CLAVE_OCULTOS, JSON.stringify([...ocultos]));
+        pintarHistorial();
+      });
+      pintarHistorial();
       contenedor.querySelector('#recientes').hidden = requerimientos.length === 0;
     } catch (error) {
       contenedor.querySelector('#recientes').hidden = false;
@@ -161,8 +185,11 @@ export async function vistaInicio(contenedor, parametros = new URLSearchParams()
     activarDocumentos(contenedor, resultado.requerimiento);
     contenedor.querySelector('#form-columnas').addEventListener('submit', async (evento) => {
       evento.preventDefault();
-      const { modulo, url, ...columnas } = Object.fromEntries(new FormData(evento.target));
+      const { modulo, url, nota, ...columnas } = Object.fromEntries(new FormData(evento.target));
       const boton = evento.submitter;
+      if (boton.value === 'claude' && !conClaude()) await elegirAsistente();
+      if (boton.value === 'claude' && !conClaude()) return avisar('Para automatizar hay que activar Claude.', 'info');
+      if (nota?.trim()) await agregarApoyo(new File([nota.trim()], 'nota-del-plan.txt'), resultado.requerimiento);
       try {
         let destino = `#/req/${encodeURIComponent(resultado.requerimiento)}`;
         await conCarga(boton, boton.value === 'todos' ? 'Creando pruebas…' : boton.value === 'claude' ? 'Preparando a Claude…' : 'Guardando…', async () => {
@@ -173,7 +200,8 @@ export async function vistaInicio(contenedor, parametros = new URLSearchParams()
             const { creados } = await api('POST', `${ruta}/escenarios`, { modulo });
             avisar(`Se crearon ${creados.length} pruebas en el módulo ${modulo || 'general'}`, 'ok');
           }
-          if (boton.value === 'claude') {
+          if (boton.value === 'claude' && esExistente()) destino += '?elegir=1';
+          else if (boton.value === 'claude') {
             await api('POST', '/api/automatizacion', { requerimiento: resultado.requerimiento, modulo });
             destino = `#/automatizar/${encodeURIComponent(resultado.requerimiento)}`;
           }
@@ -187,12 +215,12 @@ export async function vistaInicio(contenedor, parametros = new URLSearchParams()
   }
 
   function mostrarZona(error) {
-    pasoCarga.innerHTML = `${error ? `<div class="tarjeta tarjeta-error" role="alert">${icono('triangle-alert')}<div><strong>No se pudo subir el Excel</strong><p>${esc(error)}</p></div></div>` : ''}${zonaDeCarga()}${barraVolver()}`;
+    pasoCarga.innerHTML = `${error ? `<div class="tarjeta tarjeta-error" role="alert">${icono('triangle-alert')}<div><strong>No se pudo subir el Excel</strong><p>${esc(error)}</p></div></div>` : ''}${zonaDeCarga()}`;
     conectarZona();
     pintarIconos(pasoCarga);
   }
 
-  async function subir(archivo, requerimiento) {
+  async function subir(archivo) {
     const esExcel = /\.(xlsx|xlsm)$/i.test(archivo.name);
     if (!esExcel && !conClaude()) {
       mostrarZona('Este formato lo lee Claude. Actívalo con el enlace de abajo y vuelve a soltar el archivo, o súbelo como Excel.');
@@ -209,30 +237,34 @@ export async function vistaInicio(contenedor, parametros = new URLSearchParams()
       temporizador = setInterval(() => { reloj.textContent = `${Math.round((Date.now() - inicio) / 1000)} s`; }, 1000);
     }
     try {
-      const resultado = esExcel ? await subirExcel(archivo, requerimiento) : await subirDocumento(archivo, requerimiento);
+      const resultado = esExcel ? await subirExcel(archivo) : await subirDocumento(archivo);
       avisar(`${esExcel ? 'Excel' : 'Documento'} guardado en planillas/${resultado.requerimiento}`, 'ok');
       clearInterval(temporizador);
       mostrarConfirmacion(resultado);
+      return resultado.requerimiento;
     } catch (error) {
       clearInterval(temporizador);
-      if (!(error instanceof ErrorApi && error.datos?.pideRequerimiento)) {
-        mostrarZona(error.message);
-        return;
-      }
-      pasoCarga.innerHTML = pedidoDeRequerimiento(archivo);
-      pintarIconos(pasoCarga);
-      pasoCarga.querySelector('#form-requerimiento').addEventListener('submit', (evento) => {
-        evento.preventDefault();
-        subir(archivo, new FormData(evento.target).get('requerimiento').toUpperCase());
-      });
-      pasoCarga.querySelector('input').focus();
+      mostrarZona(error.message);
+    }
+  }
+
+  async function subirVarios(archivos) {
+    const principal = archivos.find((archivo) => /\.(xlsx|xlsm)$/i.test(archivo.name)) ?? archivos[0];
+    const requerimiento = await subir(principal);
+    const apoyos = archivos.filter((archivo) => archivo !== principal);
+    if (!requerimiento || !apoyos.length) return;
+    try {
+      for (const apoyo of apoyos) await agregarApoyo(apoyo, requerimiento);
+      avisar(`${apoyos.length} ${apoyos.length === 1 ? 'documento de apoyo guardado' : 'documentos de apoyo guardados'}`, 'ok');
+    } catch (error) {
+      avisar(error.message, 'falla');
     }
   }
 
   function conectarZona() {
     const zona = pasoCarga.querySelector('#zona-carga');
     const entrada = pasoCarga.querySelector('#archivo-excel');
-    entrada.addEventListener('change', () => entrada.files[0] && subir(entrada.files[0]));
+    entrada.addEventListener('change', () => entrada.files[0] && subirVarios([...entrada.files]));
     zona.addEventListener('dragover', (evento) => {
       evento.preventDefault();
       zona.classList.add('arrastrando');
@@ -241,14 +273,9 @@ export async function vistaInicio(contenedor, parametros = new URLSearchParams()
     zona.addEventListener('drop', (evento) => {
       evento.preventDefault();
       zona.classList.remove('arrastrando');
-      const archivo = evento.dataTransfer.files[0];
-      if (archivo) subir(archivo);
+      if (evento.dataTransfer.files.length) subirVarios([...evento.dataTransfer.files]);
     });
   }
-
-  pasoCarga.addEventListener('click', (evento) => {
-    if (evento.target.closest('#volver-zona')) mostrarZona();
-  });
 
   const confirmar = parametros.get('confirmar');
   if (confirmar) {

@@ -3,7 +3,7 @@ const NOMBRES = [
   'circle-check', 'circle-x', 'circle-dashed', 'ban', 'bug', 'triangle-alert', 'file-spreadsheet',
   'upload', 'chevron-down', 'chevron-right', 'file-text', 'external-link', 'terminal', 'plus', 'save', 'check', 'x',
   'type', 'notebook-text', 'clock', 'folder-open', 'trash-2', 'arrow-up', 'arrow-down', 'circle-help', 'shield-check',
-  'circle', 'folders', 'folder-plus', 'ellipsis', 'arrow-right', 'arrow-left', 'file-up', 'history', 'monitor', 'route', 'sparkles', 'send', 'user-round', 'log-out', 'sun', 'moon', 'sun-moon', 'pause', 'footprints', 'app-window', 'globe', 'file-code', 'coins', 'settings', 'image-off', 'chevron-left', 'folder-archive', 'graduation-cap', 'message-circle-question',
+  'circle', 'folders', 'folder-plus', 'ellipsis', 'arrow-right', 'arrow-left', 'file-up', 'history', 'monitor', 'route', 'sparkles', 'send', 'user-round', 'log-out', 'sun', 'moon', 'sun-moon', 'pause', 'footprints', 'app-window', 'globe', 'file-code', 'coins', 'settings', 'image-off', 'chevron-left', 'folder-archive', 'graduation-cap', 'message-circle-question', 'copy', 'crosshair', 'info'
 ];
 
 const cache = new Map();

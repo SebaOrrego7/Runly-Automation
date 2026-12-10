@@ -7,4 +7,33 @@
   y revisa la evidencia (PDF y Allure).
 - Automatizar con Claude caso por caso, con la oficina del agente y el modo aprender con notas junto al código.
 - Funciona en un repositorio sin `.mcp.json`, con vista en vivo, y detecta Claude instalado con npm.
+- Repositorios que ya existen: cuestionario previo, mismas convenciones y protección del código existente.
+- Sin asistente en un repositorio existente: arma cada prueba en pantalla con sus pasos y métodos, y guárdala o cópiala.
+- Los repositorios con Cucumber se ejecutan por tags con su propio comando.
+- Lee encabezados de dos filas, deja indicar la fila del primer caso y dar una pista a Claude por caso.
+- Automatización: navegador arriba, avance y controles en una sola barra; el contador muestra solo la corrida actual y Claude no abre las clases base.
+- Al tocar el logo se ofrece empezar uno nuevo; confirmaciones propias al centro y avisos breves en una esquina.
+- La mascota de la oficina se llama Runly y responde al tocarla.
+- Los casos cortos (hasta 10 pasos, con resultado esperado) empiezan con Haiku y suben a Sonnet si fallan.
+- Proyecto existente: se separa lo opcional y se explica qué pasa al dejarlo vacío.
+- Si faltan datos para un caso, Claude pregunta antes de explorar o escribir.
+- Automatización: el código va justo bajo el navegador y del modo aprender queda solo el chat.
+- Claude recibe ya leídos los archivos de ejemplo, para gastar menos turnos.
+- Barras de cuota: sesión actual (5 horas) y semana (o mes), con lo que usó la corrida.
+- Oficina: noche con vela, café, papeles que vuelan, fiesta y corazones.
+- Runly gana una moneda al día por repositorio al saludarlo, y desbloquea accesorios, pelaje de oro (50) y multicolor (100).
+- En planes por consumo (sin porcentajes), barra en dólares del mes con tope propio.
+- Los tokens se actualizan mientras Claude trabaja.
+- Al omitir o detener, pregunta si borrar lo que quedó a medias (con copia de respaldo); al relanzar, Claude sigue en esos archivos.
+- Logo de Runly en la barra y en la pestaña.
+- Colores en degradado de dos tonos, a elegir en Ajustes; por defecto, el de Runly.
+- Menos tokens: cada caso empieza una conversación nueva y recibe el mapa del proyecto.
+- Las preguntas de Claude y los errores se dicen en una frase, con el detalle aparte.
+- Al automatizar, código con glosario, navegador y archivos se ven sin pestañas.
+- Casos y detalle lado a lado, con Ejecutar desde la lista.
+- Se pueden quitar planes del historial sin borrar sus archivos; stepper nuevo.
+- Armar a mano: guardar y ejecutar con resultado y captura, y señalar el elemento en la página.
+- Cada plan ejecuta solo sus casos; una ejecución sin escenarios ya no cuenta como aprobada.
+- Antes de automatizar se eligen los casos y se ve un costo estimado; aviso si falta el resultado esperado.
+- Informe del plan para compartir; Excel y documentos se suben juntos, con una nota.
 - Plantilla (Playwright + Gherkin, PDF y Allure) que se copia al repositorio solo si no tiene automatización.

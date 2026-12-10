@@ -1,16 +1,25 @@
 import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
+import * as os from 'node:os';
 import * as path from 'node:path';
+import { motivoCorto, partirPregunta } from './resultados';
+import { mapaDelProyecto } from './ayudante';
 import { RAIZ, resolverRutaSegura } from './archivos';
 import { explicarFalloDeCarga } from '../../../plantilla/src/utilidades/conexion';
 import { EN_VIVO, type ModoEnVivo } from '../../../plantilla/src/utilidades/navegador';
 import { comandoClaude } from './asistente';
 import { listarDocumentos } from './documentos';
+import { escenariosEnDisco } from './escenarios';
+import { cargarCatalogo } from './catalogo';
+import { anotarResultado, capturaDelFallo, creados, carpetaDelReporte, instruccionExistente, lineaDePrueba, perfilExistente, separarPropios, sinPruebas } from './existente';
 import { abrirNavegadorDeClaude, limpiarEnVivo, type NavegadorDeClaude } from './enVivo';
 import { ARCHIVO_EVENTOS, avisos, ejecucionEnCurso, ejecutar, revisarConexion } from './ejecucion';
 import { nuevoEscenarioDesdeCaso } from './gherkin';
 import { configuracionMcp } from './mcp';
+import { type Copia, restaurarPerdidas, tomarCopia } from './proteccion';
+import { leerPistas } from './planilla';
 import { casosConEstado } from './requerimientos';
+import { anotarAntes, anotarDespues, descartarTrabajo, instruccionDeContinuar, olvidarTrabajo, sobrantesDelTexto, trabajoPendiente } from './trabajo';
 import { type Enrutador, ErrorDeUsuario, leerJson, responderJson } from './rutas';
 
 export type EstadoAutomatizacion = 'pendiente' | 'escribiendo' | 'ejecutando' | 'corrigiendo' | 'esperando' | 'listo' | 'fallo' | 'detenido';
@@ -25,6 +34,7 @@ export interface PasoVisto {
 }
 
 export interface Pregunta {
+  detalle?: string;
   texto: string;
   captura?: string;
   pasos?: PasoVisto[];
@@ -37,6 +47,7 @@ export interface CasoAutomatizado {
   estado: EstadoAutomatizacion;
   intentos: number;
   modelo?: string;
+  escalera?: string[];
   motivo?: string;
   pregunta?: Pregunta;
   archivos: string[];
@@ -46,6 +57,37 @@ export interface ArchivoTocado {
   ruta: string;
   caso: string;
   lineas: number;
+}
+
+export type Cuota = Record<string, { usado: number; reinicia: number }>;
+
+export function cuotaDelEvento(evento: { type?: string; rate_limit_info?: { unifiedWindows?: Record<string, { utilization?: number; resetsAt?: number }> } }): Cuota | null {
+  if (evento.type !== 'rate_limit_event') return null;
+  const ventanas = Object.entries(evento.rate_limit_info?.unifiedWindows ?? {})
+    .filter(([, ventana]) => typeof ventana.utilization === 'number')
+    .map(([nombre, ventana]) => [nombre, { usado: ventana.utilization!, reinicia: ventana.resetsAt ?? 0 }]);
+  return ventanas.length ? Object.fromEntries(ventanas) as Cuota : null;
+}
+
+export function gastoDelMes(sumar = 0): number {
+  const archivo = process.env.RUNLY_GASTO ?? path.join(os.homedir(), '.runly', 'gasto.json');
+  const mes = new Date().toLocaleDateString('en-CA').slice(0, 7);
+  let total = 0;
+  try {
+    const guardado = JSON.parse(fs.readFileSync(archivo, 'utf-8'));
+    if (guardado.mes === mes) total = Number(guardado.dolares) || 0;
+  } catch {
+    total = 0;
+  }
+  if (sumar <= 0) return total;
+  total += sumar;
+  try {
+    fs.mkdirSync(path.dirname(archivo), { recursive: true });
+    fs.writeFileSync(archivo, JSON.stringify({ mes, dolares: total }));
+  } catch {
+    return total;
+  }
+  return total;
 }
 
 export interface Automatizacion {
@@ -59,6 +101,9 @@ export interface Automatizacion {
   fin?: string;
   tokens: number;
   costo: number;
+  cuota?: Cuota;
+  cuotaInicial?: Cuota;
+  gastoMes?: number;
   pausa?: string;
   pantalla?: { imagen: string; titulo: string };
   codigo?: Array<{ ruta: string; texto: string }>;
@@ -84,6 +129,7 @@ interface DatosCaso {
 }
 
 interface Respuesta {
+  sobran?: string[];
   sesion: string | null;
   error: string | null;
   pregunta: string | null;
@@ -94,10 +140,19 @@ const ARCHIVO = path.join(RAIZ, 'target', 'ui', 'automatizacion.json');
 const CARPETA_PREGUNTAS = path.join(RAIZ, 'target', 'ui', 'preguntas');
 const INTENTOS = 3;
 export const MODELOS = ['sonnet', 'sonnet', 'opus'];
+const MODELOS_SENCILLOS = ['haiku', 'sonnet', 'opus'];
+const PASOS_SENCILLOS = 10;
+
+export function modelosPara(caso: { pasos?: string; esperado?: string }): string[] {
+  const pasos = (caso.pasos ?? '').split('\n').filter((linea) => linea.trim()).length;
+  return pasos > 0 && pasos <= PASOS_SENCILLOS && caso.esperado?.trim() ? MODELOS_SENCILLOS : MODELOS;
+}
 const HERRAMIENTAS = ['Read', 'Edit', 'Write', 'Glob', 'Grep', 'Bash'];
 const SIN_USO = ['drag', 'drop', 'emulate_media', 'evaluate', 'file_upload', 'network_request', 'network_requests', 'resize', 'run_code_unsafe', 'console_messages', 'tabs', 'handle_dialog']
   .map((accion) => `mcp__playwright__browser_${accion}`);
+const SECRETOS = ['Read(**/*.local.properties)', 'Read(**/.env)', 'Read(**/.env.*)', 'Bash(env:*)', 'Bash(printenv:*)'];
 const PERMITIDAS = [...HERRAMIENTAS.filter((herramienta) => herramienta !== 'Bash'), 'Bash(npx bddgen:*)', 'Bash(npm run tsc:*)', 'mcp__playwright'];
+const PERMITIDAS_EXISTENTE = [...PERMITIDAS.filter((herramienta) => !herramienta.startsWith('Bash')), 'Bash(npx playwright test --list:*)', 'Bash(npx bddgen:*)', 'Bash(npx tsc --noEmit:*)', 'Bash(npx cucumber-js --dry-run:*)'];
 const TERMINADOS: EstadoAutomatizacion[] = ['listo', 'fallo', 'detenido'];
 const SIN_CONEXION = /net::ERR_|ENOTFOUND|ECONNREFUSED|ECONNRESET|CloudFront/;
 
@@ -114,6 +169,8 @@ let ultimaSesion: string | null = null;
 let alFallar: AlFallar = 'pausar';
 let modoVivo: ModoEnVivo = 'sin-ventana';
 const sesiones = new Map<string, string>();
+const copias = new Map<string, Copia>();
+const copiadas = new Map<string, number>();
 
 export function automatizacionEnCurso(): boolean {
   return Boolean(actual?.enCurso);
@@ -186,7 +243,8 @@ export function preguntaDelTexto(texto: string): string | null {
   return linea ? linea.replace(/[*`]/g, '').replace(/^PREGUNTA:\s*/i, '').trim() || null : null;
 }
 
-const REGLA_PREGUNTA = 'Pregunta solo si ya lo buscaste en el sistema, en los datos de entrada y en los documentos del requerimiento. Si aun así no puedes seguir sin una persona (un botón o texto que no existe con ese nombre, datos de prueba que faltan, una pantalla distinta a la del Excel), no adivines: saca una captura con browser_take_screenshot si estás mirando el sistema y termina con una sola línea `PREGUNTA: …` que se entienda sin haber visto nada más: el paso del Excel con su texto, dónde estás y qué hiciste antes, qué ves en pantalla y qué propones. Por ejemplo `PREGUNTA: CP003, paso 5 ("Presionar Nuevo"): ya ingresé y abrí Pagos > Nóminas; ahí no hay botón "Nuevo", solo "Crear nómina" y "Volver". ¿Uso "Crear nómina"?`';
+const REGLA_PREGUNTA = 'Pregunta solo si ya lo buscaste en el sistema, en los datos de entrada y en los documentos del requerimiento. Si aun así no puedes seguir sin una persona (un botón o texto que no existe con ese nombre, datos de prueba que faltan, una pantalla distinta a la del Excel), no adivines: saca una captura con browser_take_screenshot si estás mirando el sistema y termina con una sola línea `PREGUNTA: resumen | detalle`. El resumen es el caso y el problema en 12 palabras como máximo, sin rutas, direcciones ni explicaciones. El detalle son dos frases cortas: qué falta o qué ves y qué propones. Por ejemplo `PREGUNTA: CP001: faltan el usuario y la clave. | El paso 3 pide RUN y inicio de sesión externo y la configuración no los tiene. ¿Los agregas como portal.usuario y portal.clave?`';
+const FALTAN_DATOS = 'Antes de usar cualquier herramienta, compara lo que pide el caso (usuario, clave, RUN u otro dato) con las claves de configuración, los datos de entrada y las indicaciones del usuario. Si falta un dato sin el que no se puede terminar, o las claves que hay son de otro sistema, responde solo con la PREGUNTA, sin explorar ni escribir. Nunca inventes nombres de claves ni escribas código a la espera de datos.';
 
 function instruccion(caso: DatosCaso, rutaFeature: string, modulo: string, requerimiento: string): string {
   return [
@@ -203,6 +261,7 @@ function instruccion(caso: DatosCaso, rutaFeature: string, modulo: string, reque
     'Antes de escribir, recorre el caso en el sistema con el MCP de Playwright (browser_navigate, browser_snapshot, browser_click, browser_type, browser_file_upload) siguiendo los pasos y datos del Excel, y anota el rol y el texto real de cada elemento. Usa browser_snapshot para mirar (no capturas). Después escribe feature, steps y page de una vez con esos localizadores. URL en app.url de src/resources/config.properties; el usuario y la clave en src/resources/config.local.properties, que nunca se copian al código.',
     ...documentosDelRequerimiento(requerimiento),
     'Al terminar corre `npx bddgen` para comprobar que no falte ningún paso. No ejecutes las pruebas: las ejecuta el Automatizador. Termina con una línea corta de lo que hiciste.',
+    FALTAN_DATOS,
     REGLA_PREGUNTA,
     ...notasPendientes(),
   ].join('\n\n');
@@ -213,7 +272,7 @@ function documentosDelRequerimiento(requerimiento: string): string[] {
   if (documentos.length === 0) return [];
   const lista = documentos.slice(0, 60).map((nombre) => `- ${nombre}`).join('\n');
   const resto = documentos.length > 60 ? `\n… y ${documentos.length - 60} más` : '';
-  return [`Documentos del requerimiento en planillas/${requerimiento}/documentos/ (requerimiento, archivos de carga y más). Si un paso pide subir o usar un archivo, o falta información, búscalo ahí antes de preguntar. Esa carpeta no se sube al repositorio: si la prueba usa un archivo de ahí, cópialo a src/resources/archivos/${requerimiento}/ y úsalo desde esa ruta.\n${lista}${resto}`];
+  return [`Documentos del requerimiento en planillas/${requerimiento}/documentos/ (requerimiento, archivos de carga y más). Si un paso pide subir o usar un archivo, o falta información, búscalo ahí antes de preguntar. Esa carpeta no se sube al repositorio: si la prueba usa un archivo de ahí, cópialo ${perfilExistente() ? 'donde el proyecto guarda sus datos de prueba' : `a src/resources/archivos/${requerimiento}/`} y úsalo desde esa ruta.\n${lista}${resto}`];
 }
 
 function notasPendientes(): string[] {
@@ -227,6 +286,7 @@ function registrarArchivo(caso: CasoAutomatizado, nombre: string, entrada: any):
   if (typeof archivo !== 'string' || !actual) return;
   const relativa = path.relative(RAIZ, path.resolve(RAIZ, archivo)).replaceAll('\\', '/');
   if (relativa.startsWith('..')) return;
+  anotarAntes(actual.requerimiento, caso.id, relativa, copias.get(caso.id)?.get(relativa) ?? null, copiadas.get(caso.id));
   const texto = String(nombre === 'Write' ? entrada.content ?? '' : entrada.new_string ?? '');
   const lineas = texto ? texto.split('\n').length : 0;
   if (!caso.archivos.includes(relativa)) caso.archivos.push(relativa);
@@ -251,11 +311,17 @@ function guardarImagen(caso: CasoAutomatizado, contenido: any[]): string | null 
   return `target/ui/preguntas/${nombre}`;
 }
 
+function totalDeTokens(uso: Record<string, number | undefined>): number {
+  return (uso.input_tokens ?? 0) + (uso.output_tokens ?? 0) + (uso.cache_creation_input_tokens ?? 0) + (uso.cache_read_input_tokens ?? 0);
+}
+
 function correr(comando: string[], argumentos: string[], entrada: string, caso: CasoAutomatizado): Promise<Respuesta> {
   return new Promise((resolver) => {
     const [programa, ...base] = comando;
     proceso = spawn(programa, [...base, ...argumentos], { cwd: RAIZ, windowsHide: true, env: { ...process.env, FORCE_COLOR: '0', [EN_VIVO]: modoVivo } });
     const respuesta: Respuesta = { sesion: null, error: null, pregunta: null, imagen: null };
+    const tokensPrevios = actual?.tokens ?? 0;
+    const porMensaje = new Map<string, number>();
     let resto = '';
     proceso.stdout?.on('data', (parte: Buffer) => {
       const lineas = (resto + parte.toString()).split('\n');
@@ -269,6 +335,11 @@ function correr(comando: string[], argumentos: string[], entrada: string, caso: 
         }
         if (evento.type === 'system' && evento.subtype === 'init') respuesta.sesion = evento.session_id ?? respuesta.sesion;
         if (evento.type === 'assistant') {
+          if (actual && evento.message?.id && evento.message.usage) {
+            porMensaje.set(evento.message.id, totalDeTokens(evento.message.usage));
+            actual.tokens = tokensPrevios + [...porMensaje.values()].reduce((suma, valor) => suma + valor, 0);
+            guardar();
+          }
           for (const pieza of evento.message?.content ?? []) {
             if (pieza.type === 'tool_use' && (pieza.name === 'Write' || pieza.name === 'Edit')) registrarArchivo(caso, pieza.name, pieza.input);
           }
@@ -282,12 +353,21 @@ function correr(comando: string[], argumentos: string[], entrada: string, caso: 
             }
           }
         }
+        const cuota = cuotaDelEvento(evento);
+        if (cuota && actual) {
+          actual.cuota = cuota;
+          actual.cuotaInicial ??= cuota;
+          guardar();
+        }
         if (evento.type === 'result') {
           const uso = evento.usage ?? {};
           if (actual) {
-            actual.tokens += (uso.input_tokens ?? 0) + (uso.output_tokens ?? 0) + (uso.cache_creation_input_tokens ?? 0) + (uso.cache_read_input_tokens ?? 0);
+            actual.tokens = tokensPrevios + totalDeTokens(uso);
             actual.costo += Number(evento.total_cost_usd ?? 0);
+            actual.gastoMes = gastoDelMes(Number(evento.total_cost_usd ?? 0));
           }
+          respuesta.sobran = sobrantesDelTexto(String(evento.result ?? ''));
+          guardar();
           if (evento.is_error) respuesta.error = String(evento.result ?? evento.subtype ?? 'El asistente no pudo terminar.');
           else respuesta.pregunta = preguntaDelTexto(String(evento.result ?? ''));
         }
@@ -362,15 +442,27 @@ function probar(id: string, comandoPruebas?: string[]): Promise<{ paso: boolean;
         pasos = [];
       }
       const fallido = pasos.find((paso) => paso.resultado === 'failed');
-      resolver({ paso: codigo === 0, salida, fallido: fallido ? { numero: fallido.numero, titulo: fallido.titulo, captura: fallido.captura } : null, pasos });
+      const vacia = Boolean(perfilExistente()) && sinPruebas(salida);
+      if (vacia) salida += '\nError: no se encontró ninguna prueba con los tags del caso y del plan.';
+      resolver({ paso: codigo === 0 && !vacia, salida, fallido: fallido ? { numero: fallido.numero, titulo: fallido.titulo, captura: fallido.captura } : null, pasos });
     });
-    ejecutar(['--tags', `@${id}`], comandoPruebas, { [EN_VIVO]: modoVivo });
+    const perfil = perfilExistente();
+    if (!perfil) ejecutar(['--tags', tagsDelCaso(id)], comandoPruebas, { [EN_VIVO]: modoVivo });
+    else if (comandoPruebas) ejecutar([], comandoPruebas);
+    else ejecutar([], [lineaDePrueba(perfil, id, RAIZ, actual?.requerimiento)], { PLAYWRIGHT_HTML_OUTPUT_DIR: carpetaDelReporte(id), PLAYWRIGHT_HTML_OPEN: 'never' }, true);
   });
+}
+
+function tagsDelCaso(id: string): string {
+  const plan = `@${actual?.requerimiento}`;
+  const delCaso = escenariosEnDisco(cargarCatalogo()).filter((escenario) => escenario.tags.includes(`@${id}`));
+  const mezclados = delCaso.some((escenario) => escenario.tags.includes(plan)) && delCaso.some((escenario) => !escenario.tags.includes(plan));
+  return mezclados ? `@${id} and ${plan}` : `@${id}`;
 }
 
 function copiarCaptura(caso: CasoAutomatizado, captura?: string): string | undefined {
   if (!captura) return undefined;
-  const origen = path.join(RAIZ, 'target', 'ui', captura);
+  const origen = path.resolve(RAIZ, 'target', 'ui', captura);
   if (!fs.existsSync(origen)) return undefined;
   fs.mkdirSync(CARPETA_PREGUNTAS, { recursive: true });
   const nombre = `${caso.id}-${Date.now()}-${path.basename(origen)}`;
@@ -379,15 +471,13 @@ function copiarCaptura(caso: CasoAutomatizado, captura?: string): string | undef
 }
 
 function motivoDeLaFalla(salida: string): string {
-  const lineas = salida.split('\n').map((linea) => linea.trim()).filter(Boolean);
-  const error = lineas.find((linea) => /error|expect|timeout|no se/i.test(linea)) ?? lineas.at(-1) ?? 'La prueba falló.';
-  return error.length > 220 ? `${error.slice(0, 217)}…` : error;
+  return motivoCorto(salida);
 }
 
 function argumentosDeClaude(modelo: string): string[] {
   const argumentos = ['-p', '--output-format', 'stream-json', '--verbose', '--model', modelo, '--permission-mode', 'acceptEdits',
-    '--setting-sources', 'project', '--disable-slash-commands', '--tools', HERRAMIENTAS.join(','), '--allowedTools', PERMITIDAS.join(','),
-    '--disallowedTools', [...SIN_USO, 'Yield'].join(',')];
+    '--setting-sources', 'project', '--disable-slash-commands', '--tools', HERRAMIENTAS.join(','), '--allowedTools', (perfilExistente() ? PERMITIDAS_EXISTENTE : PERMITIDAS).join(','),
+    '--disallowedTools', [...SIN_USO, ...SECRETOS, 'Yield'].join(',')];
   return [...argumentos, '--strict-mcp-config', '--mcp-config', mcpEnVivo ?? configuracionMcp()];
 }
 
@@ -402,11 +492,33 @@ async function trabajarCaso(caso: CasoAutomatizado, entradaInicial: string, opci
   let ultimosPasos: PasoVisto[] | undefined;
   while (caso.intentos < INTENTOS && !detenido) {
     caso.intentos += 1;
-    caso.modelo = MODELOS[Math.min(caso.intentos, MODELOS.length) - 1];
+    const escalera = caso.escalera ?? MODELOS;
+    caso.modelo = escalera[Math.min(caso.intentos, escalera.length) - 1];
     caso.estado = caso.intentos === 1 ? 'escribiendo' : 'corrigiendo';
     contar(caso.intentos === 1 ? `Empezando ${caso.id}` : `Corrigiendo ${caso.id} (intento ${caso.intentos} de ${INTENTOS})`);
-    const sesion = sesiones.get(caso.id) ?? ultimaSesion;
+    const perfil = perfilExistente();
+    const sesion = sesiones.get(caso.id) ?? (perfil ? undefined : ultimaSesion);
+    if (!copias.has(caso.id)) {
+      copiadas.set(caso.id, Date.now());
+      copias.set(caso.id, tomarCopia(RAIZ));
+    }
+    const copia = perfil ? copias.get(caso.id)! : null;
     const respuesta = await correr(comando, [...argumentosDeClaude(caso.modelo), ...(sesion ? ['--resume', sesion] : [])], entrada, caso);
+    const restaurados = copia ? restaurarPerdidas(RAIZ, copia, separarPropios(caso.archivos, (ruta) => copia.has(ruta))) : [];
+    if (restaurados.length) {
+      caso.archivos = caso.archivos.filter((ruta) => !restaurados.includes(ruta));
+      if (actual) actual.archivos = actual.archivos.filter((tocado) => !restaurados.includes(tocado.ruta));
+      contar(`Restauré ${restaurados.join(', ')}: tenía líneas cambiadas`);
+    }
+    anotarDespues(opciones.requerimiento, caso.id);
+    if (respuesta.sobran?.length) {
+      const { borrados } = descartarTrabajo(opciones.requerimiento, caso.id, respuesta.sobran);
+      if (borrados.length) {
+        caso.archivos = caso.archivos.filter((ruta) => !borrados.includes(ruta));
+        if (actual) actual.archivos = actual.archivos.filter((tocado) => !borrados.includes(tocado.ruta));
+        contar(`Borré lo que sobraba: ${borrados.join(', ')}`);
+      }
+    }
     if (detenido) break;
     if (respuesta.sesion) {
       sesiones.set(caso.id, respuesta.sesion);
@@ -419,14 +531,19 @@ async function trabajarCaso(caso: CasoAutomatizado, entradaInicial: string, opci
     if (respuesta.pregunta) {
       caso.intentos -= 1;
       caso.estado = 'esperando';
-      caso.pregunta = { texto: respuesta.pregunta, captura: respuesta.imagen ?? ultimaCaptura, pasos: ultimosPasos, pasosExcel: pasosDelExcel.get(caso.id) };
+      caso.pregunta = { ...partirPregunta(respuesta.pregunta), captura: respuesta.imagen ?? ultimaCaptura, pasos: ultimosPasos, pasosExcel: pasosDelExcel.get(caso.id) };
       contar(`Te dejé una pregunta sobre ${caso.id}`);
       return;
+    }
+    if (restaurados.length && caso.intentos < INTENTOS) {
+      entrada = [`Restauré ${restaurados.join(', ')} porque borraste o cambiaste líneas que ya existían. Haz lo mismo solo agregando líneas o en archivos nuevos.`, REGLA_PREGUNTA, ...notasPendientes()].join('\n\n');
+      continue;
     }
     caso.estado = 'ejecutando';
     contar(`Ejecutando ${caso.id} en el navegador`);
     const resultado = await probar(caso.id, opciones.comandoPruebas);
     if (detenido) break;
+    if (perfil) anotarResultado(opciones.requerimiento, caso.id, resultado.paso ? 'pasó' : 'falló', caso.archivos, { motivo: resultado.paso ? undefined : motivoDeLaFalla(resultado.salida) });
     if (!resultado.paso && SIN_CONEXION.test(resultado.salida)) {
       devolverALaCola(caso);
       return explicarFalloDeCarga(resultado.salida);
@@ -434,16 +551,17 @@ async function trabajarCaso(caso: CasoAutomatizado, entradaInicial: string, opci
     if (resultado.paso) {
       caso.estado = 'listo';
       caso.motivo = undefined;
+      olvidarTrabajo(opciones.requerimiento, caso.id);
       contar(`${caso.id} pasó`);
       return;
     }
     caso.motivo = resultado.fallido ? `Paso ${resultado.fallido.numero} (${resultado.fallido.titulo}): ${motivoDeLaFalla(resultado.salida)}` : motivoDeLaFalla(resultado.salida);
-    ultimaCaptura = copiarCaptura(caso, resultado.fallido?.captura) ?? ultimaCaptura;
+    ultimaCaptura = copiarCaptura(caso, resultado.fallido?.captura ?? (perfil ? capturaDelFallo(caso.id) : undefined)) ?? ultimaCaptura;
     if (resultado.pasos.length) ultimosPasos = resultado.pasos.map((paso) => ({ ...paso, captura: copiarCaptura(caso, paso.captura) }));
     entrada = [
       `La prueba del caso ${caso.id} falló${resultado.fallido ? ` en el paso ${resultado.fallido.numero}: ${resultado.fallido.titulo}` : ''}. Salida:`,
       resultado.salida.slice(-3000),
-      'Corrige la causa y comprueba con `npx bddgen`. No ejecutes las pruebas.',
+      perfil ? 'Corrige la causa sin cambiar líneas que ya existían antes de este trabajo. No ejecutes las pruebas.' : 'Corrige la causa y comprueba con `npx bddgen`. No ejecutes las pruebas.',
       REGLA_PREGUNTA,
       ...notasPendientes(),
     ].join('\n\n');
@@ -493,19 +611,30 @@ export async function automatizar(opciones: Opciones): Promise<Automatizacion> {
   respuestas = [];
   sesiones.clear();
   ultimaSesion = null;
+  copias.clear();
   alFallar = opciones.alFallar ?? 'pausar';
   const anterior = estadoDeAutomatizacion();
+  if (anterior?.requerimiento === opciones.requerimiento) {
+    const propios = new Set(creados());
+    for (const tocado of anterior.archivos) {
+      const sinTerminar = anterior.casos.find((caso) => caso.id === tocado.caso)?.estado !== 'listo';
+      if (sinTerminar && propios.has(tocado.ruta)) anotarAntes(opciones.requerimiento, tocado.caso, tocado.ruta, null);
+    }
+  }
+  copias.clear();
   const mismo = anterior?.requerimiento === opciones.requerimiento;
   actual = {
     requerimiento: opciones.requerimiento,
     modulo: opciones.modulo,
-    casos: elegidos.map((caso) => ({ id: caso.id, nombre: caso.nombre, estado: 'pendiente', intentos: 0, archivos: [] })),
+    casos: elegidos.map((caso) => ({ id: caso.id, nombre: caso.nombre, estado: 'pendiente', intentos: 0, archivos: [], escalera: modelosPara(caso) })),
     archivos: mismo ? anterior.archivos : [],
     enCurso: true,
     actividad: 'Preparando',
     inicio: new Date().toISOString(),
-    tokens: mismo ? anterior.tokens : 0,
-    costo: mismo ? anterior.costo : 0,
+    tokens: 0,
+    costo: 0,
+    cuota: anterior?.cuota,
+    gastoMes: gastoDelMes(),
   };
   guardar();
   limpiarEnVivo();
@@ -521,7 +650,7 @@ export async function automatizar(opciones: Opciones): Promise<Automatizacion> {
 
 async function prepararNavegador(): Promise<NavegadorDeClaude | null> {
   try {
-    const navegador = await abrirNavegadorDeClaude(modoVivo);
+    const navegador = await abrirNavegadorDeClaude(modoVivo, perfilExistente()?.url);
     mcpEnVivo = configuracionMcp(navegador.endpoint);
     return navegador;
   } catch {
@@ -618,6 +747,7 @@ async function recorrer(opciones: Opciones, elegidos: ReturnType<typeof casosCon
         if (detenido) break;
         if (previo.paso) {
           caso.estado = 'listo';
+          olvidarTrabajo(opciones.requerimiento, caso.id);
           contar(`${caso.id} ya funcionaba`);
           continue;
         }
@@ -627,7 +757,14 @@ async function recorrer(opciones: Opciones, elegidos: ReturnType<typeof casosCon
           continue;
         }
       }
-      const motivo = await trabajarCaso(caso, instruccion(datos, rutaDelEscenario(datos, opciones), opciones.modulo, opciones.requerimiento), opciones, comando);
+      const perfil = perfilExistente();
+      const pista = leerPistas(opciones.requerimiento)[caso.id];
+      const ayuda = pista ? `\n\nPista del usuario para este caso (síguela; búscalo en el sistema antes de preguntar):\n${pista}` : '';
+      const pedido = (perfil
+        ? [...instruccionExistente(perfil, datos, opciones.requerimiento), mapaDelProyecto(RAIZ, perfil), ...documentosDelRequerimiento(opciones.requerimiento), FALTAN_DATOS, REGLA_PREGUNTA, ...notasPendientes()].join('\n\n')
+        : instruccion(datos, rutaDelEscenario(datos, opciones), opciones.modulo, opciones.requerimiento)) + ayuda
+        + instruccionDeContinuar(opciones.requerimiento, caso.id).map((texto) => `\n\n${texto}`).join('');
+      const motivo = await trabajarCaso(caso, pedido, opciones, comando);
       if (motivo) {
         pausarPor(motivo, caso, cola, probarPrimero);
         continue;
@@ -731,6 +868,28 @@ export function registrarAutomatizacion(enrutador: Enrutador): void {
     const { pausar: pausa, alFallar: nuevo } = await leerJson<{ pausar?: boolean; alFallar?: string }>(req);
     pausar(Boolean(pausa), nuevo === 'seguir' || nuevo === 'pausar' ? nuevo : undefined);
     responderJson(res, 200, { ok: true });
+  });
+
+  enrutador.ruta('GET', '/api/automatizacion/trabajo/:requerimiento/:caso', ({ parametros }, res) => {
+    const { requerimiento, caso } = parametros;
+    if (!/^[\w-]+$/.test(requerimiento)) throw new ErrorDeUsuario('Falta el requerimiento.');
+    responderJson(res, 200, { archivos: trabajoPendiente(requerimiento, caso) });
+  });
+
+  enrutador.ruta('POST', '/api/automatizacion/descartar', async ({ req }, res) => {
+    const { requerimiento, caso } = await leerJson<{ requerimiento?: string; caso?: string }>(req);
+    if (!requerimiento || !/^[\w-]+$/.test(requerimiento) || !caso) throw new ErrorDeUsuario('Falta el caso.');
+    const enTrabajo = actual?.enCurso && actual.casos.some((item) => item.id === caso && ['escribiendo', 'corrigiendo', 'ejecutando'].includes(item.estado));
+    if (enTrabajo) throw new ErrorDeUsuario('Claude todavía está trabajando en ese caso.', 409);
+    const resultado = descartarTrabajo(requerimiento, caso);
+    const quitados = [...resultado.borrados, ...resultado.restaurados];
+    const estado = estadoDeAutomatizacion();
+    if (estado) {
+      estado.archivos = estado.archivos.filter((tocado) => !quitados.includes(tocado.ruta));
+      if (actual) guardar();
+      else fs.writeFileSync(ARCHIVO, JSON.stringify(estado, null, 2));
+    }
+    responderJson(res, 200, resultado);
   });
 
   enrutador.ruta('POST', '/api/automatizacion/detener', (_pedido, res) => {
