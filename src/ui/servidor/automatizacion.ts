@@ -24,7 +24,7 @@ import { configuracionMcp } from './mcp';
 import { type Copia, restaurarPerdidas, tomarCopia } from './proteccion';
 import { leerPistas } from './planilla';
 import { casosConEstado } from './requerimientos';
-import { anotarAntes, anotarDespues, descartarTrabajo, instruccionDeContinuar, olvidarTrabajo, sobrantesDelTexto, trabajoPendiente } from './trabajo';
+import { anotarAntes, anotarDespues, descartarTrabajo, instruccionDeContinuar, olvidarTrabajo, sobrantesDelTexto, trabajosPendientes } from './trabajo';
 import { type Enrutador, ErrorDeUsuario, leerJson, responderJson } from './rutas';
 
 export type EstadoAutomatizacion = 'pendiente' | 'escribiendo' | 'ejecutando' | 'corrigiendo' | 'esperando' | 'listo' | 'fallo' | 'detenido';
@@ -923,10 +923,10 @@ export function registrarAutomatizacion(enrutador: Enrutador): void {
     responderJson(res, 200, { ok: true });
   });
 
-  enrutador.ruta('GET', '/api/automatizacion/trabajo/:requerimiento/:caso', ({ parametros }, res) => {
-    const { requerimiento, caso } = parametros;
-    if (!/^[\w-]+$/.test(requerimiento)) throw new ErrorDeUsuario('Falta el requerimiento.');
-    responderJson(res, 200, { archivos: trabajoPendiente(requerimiento, caso) });
+  enrutador.ruta('POST', '/api/automatizacion/trabajo', async ({ req }, res) => {
+    const { requerimiento, casos } = await leerJson<{ requerimiento?: string; casos?: unknown }>(req);
+    if (!requerimiento || !/^[\w-]+$/.test(requerimiento) || !Array.isArray(casos)) throw new ErrorDeUsuario('Falta el requerimiento.');
+    responderJson(res, 200, { trabajo: trabajosPendientes(requerimiento, casos.filter((id): id is string => typeof id === 'string')) });
   });
 
   enrutador.ruta('POST', '/api/automatizacion/descartar', async ({ req }, res) => {

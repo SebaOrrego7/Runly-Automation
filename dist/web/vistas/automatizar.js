@@ -10,6 +10,7 @@ import { abrirPasosVistos } from '../pasosVistos.js';
 import { escuchar } from '../vivo.js';
 import { partirPregunta } from '../pregunta.js';
 import { confirmar } from '../confirmar.js';
+import { borrarAMedias, botonBorrar, buscarAMedias } from '../aMedias.js';
 import { crearPlan } from './existente.js';
 
 const ETIQUETAS = {
@@ -464,6 +465,17 @@ export async function vistaAutomatizar(contenedor, requerimiento, parametros = n
     actualizar();
   }
 
+  let aMedias = {};
+  let firmaMedias = '';
+  async function revisarMedias() {
+    const ids = automatizacion.enCurso ? [] : automatizacion.casos.filter((caso) => caso.estado !== 'listo').map((caso) => caso.id);
+    const firma = ids.join();
+    if (firma === firmaMedias) return;
+    firmaMedias = firma;
+    aMedias = await buscarAMedias(requerimiento, ids).catch(() => ({}));
+    actualizar();
+  }
+
   function actualizar() {
     const total = automatizacion.casos.length;
     const hechos = automatizacion.casos.filter((caso) => ['listo', 'fallo', 'detenido'].includes(caso.estado)).length;
@@ -519,6 +531,7 @@ export async function vistaAutomatizar(contenedor, requerimiento, parametros = n
     const cola = contenedor.querySelector('#cola-casos');
     if (cola) cola.innerHTML = automatizacion.casos.map((caso) => `<li class="caso-auto" data-estado="${caso.estado}">
       ${marca(caso.estado)}<strong>${esc(caso.id)}</strong><span class="nombre-auto">${esc(caso.nombre)}</span><span class="estado-auto">${ETIQUETAS[caso.estado] ?? caso.estado}${EN_CURSO.includes(caso.estado) && caso.modelo ? ` · ${MODELOS[caso.modelo] ?? caso.modelo}` : ''}</span>
+      ${!automatizacion.enCurso && caso.estado !== 'listo' && aMedias[caso.id] ? botonBorrar(caso.id) : ''}
       ${caso.motivo && ['fallo', 'corrigiendo', 'ejecutando'].includes(caso.estado) ? `<span class="motivo-auto" title="${esc(caso.motivo)}">${esc(caso.motivo)}</span>` : ''}
     </li>`).join('');
     pintarIconos(contenedor.querySelector('#controles-auto'));
@@ -534,6 +547,7 @@ export async function vistaAutomatizar(contenedor, requerimiento, parametros = n
     if (navegando && automatizacion.actividad) contenedor.querySelector('#texto-cargando').textContent = `${automatizacion.actividad}…`;
     transmitir(navegando);
     plan?.pintar();
+    if (!plan) void revisarMedias();
   }
 
   async function enviar(ruta, cuerpo) {
@@ -565,14 +579,10 @@ export async function vistaAutomatizar(contenedor, requerimiento, parametros = n
     avisar(`Respuesta enviada. Claude retoma ${formulario.dataset.caso}.`, 'ok');
   });
   async function ofrecerBorrar(ids) {
-    for (const id of ids) {
-      const { archivos } = await api('GET', `/api/automatizacion/trabajo/${encodeURIComponent(requerimiento)}/${encodeURIComponent(id)}`);
-      if (!archivos.length) continue;
-      const borrar = await confirmar({ titulo: `¿Borrar lo que quedó a medias de ${id}?`, texto: `${archivos.join(', ')}. Guardo una copia en target/runly/descartados. Si lo conservas, la próxima vez Claude sigue desde ahí.`, aceptar: 'Borrar', cancelar: 'Conservar', dibujo: 'circle-help', peligro: true });
-      if (!borrar) continue;
-      const { borrados, restaurados, conservados } = await api('POST', '/api/automatizacion/descartar', { requerimiento, caso: id });
-      avisar(conservados.length ? `Dejé sin tocar ${conservados.join(', ')}: cambió después o lo usa otro archivo` : `Limpié ${borrados.length + restaurados.length} archivos`, 'info');
-    }
+    for (const id of ids) await borrarAMedias(requerimiento, id);
+    if (plan) return plan.recargar();
+    firmaMedias = '';
+    actualizar();
   }
 
   async function esperarQueTermine() {
@@ -591,6 +601,14 @@ export async function vistaAutomatizar(contenedor, requerimiento, parametros = n
     const continuar = evento.target.closest('#continuar-auto');
     const omitir = evento.target.closest('[data-omitir]');
     const verPasos = evento.target.closest('[data-pasos]');
+    const basura = evento.target.closest('#cola-casos [data-borrar-medias]');
+    if (basura) {
+      try {
+        await ofrecerBorrar([basura.dataset.borrarMedias]);
+      } catch (error) {
+        avisar(error.message, 'falla');
+      }
+    }
     if (evento.target.closest('[data-ir-pregunta]')) {
       const entrada = contenedor.querySelector('#preguntas-auto input');
       entrada?.scrollIntoView({ block: 'center', behavior: 'smooth' });

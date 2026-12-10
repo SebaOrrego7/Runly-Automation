@@ -88,3 +88,23 @@ test('no borra una página nueva que otro archivo sigue importando', () => {
   assert.deepEqual(resultado.borrados, ['src/pages/salas/Suelta.ts']);
   assert.deepEqual(resultado.conservados.sort(), ['src/pages/salas/Ayuda.ts', 'src/pages/salas/SalaPage.ts']);
 });
+
+test('lista de una vez los casos del plan que tienen algo a medias', () => {
+  trabajo.anotarAntes('varios', 'CP 001', 'src/pages/Medias.ts', null);
+  escribir('src/pages/Medias.ts', 'm\n');
+
+  assert.deepEqual(trabajo.trabajosPendientes('varios', ['CP 001', 'CP002']), { 'CP 001': ['src/pages/Medias.ts'] });
+});
+
+test('al descartar, el caso fallido vuelve a quedar sin prueba', () => {
+  const { anotarResultado, estadosDeCasos } = require('../ui/servidor/existente') as typeof import('../ui/servidor/existente');
+  trabajo.anotarAntes('estado', 'CP001', 'src/pages/Fallida.ts', null);
+  escribir('src/pages/Fallida.ts', 'f\n');
+  escribir('src/pages/Buena.ts', 'b\n');
+  anotarResultado('estado', 'CP001', 'falló', ['src/pages/Fallida.ts']);
+  anotarResultado('estado', 'CP002', 'pasó', ['src/pages/Buena.ts']);
+
+  trabajo.descartarTrabajo('estado', 'CP001');
+
+  assert.deepEqual(Object.keys(estadosDeCasos('estado')), ['CP002']);
+});

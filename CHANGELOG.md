@@ -1,5 +1,9 @@
 # Cambios
 
+## v0.2.4
+
+- Basurero en cada caso que quedó a medias: lo borra cuando quieras, con confirmación y copia de respaldo, sin gastar tokens.
+
 ## v0.2.3
 
 - Cambiar de cuenta de Claude desde Ajustes, e iniciar sesión sin que se abra una terminal.

@@ -2,7 +2,7 @@ import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { RAIZ } from './archivos';
-import { creados, estadosDeCasos, idSeguro } from './existente';
+import { creados, estadosDeCasos, idSeguro, olvidarBorrados } from './existente';
 import { archivosDelProyecto } from './perfil';
 
 interface Cambio {
@@ -84,6 +84,10 @@ export function trabajoPendiente(requerimiento: string, id: string): string[] {
     .map(([ruta]) => ruta);
 }
 
+export function trabajosPendientes(requerimiento: string, ids: string[]): Record<string, string[]> {
+  return Object.fromEntries(ids.map((id) => [id, trabajoPendiente(requerimiento, id)] as const).filter(([, archivos]) => archivos.length));
+}
+
 function respaldar(destino: string, ruta: string): void {
   const copia = path.join(destino, ruta);
   fs.mkdirSync(path.dirname(copia), { recursive: true });
@@ -142,7 +146,10 @@ export function descartarTrabajo(requerimiento: string, id: string, sobrantes?: 
   }
   const lista = path.join(RAIZ, 'target', 'runly', 'creados.json');
   if (resultado.borrados.length && fs.existsSync(lista)) fs.writeFileSync(lista, JSON.stringify(creados().filter((ruta) => !resultado.borrados.includes(ruta))));
-  if (!sobrantes) olvidarTrabajo(requerimiento, id);
+  if (!sobrantes) {
+    olvidarTrabajo(requerimiento, id);
+    olvidarBorrados(requerimiento, id);
+  }
   return resultado;
 }
 

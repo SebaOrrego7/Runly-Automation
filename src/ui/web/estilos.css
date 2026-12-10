@@ -1681,3 +1681,9 @@ a.opcion-menu { text-decoration: none; color: inherit; }
 .otra-forma .acciones { justify-content: center; }
 .fila-codigo { display: flex; gap: 0.5rem; }
 .fila-codigo input { flex: 1; min-inline-size: 0; }
+
+:is(.casos-existentes, .lista-casos) li:has(> .borrar-medias) { display: flex; align-items: center; gap: 4px; }
+:is(.casos-existentes, .lista-casos) li:has(> .borrar-medias) > button:first-child { flex: 1; min-inline-size: 0; }
+.borrar-medias { flex: none; color: var(--texto-tenue); }
+.borrar-medias:hover { color: var(--falla); }
+.caso-auto:has(.borrar-medias) { grid-template-columns: 20px auto 1fr auto auto; }

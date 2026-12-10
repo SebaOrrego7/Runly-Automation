@@ -1,3 +1,4 @@
+import { borrarAMedias, botonBorrar, buscarAMedias } from '../aMedias.js';
 import { api, avisar, conCarga, esc, rutaArchivo } from '../api.js';
 import { conClaude, elegirAsistente } from '../asistente.js';
 import { elegirCasos } from '../elegirCasos.js';
@@ -22,14 +23,14 @@ const EN_VIVO = {
   pendiente: ['neutro', 'En espera'],
 };
 
-function filaCaso(caso, elegido, vivo) {
+function filaCaso(caso, elegido, vivo, aMedias) {
   const [clase, texto] = EN_VIVO[vivo] ?? aspecto(caso).slice(1);
   return `<li><button type="button" class="fila-moderna" data-caso="${esc(caso.id)}" aria-pressed="${caso.id === elegido}" title="${esc(caso.nombre)}">
     <span class="punto-estado ${clase}" role="img" aria-label="${texto}"></span>
     <span class="codigo-caso">${esc(caso.id)}</span>
     <span class="nombre-caso">${esc(caso.nombre || 'Sin nombre')}</span>
     ${EN_VIVO[vivo] ? `<span class="estado-fila">${texto}</span>` : ''}
-  </button></li>`;
+  </button>${aMedias ? botonBorrar(caso.id) : ''}</li>`;
 }
 
 function ultimaEjecucion(caso) {
@@ -81,6 +82,11 @@ export async function crearPlan(requerimiento, parametros) {
   let enlace = null;
   let firmaDetalle = '';
   let firmaEstados = '';
+  let aMedias = {};
+
+  async function revisarMedias() {
+    aMedias = await buscarAMedias(requerimiento, casos.filter((caso) => caso.estado !== 'pasó').map((caso) => caso.id)).catch(() => ({}));
+  }
 
   const enCorrida = (id) => enlace.estado().casos.find((caso) => caso.id === id);
   const ocupado = () => Boolean(enlace.estado().enCurso);
@@ -90,6 +96,7 @@ export async function crearPlan(requerimiento, parametros) {
   async function recargar() {
     try {
       ({ casos } = await api('GET', ruta));
+      await revisarMedias();
     } catch (error) {
       if (activo) avisar(error.message, 'falla');
     }
@@ -150,7 +157,7 @@ export async function crearPlan(requerimiento, parametros) {
 
     const lista = seccion.querySelector('#lista-casos');
     const enfocado = lista.contains(document.activeElement) ? document.activeElement.dataset.caso : '';
-    lista.innerHTML = casos.map((item) => filaCaso(item, elegido, enCurso ? enCorrida(item.id)?.estado : '')).join('');
+    lista.innerHTML = casos.map((item) => filaCaso(item, elegido, enCurso ? enCorrida(item.id)?.estado : '', !enCurso && !corriendo && item.estado !== 'pasó' && aMedias[item.id])).join('');
     if (enfocado) lista.querySelector(`[data-caso="${CSS.escape(enfocado)}"]`)?.focus();
 
     const lanzar = seccion.querySelector('#automatizar-pendientes');
@@ -209,7 +216,16 @@ export async function crearPlan(requerimiento, parametros) {
     </div>`);
     seccion.querySelector('.tope-auto').insertAdjacentHTML('beforeend', '<section class="revision-plan" id="revision-plan" aria-live="polite" hidden></section>');
 
-    seccion.querySelector('#lista-casos').addEventListener('click', (evento) => {
+    seccion.querySelector('#lista-casos').addEventListener('click', async (evento) => {
+      const basura = evento.target.closest('[data-borrar-medias]');
+      if (basura) {
+        try {
+          if (await borrarAMedias(requerimiento, basura.dataset.borrarMedias)) await recargar();
+        } catch (error) {
+          avisar(error.message, 'falla');
+        }
+        return;
+      }
       const fila = evento.target.closest('[data-caso]');
       if (!fila) return;
       elegido = fila.dataset.caso;
@@ -238,11 +254,13 @@ export async function crearPlan(requerimiento, parametros) {
     const lanzar = seccion.querySelector('#automatizar-pendientes');
     lanzar.addEventListener('click', () => automatizar(lanzar));
     activarRevision(seccion, requerimiento);
+    void revisarMedias().then(() => activo && pintar());
   }
 
   return {
     montar,
     pintar,
+    recargar,
     casos: () => casos,
     alAbrir() {
       if (!parametros.get('elegir') || ocupado()) return;

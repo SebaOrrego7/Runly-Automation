@@ -636,6 +636,21 @@ function anotarResultado(requerimiento, id, resultado, archivos2, detalle = {}) 
   fs4.mkdirSync(path5.dirname(ARCHIVO_ESTADO2), { recursive: true });
   fs4.writeFileSync(ARCHIVO_ESTADO2, JSON.stringify(todos, null, 2));
 }
+function olvidarBorrados(requerimiento, id) {
+  let todos;
+  try {
+    todos = JSON.parse(fs4.readFileSync(ARCHIVO_ESTADO2, "utf-8"));
+  } catch {
+    return;
+  }
+  const caso = todos[requerimiento]?.[id];
+  if (!caso || caso.resultado === "pas\xF3") return;
+  const quedan = caso.archivos.filter((ruta) => fs4.existsSync(path5.join(RAIZ, ruta)));
+  if (quedan.length === caso.archivos.length) return;
+  if (quedan.length) caso.archivos = quedan;
+  else delete todos[requerimiento][id];
+  fs4.writeFileSync(ARCHIVO_ESTADO2, JSON.stringify(todos, null, 2));
+}
 function creados(raiz = RAIZ) {
   try {
     return JSON.parse(fs4.readFileSync(path5.join(raiz, "target", "runly", "creados.json"), "utf-8"));
@@ -1833,6 +1848,9 @@ function trabajoPendiente(requerimiento, id) {
     return cambio.antes === null || fs12.readFileSync(completa).toString("base64") !== cambio.antes;
   }).map(([ruta]) => ruta);
 }
+function trabajosPendientes(requerimiento, ids) {
+  return Object.fromEntries(ids.map((id) => [id, trabajoPendiente(requerimiento, id)]).filter(([, archivos2]) => archivos2.length));
+}
 function respaldar(destino, ruta) {
   const copia = path14.join(destino, ruta);
   fs12.mkdirSync(path14.dirname(copia), { recursive: true });
@@ -1885,7 +1903,10 @@ function descartarTrabajo(requerimiento, id, sobrantes) {
   }
   const lista = path14.join(RAIZ, "target", "runly", "creados.json");
   if (resultado.borrados.length && fs12.existsSync(lista)) fs12.writeFileSync(lista, JSON.stringify(creados().filter((ruta) => !resultado.borrados.includes(ruta))));
-  if (!sobrantes) olvidarTrabajo(requerimiento, id);
+  if (!sobrantes) {
+    olvidarTrabajo(requerimiento, id);
+    olvidarBorrados(requerimiento, id);
+  }
   return resultado;
 }
 function instruccionDeContinuar(requerimiento, id) {
@@ -3733,10 +3754,10 @@ function registrarAutomatizacion(enrutador) {
     pausar(Boolean(pausa), nuevo === "seguir" || nuevo === "pausar" ? nuevo : void 0);
     responderJson(res, 200, { ok: true });
   });
-  enrutador.ruta("GET", "/api/automatizacion/trabajo/:requerimiento/:caso", ({ parametros }, res) => {
-    const { requerimiento, caso } = parametros;
-    if (!/^[\w-]+$/.test(requerimiento)) throw new ErrorDeUsuario("Falta el requerimiento.");
-    responderJson(res, 200, { archivos: trabajoPendiente(requerimiento, caso) });
+  enrutador.ruta("POST", "/api/automatizacion/trabajo", async ({ req }, res) => {
+    const { requerimiento, casos } = await leerJson(req);
+    if (!requerimiento || !/^[\w-]+$/.test(requerimiento) || !Array.isArray(casos)) throw new ErrorDeUsuario("Falta el requerimiento.");
+    responderJson(res, 200, { trabajo: trabajosPendientes(requerimiento, casos.filter((id) => typeof id === "string")) });
   });
   enrutador.ruta("POST", "/api/automatizacion/descartar", async ({ req }, res) => {
     const { requerimiento, caso } = await leerJson(req);

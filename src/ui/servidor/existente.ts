@@ -87,6 +87,22 @@ export function anotarResultado(requerimiento: string, id: string, resultado: 'p
   fs.writeFileSync(ARCHIVO_ESTADO, JSON.stringify(todos, null, 2));
 }
 
+export function olvidarBorrados(requerimiento: string, id: string): void {
+  let todos: Record<string, Record<string, ResultadoDeCaso>>;
+  try {
+    todos = JSON.parse(fs.readFileSync(ARCHIVO_ESTADO, 'utf-8'));
+  } catch {
+    return;
+  }
+  const caso = todos[requerimiento]?.[id];
+  if (!caso || caso.resultado === 'pasó') return;
+  const quedan = caso.archivos.filter((ruta) => fs.existsSync(path.join(RAIZ, ruta)));
+  if (quedan.length === caso.archivos.length) return;
+  if (quedan.length) caso.archivos = quedan;
+  else delete todos[requerimiento][id];
+  fs.writeFileSync(ARCHIVO_ESTADO, JSON.stringify(todos, null, 2));
+}
+
 export function creados(raiz: string = RAIZ): string[] {
   try {
     return JSON.parse(fs.readFileSync(path.join(raiz, 'target', 'runly', 'creados.json'), 'utf-8'));

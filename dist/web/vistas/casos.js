@@ -1,3 +1,4 @@
+import { borrarAMedias, botonBorrar, buscarAMedias } from '../aMedias.js';
 import { api, avisar, conCarga, esc, fechaCorta, rutaArchivo, spinner } from '../api.js';
 import { activarDocumentos, botonDocumentos } from '../documentos.js';
 import { activarRevision, botonRevisar } from '../revision.js';
@@ -88,11 +89,11 @@ function coincide(caso, filtro, busqueda) {
   return !busqueda || texto.includes(busqueda.toLowerCase());
 }
 
-function filaCaso(caso, seleccionado) {
+function filaCaso(caso, seleccionado, aMedias) {
   const estado = ESTADOS[caso.estado];
   return `<li><button type="button" class="fila-caso ${seleccionado ? 'seleccionada' : ''}" data-caso="${esc(caso.id)}" aria-pressed="${seleccionado}">
     ${icono(estado.icono, estado.clase)}<span class="codigo">${esc(caso.id)}</span><span class="fila-nombre">${esc(caso.nombre || 'Sin nombre')}</span>
-    <span class="oculto-visual">${estado.etiqueta}</span></button></li>`;
+    <span class="oculto-visual">${estado.etiqueta}</span></button>${aMedias ? botonBorrar(caso.id) : ''}</li>`;
 }
 
 function arbolDePasos(escenario, ids, nivel = 0) {
@@ -182,6 +183,7 @@ export async function vistaCasos(contenedor, requerimiento, parametros) {
   let busqueda = '';
   let seleccionado = parametros.get('caso') ?? datos.casos[0]?.id;
 
+  let aMedias = {};
   const totales = (valor) => datos.casos.filter((caso) => coincide(caso, valor, '')).length;
   contenedor.innerHTML = `<header class="cabecera-vista">
       <div><span class="chip chip-req">${esc(requerimiento)}</span><h1>${esc(datos.titulo || datos.archivo || requerimiento)}</h1></div>
@@ -216,8 +218,15 @@ export async function vistaCasos(contenedor, requerimiento, parametros) {
   const pintarLista = () => {
     const visibles = datos.casos.filter((caso) => coincide(caso, filtro, busqueda));
     contenedor.querySelector('#lista-casos').innerHTML = visibles.length
-      ? visibles.map((caso) => filaCaso(caso, caso.id === seleccionado)).join('')
+      ? visibles.map((caso) => filaCaso(caso, caso.id === seleccionado, !vivo.ejecutando && caso.estado !== 'pasó' && aMedias[caso.id])).join('')
       : `<li class="vacio">${datos.casos.length ? 'Ningún caso coincide con el filtro.' : 'El Excel no tiene casos con las columnas elegidas. Vuelve al inicio y súbelo de nuevo para elegir las columnas.'}</li>`;
+  };
+
+  const revisarMedias = async () => {
+    const { automatizacion } = await api('GET', '/api/automatizacion');
+    const ocupada = automatizacion?.enCurso && automatizacion.requerimiento === requerimiento;
+    aMedias = ocupada ? {} : await buscarAMedias(requerimiento, datos.casos.filter((caso) => caso.estado !== 'pasó').map((caso) => caso.id));
+    pintarLista();
   };
 
   const pintarDetalle = () => {
@@ -257,6 +266,7 @@ export async function vistaCasos(contenedor, requerimiento, parametros) {
       pintarCifras();
       pintarLista();
       pintarDetalle();
+      void revisarMedias().catch(() => {});
     }, 600);
   };
 
@@ -264,6 +274,7 @@ export async function vistaCasos(contenedor, requerimiento, parametros) {
   pintarLista();
   pintarDetalle();
   pintarVivo();
+  void revisarMedias().catch(() => {});
 
   contenedor.querySelector('#buscar')?.addEventListener('input', (evento) => {
     busqueda = evento.target.value.trim();
@@ -273,7 +284,16 @@ export async function vistaCasos(contenedor, requerimiento, parametros) {
     filtro = evento.target.value;
     pintarLista();
   });
-  contenedor.querySelector('#lista-casos').addEventListener('click', (evento) => {
+  contenedor.querySelector('#lista-casos').addEventListener('click', async (evento) => {
+    const basura = evento.target.closest('[data-borrar-medias]');
+    if (basura) {
+      try {
+        if (await borrarAMedias(requerimiento, basura.dataset.borrarMedias)) recargarDatos();
+      } catch (error) {
+        avisar(error.message, 'falla');
+      }
+      return;
+    }
     const boton = evento.target.closest('[data-caso]');
     if (!boton) return;
     seleccionado = boton.dataset.caso;
