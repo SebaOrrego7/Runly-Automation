@@ -177,6 +177,15 @@ function detalleCaso(caso, requerimiento, datos) {
   </section>`;
 }
 
+function chatDeArreglo(caso) {
+  return `<form class="tarjeta chat-arreglo">
+    <label for="texto-arreglo">${icono('sparkles')}${esc(caso.id)} falló. Dile a Claude cómo arreglarlo</label>
+    <textarea id="texto-arreglo" name="texto" rows="2" maxlength="1000" required placeholder="Ej.: elimina el archivo que ya estaba cargado en el sistema"></textarea>
+    <div><span class="texto-suave">Lo hace en el sistema o en el código y vuelve a probar. Lo ves en vivo.</span>
+      <button class="boton boton-primario" type="submit">${icono('send')}Arreglar</button></div>
+  </form>`;
+}
+
 export async function vistaCasos(contenedor, requerimiento, parametros) {
   const { automatizacion: corrida } = await api('GET', '/api/automatizacion');
   const propia = corrida?.requerimiento === requerimiento;
@@ -205,6 +214,7 @@ export async function vistaCasos(contenedor, requerimiento, parametros) {
     <div class="cuerpo-casos">
       <nav class="tarjeta lista-casos" aria-label="Casos"><ul id="lista-casos"></ul></nav>
       <div class="columna-detalle">
+        <div id="arreglo"></div>
         <div id="vivo"></div>
         <div id="detalle"></div>
         <details class="tarjeta notas" id="notas"><summary>${icono('notebook-text')}Notas del avance</summary><div id="texto-notas" class="texto-suave">${spinner('chico')} Cargando…</div></details>
@@ -234,7 +244,24 @@ export async function vistaCasos(contenedor, requerimiento, parametros) {
     pintarLista();
   };
 
+  const pintarArreglo = () => {
+    const caso = datos.casos.find((item) => item.id === seleccionado);
+    const id = conClaude() && !vivo.ejecutando && caso?.estado === 'falló' ? caso.id : '';
+    const caja = contenedor.querySelector('#arreglo');
+    if ((caja.dataset.caso ?? '') === id) return;
+    caja.dataset.caso = id;
+    caja.innerHTML = id ? chatDeArreglo(caso) : '';
+    pintarIconos(caja);
+  };
+
+  const elegirFallido = () => {
+    const fallidos = [...vivo.escenarios.values()].filter((escenario) => !['passed', 'skipped', 'en curso'].includes(escenario.estado));
+    const casos = datos.casos.filter((caso) => caso.escenarios.some((propio) => fallidos.some((fallido) => fallido.rutaFeature === propio.rutaFeature && fallido.titulo === propio.titulo)));
+    if (casos.length && !casos.some((caso) => caso.id === seleccionado)) seleccionado = casos[0].id;
+  };
+
   const pintarDetalle = () => {
+    pintarArreglo();
     contenedor.querySelector('#detalle').innerHTML = detalleCaso(datos.casos.find((caso) => caso.id === seleccionado), requerimiento, datos);
   };
 
@@ -264,10 +291,13 @@ export async function vistaCasos(contenedor, requerimiento, parametros) {
   };
 
   let recarga = null;
+  let terminoLaEjecucion = false;
   const recargarDatos = () => {
     clearTimeout(recarga);
     recarga = setTimeout(async () => {
       datos = await api('GET', `/api/requerimientos/${encodeURIComponent(requerimiento)}/casos`);
+      if (terminoLaEjecucion) elegirFallido();
+      terminoLaEjecucion = false;
       pintarCifras();
       pintarLista();
       pintarDetalle();
@@ -305,6 +335,19 @@ export async function vistaCasos(contenedor, requerimiento, parametros) {
     history.replaceState(null, '', `#/req/${encodeURIComponent(requerimiento)}?caso=${encodeURIComponent(seleccionado)}`);
     pintarLista();
     pintarDetalle();
+  });
+  contenedor.querySelector('#arreglo').addEventListener('submit', async (evento) => {
+    evento.preventDefault();
+    const arreglo = evento.target.elements.texto.value.trim();
+    if (!arreglo) return;
+    await conCarga(evento.target.querySelector('[type="submit"]'), 'Preparando a Claude…', async () => {
+      try {
+        await api('POST', '/api/automatizacion', { requerimiento, modulo: datos.modulos[0] ?? 'general', casos: [seleccionado], arreglo });
+        location.hash = `#/automatizar/${encodeURIComponent(requerimiento)}`;
+      } catch (error) {
+        avisar(error.message, 'falla');
+      }
+    });
   });
   contenedor.addEventListener('click', async (evento) => {
     const automatizar = evento.target.closest('#automatizar');
@@ -356,6 +399,7 @@ export async function vistaCasos(contenedor, requerimiento, parametros) {
 
   const dejarDeEscuchar = escuchar((evento) => {
     pintarVivo();
+    if (evento.tipo === 'proceso' && evento.estado === 'fin') terminoLaEjecucion = true;
     if ((evento.tipo === 'escenario' && evento.estado === 'fin') || (evento.tipo === 'proceso' && evento.estado === 'fin')) recargarDatos();
   });
   pintarIconos(contenedor);

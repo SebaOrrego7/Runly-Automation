@@ -258,3 +258,33 @@ process.stdin.on('data', (parte) => entrada += parte).on('end', () => {
   assert.equal(estado.casos[0].estado, 'listo');
   assert.deepEqual(llamadas.slice(llamadas.indexOf('escribir con reglas')), ['escribir con reglas', 'corregir regla', 'ejecutar']);
 });
+
+test('al arreglar un caso que falló, Claude recibe la instrucción de la persona, puede aceptar confirmaciones y vuelve a probar', async () => {
+  const pedido = path.join(temporal, 'pedido.json');
+  const claudeQueAnota = path.join(temporal, 'claude-arreglo.js');
+  const pruebasQuePasan = path.join(temporal, 'pruebas-pasan.js');
+  fs.writeFileSync(claudeQueAnota, `
+const fs = require('fs');
+let entrada = '';
+process.stdin.on('data', (parte) => entrada += parte).on('end', () => {
+  fs.writeFileSync(${JSON.stringify(pedido)}, JSON.stringify({ entrada, vedadas: process.argv[process.argv.indexOf('--disallowedTools') + 1] }));
+  console.log(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: 'Listo' }));
+});`);
+  fs.writeFileSync(pruebasQuePasan, "console.log('1 passed');");
+  const final = await automatizar({
+    requerimiento: REQUERIMIENTO,
+    modulo: 'inicio',
+    casos: ['CP005'],
+    arreglo: 'Elimina el archivo que ya estaba cargado',
+    comandoAsistente: [process.execPath, claudeQueAnota],
+    comandoPruebas: [process.execPath, pruebasQuePasan],
+    comprobarConexion: conexionOk,
+  });
+  const { entrada, vedadas } = JSON.parse(fs.readFileSync(pedido, 'utf8')) as { entrada: string; vedadas: string };
+  assert.match(entrada, /Elimina el archivo que ya estaba cargado/);
+  assert.match(entrada, /CP005/);
+  assert.doesNotMatch(entrada, /^Automatiza el caso/);
+  assert.doesNotMatch(vedadas, /browser_handle_dialog|browser_file_upload/);
+  assert.match(vedadas, /browser_run_code_unsafe/);
+  assert.equal(final.casos[0].estado, 'listo');
+});

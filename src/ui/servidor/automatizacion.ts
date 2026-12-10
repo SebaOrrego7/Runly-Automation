@@ -121,6 +121,7 @@ interface Opciones {
   requerimiento: string;
   modulo: string;
   casos?: string[];
+  arreglo?: string;
   comandoAsistente?: string[];
   comandoPruebas?: string[];
   comprobarConexion?: () => Promise<{ ok: boolean; mensaje: string }>;
@@ -277,6 +278,16 @@ function instruccion(caso: DatosCaso, rutaFeature: string, modulo: string, reque
     REGLA_PREGUNTA,
     ...notasPendientes(),
   ].join('\n\n');
+}
+
+function instruccionDeArreglo(caso: DatosCaso & { escenarios: Array<{ rutaFeature: string; error?: string }> }, requerimiento: string, arreglo: string): string[] {
+  const escenario = caso.escenarios.find((item) => item.error) ?? caso.escenarios[0];
+  return [
+    `La prueba del caso ${caso.id} del requerimiento ${requerimiento} (${caso.nombre}) falló al ejecutarla${escenario ? `. Escenario: ${escenario.rutaFeature}` : ''}.`,
+    ...(escenario?.error ? [`Error:\n${escenario.error.slice(0, 2000)}`] : []),
+    `El usuario te pide para arreglarlo: ${arreglo}`,
+    'Hazlo. Si es algo del sistema (borrar o cambiar datos, dejar la pantalla lista), busca cómo se hace en los documentos del requerimiento y hazlo tú en el sistema con el MCP de Playwright, tocando solo lo que pide. La URL está en app.url de src/resources/config.properties y el usuario y la clave en src/resources/config.local.properties. Si el problema volvería a pasar en la próxima ejecución, deja además que la prueba lo resuelva sola. Si es del código, corrígelo. No ejecutes las pruebas: las ejecuta Runly. Termina con una línea corta de lo que hiciste.',
+  ];
 }
 
 function documentosDelRequerimiento(requerimiento: string): string[] {
@@ -485,10 +496,11 @@ function motivoDeLaFalla(salida: string): string {
   return motivoCorto(salida);
 }
 
-function argumentosDeClaude(modelo: string): string[] {
+function argumentosDeClaude(modelo: string, arreglo?: string): string[] {
+  const sinUso = arreglo ? SIN_USO.filter((herramienta) => !/_(handle_dialog|file_upload)$/.test(herramienta)) : SIN_USO;
   const argumentos = ['-p', '--output-format', 'stream-json', '--verbose', '--model', modelo, '--permission-mode', 'acceptEdits',
     '--setting-sources', 'project', '--disable-slash-commands', '--tools', HERRAMIENTAS.join(','), '--allowedTools', (perfilExistente() ? PERMITIDAS_EXISTENTE : PERMITIDAS).join(','),
-    '--disallowedTools', [...SIN_USO, ...VEDADOS, ...PROTEGIDOS, 'Yield'].join(',')];
+    '--disallowedTools', [...sinUso, ...VEDADOS, ...PROTEGIDOS, 'Yield'].join(',')];
   return [...argumentos, '--strict-mcp-config', '--mcp-config', mcpEnVivo ?? configuracionMcp()];
 }
 
@@ -514,7 +526,7 @@ async function trabajarCaso(caso: CasoAutomatizado, entradaInicial: string, opci
       copias.set(caso.id, tomarCopia(RAIZ));
     }
     const copia = perfil ? copias.get(caso.id)! : null;
-    const respuesta = await correr(comando, [...argumentosDeClaude(caso.modelo), ...(sesion ? ['--resume', sesion] : [])], entrada, caso);
+    const respuesta = await correr(comando, [...argumentosDeClaude(caso.modelo, opciones.arreglo), ...(sesion ? ['--resume', sesion] : [])], entrada, caso);
     const restaurados = copia ? restaurarPerdidas(RAIZ, copia, separarPropios(caso.archivos, (ruta) => copia.has(ruta))) : [];
     if (restaurados.length) {
       caso.archivos = caso.archivos.filter((ruta) => !restaurados.includes(ruta));
@@ -739,7 +751,7 @@ async function recorrer(opciones: Opciones, elegidos: ReturnType<typeof casosCon
   const porId = new Map(elegidos.map((datos) => [datos.id, datos]));
   pasosDelExcel = new Map(elegidos.map((datos) => [datos.id, datos.pasos]));
   const cola = [...actual.casos];
-  const probarPrimero = new Set(elegidos.filter((datos) => datos.estado === 'sin ejecutar').map((datos) => datos.id));
+  const probarPrimero = new Set(elegidos.filter((datos) => !opciones.arreglo && datos.estado === 'sin ejecutar').map((datos) => datos.id));
   while (!detenido) {
     if (actual.pausa) {
       contar(esperandoRed ? 'Esperando la VPN: reintento solo' : 'En pausa');
@@ -820,7 +832,9 @@ async function recorrer(opciones: Opciones, elegidos: ReturnType<typeof casosCon
       const perfil = perfilExistente();
       const pista = leerPistas(opciones.requerimiento)[caso.id];
       const ayuda = pista ? `\n\nPista del usuario para este caso (síguela; búscalo en el sistema antes de preguntar):\n${pista}` : '';
-      const pedido = (perfil
+      const pedido = (opciones.arreglo
+        ? [...instruccionDeArreglo(datos, opciones.requerimiento, opciones.arreglo), ...(perfil ? [mapaDelProyecto(RAIZ, perfil)] : []), ...documentosDelRequerimiento(opciones.requerimiento), ...instruccionDeReglas(), AHORRO, REGLA_PREGUNTA, ...notasPendientes()].join('\n\n')
+        : perfil
         ? [...instruccionExistente(perfil, datos, opciones.requerimiento), mapaDelProyecto(RAIZ, perfil), ...documentosDelRequerimiento(opciones.requerimiento), ...instruccionDeReglas(), AHORRO, FALTAN_DATOS, REGLA_PREGUNTA, ...notasPendientes()].join('\n\n')
         : instruccion(datos, rutaDelEscenario(datos, opciones), opciones.modulo, opciones.requerimiento)) + ayuda
         + instruccionDeContinuar(opciones.requerimiento, caso.id).map((texto) => `\n\n${texto}`).join('');
@@ -898,12 +912,12 @@ export function registrarAutomatizacion(enrutador: Enrutador): void {
   });
 
   enrutador.ruta('POST', '/api/automatizacion', async ({ req }, res) => {
-    const { requerimiento, modulo, casos } = await leerJson<{ requerimiento?: string; modulo?: string; casos?: string[] }>(req);
+    const { requerimiento, modulo, casos, arreglo } = await leerJson<{ requerimiento?: string; modulo?: string; casos?: string[]; arreglo?: string }>(req);
     if (!requerimiento || !/^[\w-]+$/.test(requerimiento)) throw new ErrorDeUsuario('Falta el requerimiento.');
     const moduloLimpio = (modulo ?? '').trim() || 'general';
     if (!/^[\wáéíóúñÁÉÍÓÚÑ -]+$/.test(moduloLimpio)) throw new ErrorDeUsuario('El módulo solo puede tener letras, números y espacios.');
     let fallo: Error | null = null;
-    const trabajo = automatizar({ requerimiento, modulo: moduloLimpio, casos }).catch((error: Error) => {
+    const trabajo = automatizar({ requerimiento, modulo: moduloLimpio, casos, arreglo: arreglo?.trim().slice(0, 1000) }).catch((error: Error) => {
       fallo = error;
     });
     await Promise.race([trabajo, new Promise((resolver) => setTimeout(resolver, 50))]);

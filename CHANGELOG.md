@@ -1,5 +1,9 @@
 # Cambios
 
+## v0.2.12
+
+- Si un caso falla, un chat para decirle a Claude cómo arreglarlo: lo hace en el sistema o en el código, lo ves en vivo y vuelve a probar.
+
 ## v0.2.11
 
 - Cómo actualizar si PowerShell está bloqueado.

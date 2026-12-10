@@ -3521,6 +3521,16 @@ ${caso.datos}`,
     ...notasPendientes()
   ].join("\n\n");
 }
+function instruccionDeArreglo(caso, requerimiento, arreglo) {
+  const escenario = caso.escenarios.find((item) => item.error) ?? caso.escenarios[0];
+  return [
+    `La prueba del caso ${caso.id} del requerimiento ${requerimiento} (${caso.nombre}) fall\xF3 al ejecutarla${escenario ? `. Escenario: ${escenario.rutaFeature}` : ""}.`,
+    ...escenario?.error ? [`Error:
+${escenario.error.slice(0, 2e3)}`] : [],
+    `El usuario te pide para arreglarlo: ${arreglo}`,
+    "Hazlo. Si es algo del sistema (borrar o cambiar datos, dejar la pantalla lista), busca c\xF3mo se hace en los documentos del requerimiento y hazlo t\xFA en el sistema con el MCP de Playwright, tocando solo lo que pide. La URL est\xE1 en app.url de src/resources/config.properties y el usuario y la clave en src/resources/config.local.properties. Si el problema volver\xEDa a pasar en la pr\xF3xima ejecuci\xF3n, deja adem\xE1s que la prueba lo resuelva sola. Si es del c\xF3digo, corr\xEDgelo. No ejecutes las pruebas: las ejecuta Runly. Termina con una l\xEDnea corta de lo que hiciste."
+  ];
+}
 function documentosDelRequerimiento(requerimiento) {
   const documentos = listarDocumentos(requerimiento);
   if (documentos.length === 0) return [];
@@ -3707,7 +3717,8 @@ function copiarCaptura(caso, captura) {
 function motivoDeLaFalla(salida) {
   return motivoCorto(salida);
 }
-function argumentosDeClaude(modelo) {
+function argumentosDeClaude(modelo, arreglo) {
+  const sinUso = arreglo ? SIN_USO.filter((herramienta) => !/_(handle_dialog|file_upload)$/.test(herramienta)) : SIN_USO;
   const argumentos = [
     "-p",
     "--output-format",
@@ -3725,7 +3736,7 @@ function argumentosDeClaude(modelo) {
     "--allowedTools",
     (perfilExistente() ? PERMITIDAS_EXISTENTE : PERMITIDAS).join(","),
     "--disallowedTools",
-    [...SIN_USO, ...VEDADOS, ...PROTEGIDOS, "Yield"].join(",")
+    [...sinUso, ...VEDADOS, ...PROTEGIDOS, "Yield"].join(",")
   ];
   return [...argumentos, "--strict-mcp-config", "--mcp-config", mcpEnVivo ?? configuracionMcp()];
 }
@@ -3750,7 +3761,7 @@ async function trabajarCaso(caso, entradaInicial, opciones, comando) {
       copias.set(caso.id, tomarCopia(RAIZ));
     }
     const copia = perfil ? copias.get(caso.id) : null;
-    const respuesta = await correr(comando, [...argumentosDeClaude(caso.modelo), ...sesion ? ["--resume", sesion] : []], entrada, caso);
+    const respuesta = await correr(comando, [...argumentosDeClaude(caso.modelo, opciones.arreglo), ...sesion ? ["--resume", sesion] : []], entrada, caso);
     const restaurados = copia ? restaurarPerdidas(RAIZ, copia, separarPropios(caso.archivos, (ruta) => copia.has(ruta))) : [];
     if (restaurados.length) {
       caso.archivos = caso.archivos.filter((ruta) => !restaurados.includes(ruta));
@@ -3967,7 +3978,7 @@ async function recorrer(opciones, elegidos, comando, vivo) {
   const porId = new Map(elegidos.map((datos) => [datos.id, datos]));
   pasosDelExcel = new Map(elegidos.map((datos) => [datos.id, datos.pasos]));
   const cola = [...actual2.casos];
-  const probarPrimero = new Set(elegidos.filter((datos) => datos.estado === "sin ejecutar").map((datos) => datos.id));
+  const probarPrimero = new Set(elegidos.filter((datos) => !opciones.arreglo && datos.estado === "sin ejecutar").map((datos) => datos.id));
   while (!detenido) {
     if (actual2.pausa) {
       contar(esperandoRed ? "Esperando la VPN: reintento solo" : "En pausa");
@@ -4053,7 +4064,7 @@ Sigue con el caso ${caso2.id}.`, opciones, comando);
 
 Pista del usuario para este caso (s\xEDguela; b\xFAscalo en el sistema antes de preguntar):
 ${pista}` : "";
-      const pedido = (perfil ? [...instruccionExistente(perfil, datos, opciones.requerimiento), mapaDelProyecto(RAIZ, perfil), ...documentosDelRequerimiento(opciones.requerimiento), ...instruccionDeReglas(), AHORRO, FALTAN_DATOS, REGLA_PREGUNTA, ...notasPendientes()].join("\n\n") : instruccion2(datos, rutaDelEscenario(datos, opciones), opciones.modulo, opciones.requerimiento)) + ayuda + instruccionDeContinuar(opciones.requerimiento, caso.id).map((texto) => `
+      const pedido = (opciones.arreglo ? [...instruccionDeArreglo(datos, opciones.requerimiento, opciones.arreglo), ...perfil ? [mapaDelProyecto(RAIZ, perfil)] : [], ...documentosDelRequerimiento(opciones.requerimiento), ...instruccionDeReglas(), AHORRO, REGLA_PREGUNTA, ...notasPendientes()].join("\n\n") : perfil ? [...instruccionExistente(perfil, datos, opciones.requerimiento), mapaDelProyecto(RAIZ, perfil), ...documentosDelRequerimiento(opciones.requerimiento), ...instruccionDeReglas(), AHORRO, FALTAN_DATOS, REGLA_PREGUNTA, ...notasPendientes()].join("\n\n") : instruccion2(datos, rutaDelEscenario(datos, opciones), opciones.modulo, opciones.requerimiento)) + ayuda + instruccionDeContinuar(opciones.requerimiento, caso.id).map((texto) => `
 
 ${texto}`).join("");
       const motivo = await trabajarCaso(caso, pedido, opciones, comando);
@@ -4123,12 +4134,12 @@ function registrarAutomatizacion(enrutador) {
     responderJson(res, 200, { automatizacion: estadoDeAutomatizacion() });
   });
   enrutador.ruta("POST", "/api/automatizacion", async ({ req }, res) => {
-    const { requerimiento, modulo, casos } = await leerJson(req);
+    const { requerimiento, modulo, casos, arreglo } = await leerJson(req);
     if (!requerimiento || !/^[\w-]+$/.test(requerimiento)) throw new ErrorDeUsuario("Falta el requerimiento.");
     const moduloLimpio = (modulo ?? "").trim() || "general";
     if (!/^[\wáéíóúñÁÉÍÓÚÑ -]+$/.test(moduloLimpio)) throw new ErrorDeUsuario("El m\xF3dulo solo puede tener letras, n\xFAmeros y espacios.");
     let fallo = null;
-    const trabajo = automatizar({ requerimiento, modulo: moduloLimpio, casos }).catch((error) => {
+    const trabajo = automatizar({ requerimiento, modulo: moduloLimpio, casos, arreglo: arreglo?.trim().slice(0, 1e3) }).catch((error) => {
       fallo = error;
     });
     await Promise.race([trabajo, new Promise((resolver) => setTimeout(resolver, 50))]);

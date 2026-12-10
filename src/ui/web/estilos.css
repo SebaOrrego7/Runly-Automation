@@ -897,6 +897,10 @@ h2 > svg { inline-size: 18px; block-size: 18px; margin-inline-end: 8px; vertical
 .punto-trabajo { inline-size: 10px; block-size: 10px; margin-inline: 4px; border-radius: 50%; background: var(--acento); animation: latir 1s ease-in-out infinite; }
 .nota-auto { display: flex; gap: 8px; align-items: center; }
 .nota-auto input { flex: 1; min-inline-size: 0; }
+.chat-arreglo { display: flex; flex-direction: column; gap: 10px; border-color: var(--falla); }
+.chat-arreglo label { display: flex; align-items: center; gap: 8px; color: var(--texto-fuerte); font-weight: 600; }
+.chat-arreglo textarea { inline-size: 100%; min-block-size: 0; block-size: 4.5rem; resize: vertical; }
+.chat-arreglo > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .resumen-auto { display: flex; flex-direction: column; gap: 14px; animation: entrar 260ms ease-out both; }
 .cifras-auto { display: flex; flex-wrap: wrap; gap: 24px; }
 .cifras-auto span { display: flex; align-items: baseline; gap: 6px; color: var(--texto-suave); }
