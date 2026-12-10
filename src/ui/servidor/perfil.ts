@@ -1,4 +1,5 @@
 import * as fs from 'node:fs';
+import * as os from 'node:os';
 import * as path from 'node:path';
 import { ErrorDeUsuario } from './rutas';
 
@@ -15,7 +16,7 @@ export interface Perfil {
 }
 
 export interface Deteccion {
-  situacion: 'nuevo' | 'playwright' | 'sin-playwright';
+  situacion: 'nuevo' | 'playwright' | 'sin-playwright' | 'personal';
   perfil: Perfil;
   ejemplos: string[];
 }
@@ -65,7 +66,25 @@ function comandoDePruebas(scripts: Record<string, string>): string {
   return nombre === 'test' ? 'npm test' : `npm run ${nombre}`;
 }
 
+const PERSONALES = ['desktop', 'documents', 'downloads', 'escritorio', 'documentos', 'descargas'];
+
+export function esCarpetaPersonal(raiz: string, casa: string = os.homedir()): boolean {
+  const limpia = (ruta: string) => path.resolve(ruta).toLowerCase();
+  const nube = /^onedrive[^\\/]*$/;
+  const relativa = path.relative(limpia(casa), limpia(raiz)).replaceAll('\\', '/');
+  const partes = relativa.split('/');
+  if (partes.length > 1 && nube.test(partes[0])) partes.shift();
+  return limpia(raiz) === limpia(path.parse(path.resolve(raiz)).root)
+    || limpia(raiz) === limpia(path.dirname(casa))
+    || relativa === ''
+    || nube.test(relativa)
+    || (partes.length === 1 && PERSONALES.includes(partes[0]));
+}
+
 export function detectarProyecto(raiz: string): Deteccion {
+  if (esCarpetaPersonal(raiz)) {
+    return { situacion: 'personal', perfil: { tipo: 'existente', lenguaje: 'TypeScript', gherkin: false, pom: false, carpetaPruebas: 'tests', carpetaPaginas: '', ejemplo: '', comando: 'npx playwright test', url: '' }, ejemplos: [] };
+  }
   const archivos = archivosDelProyecto(raiz);
   const { scripts, dependencias } = leerPaquete(raiz);
   const configuracion = archivos.find((ruta) => /^playwright\.config\.[cm]?[jt]s$/.test(ruta));

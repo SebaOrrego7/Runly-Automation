@@ -375,6 +375,7 @@ var path5 = __toESM(require("node:path"));
 
 // src/ui/servidor/perfil.ts
 var fs3 = __toESM(require("node:fs"));
+var os = __toESM(require("node:os"));
 var path4 = __toESM(require("node:path"));
 
 // src/ui/servidor/rutas.ts
@@ -489,7 +490,19 @@ function comandoDePruebas(scripts) {
   if (!nombre) return "npx playwright test";
   return nombre === "test" ? "npm test" : `npm run ${nombre}`;
 }
+var PERSONALES = ["desktop", "documents", "downloads", "escritorio", "documentos", "descargas"];
+function esCarpetaPersonal(raiz, casa = os.homedir()) {
+  const limpia = (ruta) => path4.resolve(ruta).toLowerCase();
+  const nube = /^onedrive[^\\/]*$/;
+  const relativa = path4.relative(limpia(casa), limpia(raiz)).replaceAll("\\", "/");
+  const partes = relativa.split("/");
+  if (partes.length > 1 && nube.test(partes[0])) partes.shift();
+  return limpia(raiz) === limpia(path4.parse(path4.resolve(raiz)).root) || limpia(raiz) === limpia(path4.dirname(casa)) || relativa === "" || nube.test(relativa) || partes.length === 1 && PERSONALES.includes(partes[0]);
+}
 function detectarProyecto(raiz) {
+  if (esCarpetaPersonal(raiz)) {
+    return { situacion: "personal", perfil: { tipo: "existente", lenguaje: "TypeScript", gherkin: false, pom: false, carpetaPruebas: "tests", carpetaPaginas: "", ejemplo: "", comando: "npx playwright test", url: "" }, ejemplos: [] };
+  }
   const archivos2 = archivosDelProyecto(raiz);
   const { scripts, dependencias } = leerPaquete(raiz);
   const configuracion = archivos2.find((ruta) => /^playwright\.config\.[cm]?[jt]s$/.test(ruta));
@@ -909,7 +922,7 @@ var path8 = __toESM(require("node:path"));
 // src/ui/servidor/asistente.ts
 var import_node_child_process2 = require("node:child_process");
 var fs6 = __toESM(require("node:fs"));
-var os = __toESM(require("node:os"));
+var os2 = __toESM(require("node:os"));
 var path7 = __toESM(require("node:path"));
 function buscarEnPath(nombre) {
   const resultado = (0, import_node_child_process2.spawnSync)(process.platform === "win32" ? "where" : "which", [nombre], { encoding: "utf8", windowsHide: true });
@@ -927,7 +940,7 @@ function elegirClaude(rutas, plataforma = process.platform) {
   return null;
 }
 function comandoClaude() {
-  const local = path7.join(os.homedir(), ".local", "bin", process.platform === "win32" ? "claude.exe" : "claude");
+  const local = path7.join(os2.homedir(), ".local", "bin", process.platform === "win32" ? "claude.exe" : "claude");
   return elegirClaude([...buscarEnPath("claude"), ...fs6.existsSync(local) ? [local] : []]);
 }
 function correrClaude(comando, argumentos) {
@@ -1105,7 +1118,7 @@ function registrarAprender(enrutador) {
 // src/ui/servidor/monedas.ts
 var import_node_crypto = require("node:crypto");
 var fs7 = __toESM(require("node:fs"));
-var os2 = __toESM(require("node:os"));
+var os3 = __toESM(require("node:os"));
 var path9 = __toESM(require("node:path"));
 var huella = (texto) => (0, import_node_crypto.createHash)("sha1").update(texto).digest("hex").slice(0, 12);
 var hoyLocal = () => (/* @__PURE__ */ new Date()).toLocaleDateString("en-CA");
@@ -1117,7 +1130,7 @@ function leer(archivo) {
     return null;
   }
 }
-function ganarMonedas(datos, hoy = hoyLocal(), archivo = process.env.RUNLY_MONEDAS ?? path9.join(os2.homedir(), ".runly", "monedas.json")) {
+function ganarMonedas(datos, hoy = hoyLocal(), archivo = process.env.RUNLY_MONEDAS ?? path9.join(os3.homedir(), ".runly", "monedas.json")) {
   const billetera = leer(archivo) ?? { monedas: Math.min(1e3, Math.max(0, Math.floor(Number(datos.previas) || 0))), saludos: {}, casos: [] };
   let ganadas = 0;
   const proyecto = huella(datos.proyecto);
@@ -1150,7 +1163,7 @@ var path26 = __toESM(require("node:path"));
 // src/ui/servidor/automatizacion.ts
 var import_node_child_process7 = require("node:child_process");
 var fs22 = __toESM(require("node:fs"));
-var os5 = __toESM(require("node:os"));
+var os6 = __toESM(require("node:os"));
 var path25 = __toESM(require("node:path"));
 
 // src/ui/web/pregunta.js
@@ -2798,7 +2811,7 @@ function registrarEnVivo(enrutador) {
 
 // src/ui/servidor/cuota.ts
 var import_node_child_process5 = require("node:child_process");
-var os3 = __toESM(require("node:os"));
+var os4 = __toESM(require("node:os"));
 var MESES = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 var VIGENCIA = 45e3;
 function momento(texto, ahora) {
@@ -2827,7 +2840,7 @@ function preguntar() {
   if (!comando) return Promise.resolve(null);
   const [programa, ...base] = comando;
   return new Promise((resolver) => {
-    const proceso2 = (0, import_node_child_process5.execFile)(programa, [...base, "-p", "/usage", "--model", "haiku", "--strict-mcp-config", "--output-format", "json"], { cwd: os3.tmpdir(), windowsHide: true, timeout: 2e4 }, (_error, salida) => {
+    const proceso2 = (0, import_node_child_process5.execFile)(programa, [...base, "-p", "/usage", "--model", "haiku", "--strict-mcp-config", "--output-format", "json"], { cwd: os4.tmpdir(), windowsHide: true, timeout: 2e4 }, (_error, salida) => {
       try {
         const leido = JSON.parse(String(salida));
         const respuesta = Array.isArray(leido) ? leido.at(-1) : leido;
@@ -2877,7 +2890,7 @@ function exigirRequisitos() {
 
 // src/ui/servidor/reparto.ts
 var fs19 = __toESM(require("node:fs"));
-var os4 = __toESM(require("node:os"));
+var os5 = __toESM(require("node:os"));
 var path22 = __toESM(require("node:path"));
 var PESO_DEL_MODELO = [[/haiku/i, 1], [/sonnet/i, 3], [/opus/i, 5], [/fable|mythos/i, 10]];
 function peso(modelo, uso) {
@@ -2897,7 +2910,7 @@ function transcripciones(carpeta2, desde) {
     return entrada.name.endsWith(".jsonl") && fs19.statSync(ruta).mtimeMs >= desde ? [ruta] : [];
   });
 }
-function partePropia(desde, sesiones2, carpeta2 = path22.join(process.env.CLAUDE_CONFIG_DIR ?? path22.join(os4.homedir(), ".claude"), "projects")) {
+function partePropia(desde, sesiones2, carpeta2 = path22.join(process.env.CLAUDE_CONFIG_DIR ?? path22.join(os5.homedir(), ".claude"), "projects")) {
   const mensajes = /* @__PURE__ */ new Map();
   for (const archivo of transcripciones(carpeta2, desde)) {
     let texto;
@@ -2987,7 +3000,7 @@ function cuotaDelEvento(evento) {
   return ventanas.length ? Object.fromEntries(ventanas) : null;
 }
 function gastoDelMes(sumar = 0) {
-  const archivo = process.env.RUNLY_GASTO ?? path25.join(os5.homedir(), ".runly", "gasto.json");
+  const archivo = process.env.RUNLY_GASTO ?? path25.join(os6.homedir(), ".runly", "gasto.json");
   const mes = (/* @__PURE__ */ new Date()).toLocaleDateString("en-CA").slice(0, 7);
   let total = 0;
   try {
@@ -3888,7 +3901,7 @@ function registrarRevision(enrutador) {
 
 // src/ui/servidor/documentacion.ts
 var fs24 = __toESM(require("node:fs"));
-var os6 = __toESM(require("node:os"));
+var os7 = __toESM(require("node:os"));
 var path27 = __toESM(require("node:path"));
 
 // src/ui/servidor/archivosDeOficina.ts
@@ -3980,7 +3993,7 @@ Content-Type: multipart/related; boundary="${borde}"\r
 // src/ui/servidor/documentacion.ts
 var EJEMPLOS = [".docx", ".pdf", ".html", ".htm", ".md", ".txt", ".xlsx"];
 var ESPERA_MAXIMA2 = 5 * 6e4;
-var carpetaDelFormato = () => path27.join(process.env.RUNLY_DATOS ?? path27.join(os6.homedir(), ".runly"), "evidencia");
+var carpetaDelFormato = () => path27.join(process.env.RUNLY_DATOS ?? path27.join(os7.homedir(), ".runly"), "evidencia");
 var escapar = (texto) => texto.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 var conSaltos = (texto) => escapar(texto).replace(/\r?\n/g, "<br>");
 var fechaLegible = (iso) => iso ? new Date(iso).toLocaleString("es-CL", { dateStyle: "short", timeStyle: "short" }) : "";
@@ -4466,17 +4479,26 @@ function abrirEn(carpeta2) {
       try {
         resolver(`http://127.0.0.1:${JSON.parse(fs28.readFileSync(registro2, "utf8")).puerto}/`);
       } catch {
-        if (Date.now() > limite) rechazar(new ErrorDeUsuario(`No se pudo abrir Runly en ${SUBCARPETA}. \xC1brelo con /runly desde esa carpeta.`));
+        if (Date.now() > limite) rechazar(new ErrorDeUsuario(`No se pudo abrir Runly en ${path31.basename(carpeta2)}. \xC1brelo con /runly desde esa carpeta.`));
         else setTimeout(revisar, 300);
       }
     };
     revisar();
   });
 }
+function carpetaNueva(raiz, nombre) {
+  const limpio = nombre.trim();
+  if (!/^[\p{L}\p{N}_][\p{L}\p{N}_ -]{0,59}$/u.test(limpio)) throw new ErrorDeUsuario("El nombre de la carpeta solo puede tener letras, n\xFAmeros, espacios y guiones.");
+  const carpeta2 = path31.join(raiz, limpio);
+  const aMedias = leerPerfil(carpeta2)?.tipo === "plantilla" || fs28.existsSync(path31.join(carpeta2, "package.json")) && !fs28.existsSync(path31.join(carpeta2, "node_modules")) && fs28.existsSync(path31.join(carpeta2, "src", "scripts", "ejecutar.ts"));
+  if (!aMedias && fs28.existsSync(carpeta2) && (!fs28.statSync(carpeta2).isDirectory() || fs28.readdirSync(carpeta2).length)) throw new ErrorDeUsuario(`Ya existe "${limpio}" y tiene cosas. Elige otro nombre.`, 409);
+  return carpeta2;
+}
 function estadoDelProyecto() {
   const { situacion, perfil, ejemplos } = detectarProyecto(RAIZ);
   return {
     nombre: path31.basename(RAIZ),
+    ruta: RAIZ,
     guardado: leerPerfil(RAIZ),
     instalado: fs28.existsSync(path31.join(RAIZ, "node_modules")),
     situacion,
@@ -4499,6 +4521,7 @@ function registrarProyecto(enrutador) {
     responderJson(res, 200, estadoDelProyecto());
   });
   enrutador.ruta("PUT", "/api/proyecto", async ({ req }, res) => {
+    if (esCarpetaPersonal(RAIZ)) throw new ErrorDeUsuario("Esta es una carpeta personal. Abre Runly dentro de la carpeta de tu proyecto.", 409);
     guardarPerfil(RAIZ, { ...await leerJson(req), tipo: "existente" });
     responderJson(res, 200, estadoDelProyecto());
   });
@@ -4510,6 +4533,18 @@ function registrarProyecto(enrutador) {
       return crearProyecto(RAIZ);
     });
     responderJson(res, 200, estadoDelProyecto());
+  });
+  enrutador.ruta("POST", "/api/proyecto/carpeta", async ({ req }, res) => {
+    const { nombre } = await leerJson(req);
+    const carpeta2 = carpetaNueva(RAIZ, String(nombre ?? ""));
+    const url = await unaVez(async () => {
+      if (!fs28.existsSync(path31.join(carpeta2, "node_modules"))) {
+        exigirRequisitos();
+        await crearProyecto(carpeta2);
+      }
+      return abrirEn(carpeta2);
+    });
+    responderJson(res, 200, { url });
   });
   enrutador.ruta("POST", "/api/proyecto/subcarpeta", async (_pedido, res) => {
     const carpeta2 = path31.join(RAIZ, SUBCARPETA);
@@ -4620,6 +4655,11 @@ function pedidoPropio(host, origen, puerto) {
 function crearEnrutador() {
   const enrutador = new Enrutador();
   enrutador.ruta("GET", "/api/salud", (_pedido, res) => responderJson(res, 200, { ok: true, pid: process.pid }));
+  enrutador.ruta("POST", "/api/apagar", (_pedido, res) => {
+    if (ejecucionEnCurso() || automatizacionEnCurso()) throw new ErrorDeUsuario("Det\xE9n lo que est\xE1 corriendo antes de cerrar Runly.", 409);
+    res.once("finish", () => avisos.emit("apagar"));
+    responderJson(res, 200, { ok: true });
+  });
   registrarProyecto(enrutador);
   registrarRequerimientos(enrutador);
   registrarFeatures(enrutador);
@@ -4729,6 +4769,11 @@ if (require.main === module && process.argv.includes("--plantilla")) {
     process.exit(0);
   }).then(({ puerto, cerrar }) => {
     const url = `http://127.0.0.1:${puerto}/`;
+    avisos.once("apagar", () => {
+      cancelarAcceso();
+      if (process.argv.includes("--oculto")) fs29.rmSync(ARCHIVO_SERVIDOR, { force: true });
+      void cerrarNavegadorPropio().then(cerrar).finally(() => process.exit(0));
+    });
     if (process.argv.includes("--oculto")) {
       avisos.once("reiniciar", () => void cerrar().then(() => {
         const registro2 = fs29.openSync(path32.join(path32.dirname(ARCHIVO_SERVIDOR), "servidor.log"), "a");

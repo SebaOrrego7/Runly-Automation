@@ -676,7 +676,7 @@ export async function automatizar(opciones: Opciones): Promise<Automatizacion> {
 
 let navegadorPropio: NavegadorDeClaude | null = null;
 
-async function cerrarNavegadorPropio(): Promise<void> {
+export async function cerrarNavegadorPropio(): Promise<void> {
   const navegador = navegadorPropio;
   navegadorPropio = null;
   await navegador?.cerrar();

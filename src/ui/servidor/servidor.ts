@@ -8,9 +8,9 @@ import { registrarAprender } from './aprender';
 import { registrarMonedas } from './monedas';
 import { registrarRevision } from './revision';
 import { registrarDocumentacion } from './documentacion';
-import { registrarAsistente } from './asistente';
+import { cancelarAcceso, registrarAsistente } from './asistente';
 import { registrarAyudante } from './ayudante';
-import { automatizacionEnCurso, estadoDeAutomatizacion, registrarAutomatizacion } from './automatizacion';
+import { automatizacionEnCurso, cerrarNavegadorPropio, estadoDeAutomatizacion, registrarAutomatizacion } from './automatizacion';
 import { registrarDocumentos } from './documentos';
 import { registrarFormatos } from './formatos';
 import { registrarEnVivo } from './enVivo';
@@ -19,7 +19,7 @@ import { registrarFeatures } from './features';
 import { copiarPlantilla, DIR_PLANTILLA } from './plantilla';
 import { registrarProyecto } from './proyecto';
 import { registrarRequerimientos } from './requerimientos';
-import { Enrutador, responderError, responderJson } from './rutas';
+import { Enrutador, ErrorDeUsuario, responderError, responderJson } from './rutas';
 
 const PUERTO_PREDETERMINADO = 4321;
 const ESPERA_SIN_PESTANAS = 60_000;
@@ -125,6 +125,11 @@ export function pedidoPropio(host: string | undefined, origen: string | undefine
 function crearEnrutador(): Enrutador {
   const enrutador = new Enrutador();
   enrutador.ruta('GET', '/api/salud', (_pedido, res) => responderJson(res, 200, { ok: true, pid: process.pid }));
+  enrutador.ruta('POST', '/api/apagar', (_pedido, res) => {
+    if (ejecucionEnCurso() || automatizacionEnCurso()) throw new ErrorDeUsuario('Detén lo que está corriendo antes de cerrar Runly.', 409);
+    res.once('finish', () => avisos.emit('apagar'));
+    responderJson(res, 200, { ok: true });
+  });
   registrarProyecto(enrutador);
   registrarRequerimientos(enrutador);
   registrarFeatures(enrutador);
@@ -240,6 +245,11 @@ if (require.main === module && process.argv.includes('--plantilla')) {
     process.exit(0);
   }).then(({ puerto, cerrar }) => {
     const url = `http://127.0.0.1:${puerto}/`;
+    avisos.once('apagar', () => {
+      cancelarAcceso();
+      if (process.argv.includes('--oculto')) fs.rmSync(ARCHIVO_SERVIDOR, { force: true });
+      void cerrarNavegadorPropio().then(cerrar).finally(() => process.exit(0));
+    });
     if (process.argv.includes('--oculto')) {
       avisos.once('reiniciar', () => void cerrar().then(() => {
         const registro = fs.openSync(path.join(path.dirname(ARCHIVO_SERVIDOR), 'servidor.log'), 'a');

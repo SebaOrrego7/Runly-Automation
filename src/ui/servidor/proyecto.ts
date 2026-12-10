@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { RAIZ } from './archivos';
-import { detectarProyecto, guardarPerfil, leerPerfil, SUBCARPETA } from './perfil';
+import { detectarProyecto, esCarpetaPersonal, guardarPerfil, leerPerfil, SUBCARPETA } from './perfil';
 import { copiarPlantilla, DIR_PLANTILLA } from './plantilla';
 import { exigirRequisitos } from './requisitos';
 import { type Enrutador, ErrorDeUsuario, leerJson, responderJson } from './rutas';
@@ -39,7 +39,7 @@ function abrirEn(carpeta: string): Promise<string> {
       try {
         resolver(`http://127.0.0.1:${JSON.parse(fs.readFileSync(registro, 'utf8')).puerto}/`);
       } catch {
-        if (Date.now() > limite) rechazar(new ErrorDeUsuario(`No se pudo abrir Runly en ${SUBCARPETA}. Ábrelo con /runly desde esa carpeta.`));
+        if (Date.now() > limite) rechazar(new ErrorDeUsuario(`No se pudo abrir Runly en ${path.basename(carpeta)}. Ábrelo con /runly desde esa carpeta.`));
         else setTimeout(revisar, 300);
       }
     };
@@ -47,10 +47,20 @@ function abrirEn(carpeta: string): Promise<string> {
   });
 }
 
+export function carpetaNueva(raiz: string, nombre: string): string {
+  const limpio = nombre.trim();
+  if (!/^[\p{L}\p{N}_][\p{L}\p{N}_ -]{0,59}$/u.test(limpio)) throw new ErrorDeUsuario('El nombre de la carpeta solo puede tener letras, números, espacios y guiones.');
+  const carpeta = path.join(raiz, limpio);
+  const aMedias = leerPerfil(carpeta)?.tipo === 'plantilla' || (fs.existsSync(path.join(carpeta, 'package.json')) && !fs.existsSync(path.join(carpeta, 'node_modules')) && fs.existsSync(path.join(carpeta, 'src', 'scripts', 'ejecutar.ts')));
+  if (!aMedias && fs.existsSync(carpeta) && (!fs.statSync(carpeta).isDirectory() || fs.readdirSync(carpeta).length)) throw new ErrorDeUsuario(`Ya existe "${limpio}" y tiene cosas. Elige otro nombre.`, 409);
+  return carpeta;
+}
+
 function estadoDelProyecto() {
   const { situacion, perfil, ejemplos } = detectarProyecto(RAIZ);
   return {
     nombre: path.basename(RAIZ),
+    ruta: RAIZ,
     guardado: leerPerfil(RAIZ),
     instalado: fs.existsSync(path.join(RAIZ, 'node_modules')),
     situacion,
@@ -76,6 +86,7 @@ export function registrarProyecto(enrutador: Enrutador): void {
   });
 
   enrutador.ruta('PUT', '/api/proyecto', async ({ req }, res) => {
+    if (esCarpetaPersonal(RAIZ)) throw new ErrorDeUsuario('Esta es una carpeta personal. Abre Runly dentro de la carpeta de tu proyecto.', 409);
     guardarPerfil(RAIZ, { ...await leerJson<Record<string, unknown>>(req), tipo: 'existente' });
     responderJson(res, 200, estadoDelProyecto());
   });
@@ -88,6 +99,19 @@ export function registrarProyecto(enrutador: Enrutador): void {
       return crearProyecto(RAIZ);
     });
     responderJson(res, 200, estadoDelProyecto());
+  });
+
+  enrutador.ruta('POST', '/api/proyecto/carpeta', async ({ req }, res) => {
+    const { nombre } = await leerJson<{ nombre?: string }>(req);
+    const carpeta = carpetaNueva(RAIZ, String(nombre ?? ''));
+    const url = await unaVez(async () => {
+      if (!fs.existsSync(path.join(carpeta, 'node_modules'))) {
+        exigirRequisitos();
+        await crearProyecto(carpeta);
+      }
+      return abrirEn(carpeta);
+    });
+    responderJson(res, 200, { url });
   });
 
   enrutador.ruta('POST', '/api/proyecto/subcarpeta', async (_pedido, res) => {

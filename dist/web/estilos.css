@@ -1687,3 +1687,7 @@ a.opcion-menu { text-decoration: none; color: inherit; }
 .borrar-medias { flex: none; color: var(--texto-tenue); }
 .borrar-medias:hover { color: var(--falla); }
 .caso-auto:has(.borrar-medias) { grid-template-columns: 20px auto 1fr auto auto; }
+
+.carpeta-nueva[hidden] { display: none; }
+.carpeta-nueva label { display: flex; flex-direction: column; gap: 8px; min-inline-size: 0; flex: 1; text-align: start; }
+.carpeta-nueva code { overflow-wrap: anywhere; }

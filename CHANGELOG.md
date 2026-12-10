@@ -1,5 +1,12 @@
 # Cambios
 
+## v0.2.5
+
+- "Cerrar Runly" en Ajustes.
+- Abierto en tu carpeta de usuario, Escritorio o Documentos ya no recorre tus archivos (era lento).
+- "Es nuevo" también sirve en una carpeta con cosas: crea una carpeta nueva con el nombre que elijas.
+- La pestaña muestra el nombre de la carpeta, para distinguir varios Runly abiertos.
+
 ## v0.2.4
 
 - Basurero en cada caso que quedó a medias: lo borra cuando quieras, con confirmación y copia de respaldo, sin gastar tokens.

@@ -1,4 +1,4 @@
-import { api, esc, fechaCorta, spinner } from './api.js';
+import { api, avisar, esc, fechaCorta, spinner } from './api.js';
 import { elegirAsistente, modoAsistente, usarManualPorDefecto } from './asistente.js';
 import { estadoDeConexion } from './conexion.js';
 import { cargarIconos, icono, pintarIconos } from './iconos.js';
@@ -16,7 +16,7 @@ import { vistaInicio } from './vistas/inicio.js';
 import { vistaPreparar } from './vistas/preparar.js';
 import { vistaProyecto } from './vistas/proyecto.js';
 import { confirmar } from './confirmar.js';
-import { cargarProyecto, esExistente, faltaConfigurar } from './proyecto.js';
+import { cargarProyecto, esExistente, faltaConfigurar, proyecto } from './proyecto.js';
 
 const vista = document.getElementById('vista');
 let limpiarVista = null;
@@ -169,6 +169,18 @@ document.getElementById('cuenta-claude').addEventListener('click', async () => {
   await navegar();
 });
 
+document.getElementById('cerrar-runly').addEventListener('click', async () => {
+  document.getElementById('menu').hidePopover();
+  if (!await confirmar({ titulo: '¿Cerrar Runly?', texto: 'Se apaga en este equipo. Tus planes y archivos quedan guardados.', aceptar: 'Cerrar Runly', cancelar: 'No, seguir aquí', dibujo: 'log-out', peligro: true })) return;
+  try {
+    await api('POST', '/api/apagar');
+    document.getElementById('titulo-apagado').textContent = 'Cerraste Runly';
+    document.getElementById('apagado').hidden = false;
+  } catch (error) {
+    avisar(error.message, 'falla');
+  }
+});
+
 function pintarModo() {
   document.getElementById('modo-actual').textContent = modoAsistente() === 'claude' ? 'Con Claude' : 'Sin asistente';
 }
@@ -195,6 +207,7 @@ document.addEventListener('keydown', (evento) => {
 });
 function pintarProyecto() {
   const existente = esExistente();
+  document.title = proyecto()?.nombre ? `${proyecto().nombre} · Runly` : 'Runly';
   document.getElementById('sin-ventana').closest('label').hidden = existente;
   document.querySelector('.pasos-guia [data-paso="3"] .paso-nombre').textContent = existente ? 'Automatiza' : 'Escribe y ejecuta';
 }

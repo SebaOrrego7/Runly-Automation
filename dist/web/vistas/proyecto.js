@@ -54,7 +54,8 @@ export async function vistaProyecto(contenedor) {
     contenedor.innerHTML = `<section class="paso-centrado"><h1>Tu proyecto</h1><p class="texto-suave">Usa la plantilla de Runly. No hay nada que configurar.</p><a class="boton boton-primario boton-grande" href="#/?nuevo=1">Subir un Excel</a></section>`;
     return null;
   }
-  const elegida = datos.guardado?.tipo === 'plantilla' || (!datos.guardado && datos.situacion === 'nuevo') ? 'nuevo' : 'existe';
+  const personal = !datos.guardado && datos.situacion === 'personal';
+  const elegida = datos.guardado?.tipo === 'plantilla' || (!datos.guardado && ['nuevo', 'personal'].includes(datos.situacion)) ? 'nuevo' : 'existe';
   const puedeSerNuevo = datos.situacion === 'nuevo' || datos.guardado?.tipo === 'plantilla';
   contenedor.innerHTML = `<section class="paso-centrado proyecto" aria-labelledby="titulo-proyecto">
     <h1 id="titulo-proyecto">Antes del Excel, cuéntame de tu proyecto</h1>
@@ -68,7 +69,11 @@ export async function vistaProyecto(contenedor) {
         <span class="herramienta activa">${icono('check')}Playwright</span>
         <span class="herramienta" aria-disabled="true">Cypress<small>pronto</small></span>
       </div>
-      ${datos.guardado?.tipo === 'subcarpeta' ? `<div class="ficha ficha-nota" data-seccion="existe">${icono('folder-open')}<p>Las pruebas de este proyecto están en la carpeta <code>automatizacion</code>.</p></div>` : `<div data-seccion="existe">${cuestionario(datos)}</div>`}
+      <div class="ficha ficha-nota carpeta-nueva" data-seccion="carpeta" hidden>${icono('folder-plus')}
+        <label>Lo crearé en una carpeta nueva dentro de <code>${esc(datos.ruta)}</code>
+          <input name="carpeta" value="mis-pruebas" maxlength="60" autocomplete="off" aria-label="Nombre de la carpeta nueva"></label>
+      </div>
+      ${personal ? `<div class="ficha ficha-nota" data-seccion="existe">${icono('folder-open')}<p>Esta es una carpeta personal. Para un proyecto que ya existe, abre la terminal dentro de su carpeta y escribe <code>/runly</code>.</p></div>` : datos.guardado?.tipo === 'subcarpeta' ? `<div class="ficha ficha-nota" data-seccion="existe">${icono('folder-open')}<p>Las pruebas de este proyecto están en la carpeta <code>automatizacion</code>.</p></div>` : `<div data-seccion="existe">${cuestionario(datos)}</div>`}
       <p class="error-proyecto" id="error-proyecto" role="alert" hidden></p>
       <div class="acciones-proyecto"><button class="boton boton-primario boton-grande" type="submit" id="continuar-proyecto"></button></div>
     </form>
@@ -91,11 +96,11 @@ export async function vistaProyecto(contenedor) {
       const comando = String(campos.get('comando') || 'npx playwright test').trim();
       vista.textContent = `${campos.get('gherkin') === 'si' ? 'npx bddgen && ' : ''}${comando}${comando.startsWith('npx ') ? '' : ' --'} --grep CP001`;
     }
-    const bloqueado = nuevo && !puedeSerNuevo;
-    error.hidden = !bloqueado;
-    if (bloqueado) error.textContent = 'Esta carpeta ya tiene archivos. Para empezar de cero, abre Runly en una carpeta vacía.';
-    boton.disabled = bloqueado;
-    boton.textContent = nuevo ? 'Crear el proyecto' : datos.guardado?.tipo === 'subcarpeta' ? 'Abrir automatizacion' : subcarpeta() ? 'Crear en automatizacion' : 'Continuar al Excel';
+    const aparte = nuevo && !puedeSerNuevo;
+    formulario.querySelector('[data-seccion="carpeta"]').hidden = !aparte;
+    error.hidden = true;
+    boton.disabled = (personal && !nuevo) || (aparte && !String(campos.get('carpeta')).trim());
+    boton.textContent = aparte ? 'Crear en la carpeta nueva' : nuevo ? 'Crear el proyecto' : datos.guardado?.tipo === 'subcarpeta' ? 'Abrir automatizacion' : subcarpeta() ? 'Crear en automatizacion' : 'Continuar al Excel';
   }
 
   formulario.addEventListener('input', pintar);
@@ -112,6 +117,11 @@ export async function vistaProyecto(contenedor) {
     error.hidden = true;
     try {
       await conCarga(boton, crea ? 'Preparando, puede tardar unos minutos…' : 'Guardando…', async () => {
+        if (nuevo && !puedeSerNuevo) {
+          const { url } = await api('POST', '/api/proyecto/carpeta', { nombre: campos.carpeta });
+          location.href = url;
+          return;
+        }
         if (nuevo) await api('POST', '/api/proyecto/nuevo', {});
         else if (subcarpeta()) {
           const { url } = await api('POST', '/api/proyecto/subcarpeta', {});

@@ -37,6 +37,7 @@
     <button class="opcion-menu" type="button" id="cuenta-claude"><span data-icono="user-round"></span>Cambiar de cuenta</button>
     <label class="opcion-menu interruptor-menu"><span data-icono="monitor"></span>Ejecutar sin ventana<input type="checkbox" id="sin-ventana" switch></label>
     <button class="opcion-menu" type="button" id="abrir-recorrido"><span data-icono="route"></span>Recorrido guiado</button>
+    <button class="opcion-menu" type="button" id="cerrar-runly"><span data-icono="log-out"></span>Cerrar Runly</button>
     <p class="atajos"><kbd>/</kbd> buscar un caso · <kbd>g</kbd> <kbd>e</kbd> documentación · <kbd>g</kbd> <kbd>i</kbd> inicio</p>
   </div>
   <main class="contenido" id="vista" tabindex="-1">
@@ -51,7 +52,7 @@
   </form>
   <div id="visor-cuerpo"></div>
 </dialog>
-<div class="apagado" id="apagado" role="alert" hidden><span data-icono="wifi-off"></span><div><strong>Runly se apagó</strong><span>Ábrelo de nuevo con /runly en Claude. Esta página se reconecta sola.</span></div></div>
+<div class="apagado" id="apagado" role="alert" hidden><span data-icono="wifi-off"></span><div><strong id="titulo-apagado">Runly se apagó</strong><span>Ábrelo de nuevo con /runly en Claude. Esta página se reconecta sola.</span></div></div>
 <div class="avisos" id="avisos" role="status" aria-live="polite"></div>
 </body>
 </html>
