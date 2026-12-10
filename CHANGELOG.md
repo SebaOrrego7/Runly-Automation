@@ -1,5 +1,9 @@
 # Cambios
 
+## v0.2.11
+
+- Cómo actualizar si PowerShell está bloqueado.
+
 ## v0.2.10
 
 - Comando `/runly:cerrar` para cerrar Runly desde la terminal.
