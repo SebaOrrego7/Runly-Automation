@@ -1810,3 +1810,7 @@ a.opcion-menu { text-decoration: none; color: inherit; }
 .cambios-plan { display: grid; gap: 4px; padding: 10px 14px; border: 1px solid var(--pendiente); border-radius: var(--radio); text-align: start; }
 .cambios-plan p { margin: 0; }
 .cambios-plan label { display: flex; gap: 8px; align-items: center; }
+
+.carpeta-actual { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; margin: 0; font-size: 0.85rem; }
+.carpeta-actual code { overflow-wrap: anywhere; }
+.carpeta-actual svg { flex: none; inline-size: 16px; block-size: 16px; }

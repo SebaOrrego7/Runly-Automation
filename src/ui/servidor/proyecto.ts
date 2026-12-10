@@ -31,7 +31,7 @@ function abrirEn(carpeta: string): Promise<string> {
   const registro = path.join(carpeta, 'target', 'ui', 'servidor.json');
   fs.rmSync(registro, { force: true });
   const guion = process.argv[1];
-  spawn(process.execPath, [...(guion.endsWith('.ts') ? ['--import', 'tsx'] : []), guion, '--oculto', '--sin-abrir'], {
+  spawn(process.execPath, [...(guion.endsWith('.ts') ? ['--import', 'tsx'] : []), guion, '--oculto', '--sin-abrir', '--sin-actualizar'], {
     cwd: carpeta, detached: true, windowsHide: true, stdio: 'ignore',
   }).unref();
   return new Promise((resolver, rechazar) => {
@@ -53,6 +53,7 @@ const aMedias = (carpeta: string): boolean => leerPerfil(carpeta)?.tipo === 'pla
 
 export function problemaDeDestino(carpeta: string, casa: string = os.homedir()): string {
   if (esCarpetaPersonal(carpeta, casa)) return 'Es una carpeta personal: entra en otra o crea una nueva.';
+  if (leerPerfil(carpeta)?.tipo === 'plantilla' && fs.existsSync(path.join(carpeta, 'node_modules'))) return '';
   if (!aMedias(carpeta) && !fs.readdirSync(carpeta).every((nombre) => SIN_PESO.test(nombre))) return 'Ya tiene cosas: elige una vacía o crea una nueva.';
   return '';
 }
@@ -144,7 +145,7 @@ export function registrarProyecto(enrutador: Enrutador): void {
     const { ruta } = await leerJson<{ ruta?: string }>(req);
     const carpeta = path.resolve(String(ruta ?? ''));
     if (!ruta || !esRutaLocal(ruta) || !fs.existsSync(carpeta) || !fs.statSync(carpeta).isDirectory()) throw new ErrorDeUsuario('Elige una carpeta.');
-    const problema = fs.existsSync(path.join(carpeta, 'node_modules')) && leerPerfil(carpeta)?.tipo === 'plantilla' ? '' : problemaDeDestino(carpeta);
+    const problema = problemaDeDestino(carpeta);
     if (problema) throw new ErrorDeUsuario(problema, 409);
     const url = await unaVez(async () => {
       if (!fs.existsSync(path.join(carpeta, 'node_modules'))) {

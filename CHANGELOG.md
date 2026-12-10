@@ -1,5 +1,10 @@
 # Cambios
 
+## v0.2.9
+
+- Runly se actualiza solo al abrirse, y se agrega el comando `/runly:actualizar`.
+- La pantalla inicial muestra la carpeta en la que estás, y se puede abrir otra desde «Tu proyecto».
+
 ## v0.2.8
 
 - Avisos cuando Claude pregunta, se pausa o termina y no estás mirando la pestaña.

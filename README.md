@@ -19,10 +19,8 @@ O dentro de Claude Code:
 
 Después, en la carpeta de tu repositorio, escribe `/runly`.
 
-Para actualizar:
-
-    claude plugin marketplace update runly
-    claude plugin update runly@runly
+Runly se actualiza solo: al abrirlo revisa si hay una versión nueva en este repositorio y la instala.
+Para desactivarlo, define la variable de entorno `RUNLY_SIN_ACTUALIZAR=1`. Para actualizar a mano: `/runly:actualizar`.
 
 
 ## Cómo se usa

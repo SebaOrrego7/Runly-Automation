@@ -52,7 +52,21 @@ function cuestionario(datos) {
 export async function vistaProyecto(contenedor) {
   const datos = await cargarProyecto();
   if (datos.guardado?.tipo === 'plantilla' && datos.instalado) {
-    contenedor.innerHTML = `<section class="paso-centrado"><h1>Tu proyecto</h1><p class="texto-suave">Usa la plantilla de Runly. No hay nada que configurar.</p><a class="boton boton-primario boton-grande" href="#/?nuevo=1">Subir un Excel</a></section>`;
+    contenedor.innerHTML = `<section class="paso-centrado"><h1>Tu proyecto</h1><p class="texto-suave">Usa la plantilla de Runly. No hay nada que configurar.</p><p class="carpeta-actual">${icono('folder-open')}<code>${esc(datos.ruta)}</code></p>
+      <div class="acciones"><button class="boton boton-grande" type="button" id="otra-carpeta">Abrir otra carpeta…</button><a class="boton boton-primario boton-grande" href="#/?nuevo=1">Subir un Excel</a></div></section>`;
+    contenedor.querySelector('#otra-carpeta').addEventListener('click', async (evento) => {
+      const boton = evento.currentTarget;
+      const elegida = await elegirCarpeta(datos.ruta);
+      if (!elegida || elegida === datos.ruta) return;
+      try {
+        await conCarga(boton, 'Abriendo, puede tardar unos minutos…', async () => {
+          location.href = (await api('POST', '/api/proyecto/carpeta', { ruta: elegida })).url;
+        });
+      } catch (error) {
+        avisar(error.message, 'falla');
+      }
+    });
+    pintarIconos(contenedor);
     return null;
   }
   const personal = !datos.guardado && datos.situacion === 'personal';

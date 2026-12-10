@@ -2,7 +2,7 @@ import { api, avisar, conCarga, esc, spinner, subirDocumento, subirExcel } from 
 import { activarDocumentos, agregarApoyo, campoDocumentos } from '../documentos.js';
 import { conClaude, elegirAsistente } from '../asistente.js';
 import { icono, pintarIconos } from '../iconos.js';
-import { esExistente } from '../proyecto.js';
+import { esExistente, proyecto } from '../proyecto.js';
 import { activarPrevia, campoPrevia } from '../previa.js';
 import { marcarPaso, ultimoRequerimiento } from '../pasos.js';
 import { iniciarRecorrido, recorridoVisto } from '../recorrido.js';
@@ -128,6 +128,7 @@ export async function vistaInicio(contenedor, parametros = new URLSearchParams()
   contenedor.innerHTML = `    <section class="paso-centrado" aria-labelledby="titulo-inicio">
       <h1 id="titulo-inicio">Empecemos por el Excel de casos</h1>
       <p class="texto-suave">Súbelo y te guiamos paso a paso hasta ejecutar las pruebas con su evidencia.</p>
+      <p class="carpeta-actual">${icono('folder-open')}<code>${esc(proyecto()?.ruta ?? '')}</code><a href="#/proyecto">Cambiar</a></p>
       <div id="paso-carga" class="paso-carga">${zonaDeCarga()}</div>
       <ol class="camino-resultado" aria-label="Qué obtienes">
         <li>${icono('file-spreadsheet')}Tu Excel de casos</li><li class="separador-camino" aria-hidden="true">${icono('arrow-right')}</li>

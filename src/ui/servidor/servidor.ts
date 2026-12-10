@@ -1,4 +1,5 @@
-import { spawn } from 'node:child_process';
+import { buscarVersionNueva } from './actualizar';
+import { spawn, spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import { createServer, type Server, type ServerResponse } from 'node:http';
 import * as path from 'node:path';
@@ -237,6 +238,17 @@ if (require.main === module && process.argv.includes('--plantilla')) {
   console.log(`Plantilla lista: ${copiados.length} archivos nuevos, ${omitidos.length} ya existían (no se tocaron).`);
   console.log(instalar ? 'Falta instalar: npm install' : 'Las dependencias ya estaban en package.json.');
 } else if (require.main === module) {
+  void arrancar();
+}
+
+async function arrancar(): Promise<void> {
+  if (!process.argv.includes('--sin-actualizar') && !process.env.RUNLY_SIN_ACTUALIZAR) {
+    const nueva = await buscarVersionNueva(process.argv[1]).catch(() => null);
+    if (nueva) {
+      process.exitCode = spawnSync(process.execPath, [nueva, ...process.argv.slice(2), '--sin-actualizar'], { stdio: 'inherit', windowsHide: true }).status ?? 1;
+      return;
+    }
+  }
   const indicePuerto = process.argv.indexOf('--puerto');
   const pedido = indicePuerto > 0 ? Number(process.argv[indicePuerto + 1]) : PUERTO_PREDETERMINADO;
   relevarAnterior().then((anterior) => {
@@ -254,7 +266,7 @@ if (require.main === module && process.argv.includes('--plantilla')) {
       avisos.once('reiniciar', () => void cerrar().then(() => {
         const registro = fs.openSync(path.join(path.dirname(ARCHIVO_SERVIDOR), 'servidor.log'), 'a');
         const guion = process.argv[1];
-        spawn(process.execPath, [...(guion.endsWith('.ts') ? ['--import', 'tsx'] : []), guion, '--oculto', '--sin-abrir', '--puerto', String(puerto)], {
+        spawn(process.execPath, [...(guion.endsWith('.ts') ? ['--import', 'tsx'] : []), guion, '--oculto', '--sin-abrir', '--sin-actualizar', '--puerto', String(puerto)], {
           cwd: RAIZ, detached: true, windowsHide: true, stdio: ['ignore', registro, registro],
         }).unref();
         process.exit(0);

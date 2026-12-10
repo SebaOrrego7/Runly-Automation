@@ -4,7 +4,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { test } from 'node:test';
 import { detectarProyecto, esCarpetaPersonal } from '../ui/servidor/perfil';
-import { carpetaNueva, esRutaLocal, listarCarpetas } from '../ui/servidor/proyecto';
+import { carpetaNueva, esRutaLocal, listarCarpetas, problemaDeDestino } from '../ui/servidor/proyecto';
 
 test('reconoce las carpetas personales, donde no se crea ni se recorre nada', () => {
   const casa = path.join(os.tmpdir(), 'usuario');
@@ -51,5 +51,15 @@ test('el selector lista solo carpetas y avisa cuando una no sirve para un proyec
   assert.equal(esRutaLocal('//servidor/recurso'), false);
   assert.equal(esRutaLocal(casa), true);
   assert.equal(listarCarpetas('\\\\servidor\\recurso', casa).ruta, casa);
+  fs.rmSync(casa, { recursive: true, force: true });
+});
+
+test('un proyecto de Runly ya creado se puede volver a elegir', () => {
+  const casa = fs.mkdtempSync(path.join(os.tmpdir(), 'casa-'));
+  const carpeta = path.join(casa, 'proyecto');
+  fs.mkdirSync(path.join(carpeta, 'node_modules'), { recursive: true });
+  fs.writeFileSync(path.join(carpeta, 'runly.json'), JSON.stringify({ tipo: 'plantilla' }));
+
+  assert.equal(problemaDeDestino(carpeta, casa), '');
   fs.rmSync(casa, { recursive: true, force: true });
 });
