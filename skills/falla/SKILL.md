@@ -1,6 +1,6 @@
 ---
-name: revisar-falla
-description: Use when a Playwright-BDD scenario fails or is flaky in this base, an Allure or PDF evidence report shows FAILED or ERROR, or the user asks why a test run broke.
+name: falla
+description: Averigua por qué falló una prueba.
 ---
 
 # Revisar una falla

@@ -1,6 +1,6 @@
 ---
 name: runly
-description: Use when the user types "runly" or /runly, or asks to open Runly or to start automating tests from a test plan in the current repository.
+description: Atajo de /runly:iniciar.
 ---
 
 # Abrir Runly

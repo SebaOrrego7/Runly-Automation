@@ -59,7 +59,7 @@ Responder en español, con poco texto. Las descripciones de los comandos tambié
 
 ## Inicio
 
-Si el usuario escribe `iniciar`, usar la skill `iniciar`.
+Si el usuario escribe `iniciar`, usar la skill `runly:iniciar`; si escribe `terminal`, la skill `runly:terminal`.
 
 ## Comandos
 

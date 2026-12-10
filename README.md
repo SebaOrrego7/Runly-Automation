@@ -38,6 +38,16 @@ Mientras trabaja ves una oficina con su agente, el código que escribe con una n
 va gastando. Cada persona usa su propia cuenta de Claude.
 
 
+## Comandos
+
+| Comando | Qué hace |
+|---|---|
+| `/runly` o `/runly:iniciar` | Abre la interfaz en el navegador |
+| `/runly:terminal` | Automatiza tu Excel en el chat, sin interfaz |
+| `/runly:falla` | Explica por qué falló una prueba |
+| `/runly:modulo` | Crea pruebas de un módulo nuevo |
+
+
 ## Qué instala en tu repositorio
 
 En un proyecto nuevo: `playwright.config.ts`, `tsconfig.json`, la carpeta `src` (motor, páginas, evidencia) y
@@ -48,7 +58,7 @@ Lo que Runly genera (resultados, capturas, estado) queda en `target/`, que se ig
 
 ## Dentro de esta carpeta
 
-- `skills/`: `/runly`, `/iniciar`, `/revisar-falla`, `/nuevo-modulo`
+- `skills/`: `iniciar` (abre la interfaz), `terminal` (todo en el chat), `falla` y `modulo`
 - `src/ui`: el servidor y las pantallas de Runly
 - `plantilla/`: lo que se copia al repositorio del usuario
 - `dist/`: el paquete listo (`npm run construir` lo vuelve a generar)

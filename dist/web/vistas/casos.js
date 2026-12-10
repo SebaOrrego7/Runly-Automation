@@ -41,8 +41,8 @@ function siguientePaso(datos, requerimiento) {
       `<a class="boton boton-primario boton-grande" href="#/req/${enlaceReq}/editor?caso=${encodeURIComponent(sinEscenario[0].id)}">Crear prueba${icono('arrow-right')}</a>`];
   } else if (faltan.length) {
     contenido = [icono('terminal'), 'Pide a Claude que automatice los pasos nuevos',
-      `${faltan.length} ${faltan.length === 1 ? 'caso tiene' : 'casos tienen'} pasos marcados "Falta automatizar". En Claude escribe <code>/iniciar</code> y él los implementa.`,
-      `<button class="boton boton-primario boton-grande" type="button" data-copiar="/iniciar">${icono('check')}Copiar /iniciar</button>`];
+      `${faltan.length} ${faltan.length === 1 ? 'caso tiene' : 'casos tienen'} pasos marcados "Falta automatizar". En Claude escribe <code>/runly:terminal</code> y él los implementa.`,
+      `<button class="boton boton-primario boton-grande" type="button" data-copiar="/runly:terminal">${icono('check')}Copiar /runly:terminal</button>`];
   } else if (pendientes.length) {
     contenido = [icono('play'), 'Ejecuta las pruebas',
       `${pendientes.length} ${pendientes.length === 1 ? 'caso está listo' : 'casos están listos'} para ejecutar. Antes, confirma que la conexión esté en verde (arriba a la derecha).`,

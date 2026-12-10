@@ -1,5 +1,9 @@
 # Cambios
 
+## v0.2.2
+
+- Comandos más cortos: `/runly` o `/runly:iniciar` abre la interfaz, `/runly:terminal` trabaja en el chat, `/runly:falla` y `/runly:modulo`.
+
 ## v0.2.1
 
 - El botón de conexión dice qué dirección probó, avisa si falta la URL y olvida el resultado a los 5 minutos.

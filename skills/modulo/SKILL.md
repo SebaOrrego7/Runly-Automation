@@ -1,6 +1,6 @@
 ---
-name: nuevo-modulo
-description: Use when adding a new module, screen, feature file or page object to this Playwright-BDD base, for example "agrega pruebas para Pedidos" or "crea la página de reportes".
+name: modulo
+description: Crea las pruebas de un módulo o pantalla nueva.
 ---
 
 # Nuevo módulo

@@ -175,7 +175,7 @@ export async function vistaEditor(contenedor, requerimiento, parametros) {
           <h2>Pasos disponibles</h2>
           <label class="buscador">${icono('search')}<span class="oculto-visual">Buscar paso</span><input type="search" id="buscar-paso" placeholder="Buscar paso…"></label>
           <ul class="lista-catalogo" id="lista-catalogo"></ul>
-          <p class="texto-suave">Clic en un paso para agregarlo (en modo texto, debajo del cursor). Un paso marcado "Falta automatizar" lo implementa Claude con /iniciar.</p>
+          <p class="texto-suave">Clic en un paso para agregarlo (en modo texto, debajo del cursor). Un paso marcado "Falta automatizar" lo implementa Claude con /runly:terminal.</p>
         </section>
       </aside>
     </div>
