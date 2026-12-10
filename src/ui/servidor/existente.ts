@@ -162,7 +162,7 @@ export function instruccionExistente(perfil: Perfil, datos: { id: string; nombre
     perfil.gherkin ? `El escenario debe llevar los tags @${idSeguro(datos.id)} y @${idSeguro(requerimiento)}.` : `El título de la prueba debe incluir ${idSeguro(datos.id)} y @${idSeguro(requerimiento)}.`,
     datos.esperado ? '' : 'No hay resultado esperado: comprueba al final lo que el nombre del caso promete y dilo en tu línea final. Si no está claro qué debe verse, pregunta.',
     'No borres ni cambies líneas que ya existen: crea archivos nuevos o agrega líneas. Runly revierte lo demás. No cambies la configuración ni package.json, y no instales dependencias.',
-    'Usuario y clave se leen como ya lo hace el proyecto. Si no hay una forma, pregunta. Nunca escribas en el código los datos reales de acceso.',
+    'Usuario y clave se leen como ya lo hace el proyecto. Si el Excel trae el usuario y la clave, úsalos para recorrer el caso. Si no están ni en el Excel ni en el proyecto, pregunta. Nunca escribas en el código los datos reales de acceso.',
     `Antes de escribir, recorre el caso en el sistema con el MCP de Playwright (browser_navigate, browser_snapshot, browser_click, browser_type, browser_file_upload) y usa el rol y el texto real de cada elemento.${perfil.url ? ` El sistema está en ${perfil.url}.` : ''}`,
     `${perfil.gherkin ? `Al terminar comprueba con \`${comandoCucumber(perfil, RAIZ) ? 'npx cucumber-js --dry-run' : 'npx bddgen'}\`. ` : ''}No ejecutes ni listes las pruebas: las ejecuta Runly. Termina con una línea corta de lo que hiciste.`,
   ].filter(Boolean);

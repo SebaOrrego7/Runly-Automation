@@ -1,3 +1,4 @@
+import { lanzarEnSegundoPlano } from './lanzar';
 import { cerrarAbiertos } from './cerrar';
 import { buscarVersionNueva } from './actualizar';
 import { spawn, spawnSync } from 'node:child_process';
@@ -259,6 +260,10 @@ async function arrancar(): Promise<void> {
       process.exitCode = spawnSync(process.execPath, [nueva, ...process.argv.slice(2), '--sin-actualizar'], { stdio: 'inherit', windowsHide: true }).status ?? 1;
       return;
     }
+  }
+  if (process.argv.includes('--lanzar')) {
+    console.log(await lanzarEnSegundoPlano(process.argv[1], process.argv.slice(2).filter((argumento) => argumento !== '--lanzar'), process.cwd()));
+    return;
   }
   const indicePuerto = process.argv.indexOf('--puerto');
   const pedido = indicePuerto > 0 ? Number(process.argv[indicePuerto + 1]) : PUERTO_PREDETERMINADO;

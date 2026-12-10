@@ -1,10 +1,10 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { entradasZip, leerHojas } from '../../../plantilla/src/utilidades/xlsx';
+import { entradasZip } from '../../../plantilla/src/utilidades/xlsx';
 import { RAIZ } from './archivos';
 import { comandoClaude } from './asistente';
 import { llamarAClaude } from './claude';
-import { ARCHIVO_CASOS, carpetaDelRequerimiento, type CasoExcel, excelDelRequerimiento, requerimientoDelNombre } from './planilla';
+import { ARCHIVO_CASOS, carpetaDelRequerimiento, type CasoExcel, excelDelRequerimiento, requerimientoDelNombre, textoDeHojas } from './planilla';
 import { type Enrutador, ErrorDeUsuario, leerCuerpo, responderJson } from './rutas';
 
 export const EXTENSIONES_DOCUMENTO = ['.pdf', '.docx', '.csv', '.md', '.txt', '.json', '.html', '.png', '.jpg', '.jpeg'];
@@ -123,9 +123,8 @@ export function registrarFormatos(enrutador: Enrutador): void {
     if (!excel) throw new ErrorDeUsuario('No hay un Excel ni un CSV en este plan.', 404);
     const comando = comandoClaude();
     if (!comando) throw new ErrorDeUsuario('Para esto hace falta Claude y no está instalado en este equipo.', 409, { necesitaClaude: true });
-    const texto = leerHojas(excel).map((hoja) => `# ${hoja.nombre}\n${hoja.leerFilas().map((fila) => fila.celdas.map(([columna, valor]) => `${columna}=${valor}`).join('\t')).join('\n')}`).join('\n\n');
     const leer = path.join(path.dirname(excel), `${path.parse(excel).name}.texto.txt`);
-    fs.writeFileSync(leer, texto.slice(0, 300_000), 'utf-8');
+    fs.writeFileSync(leer, textoDeHojas(excel), 'utf-8');
     responderJson(res, 200, await extraerCasos(parametros.req, path.basename(excel), leer, comando));
   });
 }

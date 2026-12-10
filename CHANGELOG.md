@@ -1,5 +1,11 @@
 # Cambios
 
+## v0.2.13
+
+- Claude usa las claves configuradas y los datos de todo el Excel en vez de pedirlos, sin ver los valores guardados.
+- El código del caso y el navegador se ven al arreglar un caso y al ejecutar en proyectos existentes.
+- `/runly` y `/runly:cerrar` responden mucho más rápido: el lanzador hace todo en un solo paso.
+
 ## v0.2.12
 
 - Si un caso falla, un chat para decirle a Claude cómo arreglarlo: lo hace en el sistema o en el código, lo ves en vivo y vuelve a probar.

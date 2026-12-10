@@ -38,3 +38,7 @@ el antiguo.
 
 Informar escenario, paso, mensaje, causa (separando lo comprobado de lo supuesto) y cambio propuesto.
 No subir tiempos de espera ni quitar verificaciones para que el escenario pase.
+
+## Datos de acceso
+
+Antes de pedir un usuario, una clave u otro dato, búscalo en el Excel completo (todas las hojas y casos), en los documentos del requerimiento y en los nombres de claves configuradas. Pide solo lo que no esté. No muestres claves ni las escribas en el código.

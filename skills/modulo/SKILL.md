@@ -107,3 +107,7 @@ await this.click(this.btnBuscar, MENSAJES_PEDIDOS.presionarBuscar.paso,
 1. `npm run tsc` sin errores.
 2. `npm test -- --dry-run` sin "Missing step definitions" ni pasos repetidos.
 3. `npm test -- --tags "@Pedidos"` si hay acceso al sistema; si no, decir que no se ejecutó.
+
+## Datos de acceso
+
+Antes de pedir un usuario, una clave u otro dato, búscalo en el Excel completo (todas las hojas y casos), en los documentos del requerimiento y en los nombres de claves configuradas. Pide solo lo que no esté. No muestres claves ni las escribas en el código.

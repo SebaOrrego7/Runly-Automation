@@ -109,3 +109,7 @@ Si no quedan casos, resumir cuántos pasaron, fallaron o esperan datos, y decir 
 
 `pendiente`, `faltan datos`, `escrito sin ejecutar`, `ok`, `falla` (con el motivo).
 `ok` solo si el escenario se ejecutó contra el sistema y pasó.
+
+## Datos de acceso
+
+Antes de pedir un usuario, una clave u otro dato, búscalo en el Excel completo (todas las hojas y casos), en los documentos del requerimiento y en los nombres de claves configuradas. Pide solo lo que no esté. No muestres claves ni las escribas en el código.

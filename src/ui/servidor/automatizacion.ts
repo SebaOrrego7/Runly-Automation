@@ -1,3 +1,6 @@
+import { excelDelRequerimiento, textoDeHojas } from './planilla';
+import { agregarClavesNuevas, carpetaPrivada, escribirSecretos, instruccionDeAcceso } from './secretos';
+import { entornoEnVivo } from './mcp';
 import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
@@ -167,6 +170,7 @@ const TERMINADOS: EstadoAutomatizacion[] = ['listo', 'fallo', 'detenido'];
 const SIN_CONEXION = /net::ERR_|ENOTFOUND|ECONNREFUSED|ECONNRESET|CloudFront/;
 
 let actual: Automatizacion | null = null;
+let acceso: { ruta: string; nombres: string[] } | null = null;
 let notas: string[] = [];
 let detenido = false;
 let proceso: ChildProcess | null = null;
@@ -253,9 +257,9 @@ export function preguntaDelTexto(texto: string): string | null {
   return linea ? linea.replace(/[*`]/g, '').replace(/^PREGUNTA:\s*/i, '').trim() || null : null;
 }
 
-const REGLA_PREGUNTA = 'Resuelve tú lo que sea del equipo o del código (imports, tipos, localizadores, esperas, nombres parecidos de botones). Si algo no está instalado o `npx` falla, no preguntes ni lo instales: escribe la prueba y termina, Runly instala lo que falte. Pregunta solo por lo que únicamente tiene la persona (credenciales, datos de prueba, la URL, permisos) o si el sistema no tiene lo que pide el Excel, y solo si ya lo buscaste en el sistema, en los datos de entrada y en los documentos del requerimiento. En esos casos, no adivines: saca una captura con browser_take_screenshot (sin filename: no guardes capturas ni otros archivos sueltos en el proyecto) si estás mirando el sistema y termina con una sola línea `PREGUNTA: resumen | detalle`. El resumen es el caso y el problema en 12 palabras como máximo, sin rutas, direcciones ni explicaciones. El detalle son dos frases cortas: qué falta o qué ves y qué propones. Por ejemplo `PREGUNTA: CP001: faltan el usuario y la clave. | El paso 3 pide RUN y inicio de sesión externo y la configuración no los tiene. ¿Los agregas como portal.usuario y portal.clave?`';
+const REGLA_PREGUNTA = 'Resuelve tú lo que sea del equipo o del código (imports, tipos, localizadores, esperas, nombres parecidos de botones). Si algo no está instalado o `npx` falla, no preguntes ni lo instales: escribe la prueba y termina, Runly instala lo que falte. Pregunta solo por lo que únicamente tiene la persona (credenciales, datos de prueba, la URL, permisos) o si el sistema no tiene lo que pide el Excel, y solo si ya lo buscaste en el sistema, en las claves configuradas, en el Excel completo y en los documentos del requerimiento. En esos casos, no adivines: saca una captura con browser_take_screenshot (sin filename: no guardes capturas ni otros archivos sueltos en el proyecto) si estás mirando el sistema y termina con una sola línea `PREGUNTA: resumen | detalle`. El resumen es el caso y el problema en 12 palabras como máximo, sin rutas, direcciones ni explicaciones. El detalle son dos frases cortas: qué falta o qué ves y qué propones. Por ejemplo `PREGUNTA: CP001: faltan el usuario y la clave. | El paso 3 pide RUN y inicio de sesión externo y la configuración no los tiene. ¿Los agregas como portal.usuario y portal.clave?`';
 const AHORRO = 'Gasta pocas peticiones: pide juntas las herramientas que no dependen entre sí, llena los formularios con browser_fill_form en una sola llamada y escribe todos los archivos en la misma respuesta. No releas lo que acabas de escribir ni vuelvas a mirar una pantalla que ya viste.';
-const FALTAN_DATOS = 'Antes de usar cualquier herramienta, compara lo que pide el caso (usuario, clave, RUN u otro dato) con las claves de configuración, los datos de entrada y las indicaciones del usuario. Si falta un dato sin el que no se puede terminar, o las claves que hay son de otro sistema, responde solo con la PREGUNTA, sin explorar ni escribir. Nunca inventes nombres de claves ni escribas código a la espera de datos. Si el caso prueba un rechazo (clave o dato erróneo a propósito), ese valor no es secreto ni falta: usa el del caso o inventa uno claramente inválido y escríbelo en la prueba.';
+const FALTAN_DATOS = 'Antes de usar el navegador o escribir, compara lo que pide el caso (usuario, clave, RUN u otro dato) con las claves de configuración, los datos de entrada, el Excel completo y las indicaciones del usuario. Si falta un dato sin el que no se puede terminar, o las claves que hay son de otro sistema, responde solo con la PREGUNTA, sin explorar ni escribir. Nunca inventes nombres de claves ni escribas código a la espera de datos. Si el caso prueba un rechazo (clave o dato erróneo a propósito), ese valor no es secreto ni falta: usa el del caso o inventa uno claramente inválido y escríbelo en la prueba.';
 
 function instruccion(caso: DatosCaso, rutaFeature: string, modulo: string, requerimiento: string): string {
   return [
@@ -266,10 +270,10 @@ function instruccion(caso: DatosCaso, rutaFeature: string, modulo: string, reque
     `Resultado esperado:\n${caso.esperado || '(sin resultado)'}`,
     ...(caso.datos ? [
       `Datos de entrada (úsalos, no los preguntes):\n${caso.datos}`,
-      'Si los datos traen usuario y clave, guárdalos en src/resources/config.local.properties (qa.usuario y qa.clave, o claves nuevas con el mismo prefijo) y léelos con get(); nunca en el código ni en el .feature. Los demás datos (RUT, montos, archivos) van en el escenario.',
+      'Si los datos traen usuario y clave, úsalos para entrar y escríbelos como clave=valor en target/runly/claves-nuevas.properties (qa.usuario y qa.clave, o nombres con el mismo prefijo): Runly los agrega a config.local.properties. En el código léelos con get(); nunca los pongas en el código ni en el .feature. Los demás datos (RUT, montos, archivos) van en el escenario.',
     ] : []),
     `Steps en src/steps/${requerimiento}/${modulo}/ y página en src/pages/${requerimiento}/${modulo}/, registrada en src/support/fixtures.ts. Reutiliza los pasos y páginas que ya existen.`,
-    'Antes de escribir, recorre el caso en el sistema con el MCP de Playwright (browser_navigate, browser_snapshot, browser_click, browser_type, browser_file_upload) siguiendo los pasos y datos del Excel, y anota el rol y el texto real de cada elemento. Usa browser_snapshot para mirar (no capturas). Después escribe feature, steps y page de una vez con esos localizadores. URL en app.url de src/resources/config.properties; el usuario y la clave en src/resources/config.local.properties, que nunca se copian al código.',
+    'Antes de escribir, recorre el caso en el sistema con el MCP de Playwright (browser_navigate, browser_snapshot, browser_click, browser_type, browser_file_upload) siguiendo los pasos y datos del Excel, y anota el rol y el texto real de cada elemento. Usa browser_snapshot para mirar (no capturas). Después escribe feature, steps y page de una vez con esos localizadores. URL en app.url de src/resources/config.properties. El usuario y la clave nunca se copian al código.',
     ...documentosDelRequerimiento(requerimiento),
     ...instruccionDeReglas(),
     'Al terminar corre `npx bddgen` para comprobar que no falte ningún paso. No ejecutes las pruebas: las ejecuta el Automatizador. Termina con una línea corta de lo que hiciste.',
@@ -285,8 +289,9 @@ function instruccionDeArreglo(caso: DatosCaso & { escenarios: Array<{ rutaFeatur
   return [
     `La prueba del caso ${caso.id} del requerimiento ${requerimiento} (${caso.nombre}) falló al ejecutarla${escenario ? `. Escenario: ${escenario.rutaFeature}` : ''}.`,
     ...(escenario?.error ? [`Error:\n${escenario.error.slice(0, 2000)}`] : []),
+    `Caso del Excel. Pasos:\n${caso.pasos || '(sin pasos)'}\nResultado esperado:\n${caso.esperado || '(sin resultado)'}${caso.datos ? `\nDatos de entrada (úsalos, no los preguntes):\n${caso.datos}` : ''}`,
     `El usuario te pide para arreglarlo: ${arreglo}`,
-    'Hazlo. Si es algo del sistema (borrar o cambiar datos, dejar la pantalla lista), busca cómo se hace en los documentos del requerimiento y hazlo tú en el sistema con el MCP de Playwright, tocando solo lo que pide. La URL está en app.url de src/resources/config.properties y el usuario y la clave en src/resources/config.local.properties. Si el problema volvería a pasar en la próxima ejecución, deja además que la prueba lo resuelva sola. Si es del código, corrígelo. No ejecutes las pruebas: las ejecuta Runly. Termina con una línea corta de lo que hiciste.',
+    'Hazlo. Si es algo del sistema (borrar o cambiar datos, dejar la pantalla lista), busca cómo se hace en los documentos del requerimiento y hazlo tú en el sistema con el MCP de Playwright, tocando solo lo que pide. La URL está en app.url de src/resources/config.properties. Si el problema volvería a pasar en la próxima ejecución, deja además que la prueba lo resuelva sola. Si es del código, corrígelo. No ejecutes las pruebas: las ejecuta Runly. Termina con una línea corta de lo que hiciste.',
   ];
 }
 
@@ -322,6 +327,27 @@ function registrarArchivo(caso: CasoAutomatizado, nombre: string, entrada: any):
   }
   actual.codigo = [...(actual.codigo ?? []).filter((anterior) => anterior.ruta !== relativa), { ruta: relativa, texto: texto.slice(0, 4000) }].slice(-6);
   avisos.emit('evento', { tipo: 'automatizacion-codigo', ruta: relativa, nuevo: nombre === 'Write' && !previo, texto: texto.slice(0, 4000), caso: caso.id });
+}
+
+function planEnTexto(requerimiento: string): string {
+  const excel = excelDelRequerimiento(requerimiento);
+  if (!excel) return '';
+  const destino = path.join(carpetaPrivada(RAIZ, 'plan'), `${requerimiento}.txt`);
+  fs.writeFileSync(destino, textoDeHojas(excel), 'utf-8');
+  return path.relative(RAIZ, destino).replace(/\\/g, '/');
+}
+
+function mostrarArchivosDelCaso(id: string, rutas: string[]): void {
+  if (!actual) return;
+  const propias = [...rutas, ...actual.archivos.filter((tocado) => tocado.caso === id).map((tocado) => tocado.ruta)];
+  for (const relativa of [...new Set(propias)].filter((ruta) => /\.(feature|[cm]?[jt]sx?|java|py|cs)$/.test(ruta)).slice(-6)) {
+    const completa = path.resolve(RAIZ, relativa);
+    if (!completa.startsWith(path.resolve(RAIZ) + path.sep) || !fs.existsSync(completa)) continue;
+    const texto = fs.readFileSync(completa, 'utf-8').slice(0, 4000);
+    actual.codigo = [...(actual.codigo ?? []).filter((anterior) => anterior.ruta !== relativa), { ruta: relativa, texto }].slice(-6);
+    avisos.emit('evento', { tipo: 'automatizacion-codigo', ruta: relativa, nuevo: false, texto, caso: id });
+  }
+  guardar();
 }
 
 function guardarImagen(caso: CasoAutomatizado, contenido: any[]): string | null {
@@ -469,9 +495,10 @@ function probar(id: string, comandoPruebas?: string[]): Promise<{ paso: boolean;
       resolver({ paso: codigo === 0 && !vacia, salida, fallido: fallido ? { numero: fallido.numero, titulo: fallido.titulo, captura: fallido.captura } : null, pasos });
     });
     const perfil = perfilExistente();
+    agregarClavesNuevas(RAIZ);
     if (!perfil) ejecutar(['--tags', tagsDelCaso(id)], comandoPruebas, { [EN_VIVO]: modoVivo });
     else if (comandoPruebas) ejecutar([], comandoPruebas);
-    else ejecutar([], [lineaDePrueba(perfil, id, RAIZ, actual?.requerimiento)], { PLAYWRIGHT_HTML_OUTPUT_DIR: carpetaDelReporte(id), PLAYWRIGHT_HTML_OPEN: 'never' }, true);
+    else ejecutar([], [lineaDePrueba(perfil, id, RAIZ, actual?.requerimiento)], { PLAYWRIGHT_HTML_OUTPUT_DIR: carpetaDelReporte(id), PLAYWRIGHT_HTML_OPEN: 'never', ...entornoEnVivo() }, true);
   });
 }
 
@@ -501,7 +528,7 @@ function argumentosDeClaude(modelo: string, arreglo?: string): string[] {
   const argumentos = ['-p', '--output-format', 'stream-json', '--verbose', '--model', modelo, '--permission-mode', 'acceptEdits',
     '--setting-sources', 'project', '--disable-slash-commands', '--tools', HERRAMIENTAS.join(','), '--allowedTools', (perfilExistente() ? PERMITIDAS_EXISTENTE : PERMITIDAS).join(','),
     '--disallowedTools', [...sinUso, ...VEDADOS, ...PROTEGIDOS, 'Yield'].join(',')];
-  return [...argumentos, '--strict-mcp-config', '--mcp-config', mcpEnVivo ?? configuracionMcp()];
+  return [...argumentos, '--strict-mcp-config', '--mcp-config', mcpEnVivo ?? configuracionMcp(undefined, acceso?.ruta)];
 }
 
 function devolverALaCola(caso: CasoAutomatizado): void {
@@ -671,6 +698,8 @@ export async function automatizar(opciones: Opciones): Promise<Automatizacion> {
     modulo: opciones.modulo,
     casos: elegidos.map((caso) => ({ id: caso.id, nombre: caso.nombre, estado: 'pendiente', intentos: 0, archivos: [], escalera: modelosPara(caso) })),
     archivos: mismo ? anterior.archivos : [],
+    codigo: mismo ? anterior.codigo : undefined,
+    pantalla: mismo ? anterior.pantalla : undefined,
     enCurso: true,
     actividad: 'Preparando',
     inicio: new Date().toISOString(),
@@ -688,11 +717,13 @@ export async function automatizar(opciones: Opciones): Promise<Automatizacion> {
   limpiarEnVivo();
   modoVivo = 'sin-ventana';
   if (!opciones.comandoAsistente && !opciones.comandoPruebas) await reparar('', RAIZ, contar);
+  acceso = escribirSecretos(RAIZ);
   const vivo = { navegador: opciones.comandoAsistente ? null : await prepararNavegador() };
   try {
     return await recorrer(opciones, elegidos, comando, vivo);
   } finally {
     mcpEnVivo = null;
+    fs.rmSync(acceso.ruta, { force: true });
     await vivo.navegador?.cerrar();
   }
 }
@@ -723,7 +754,7 @@ async function abrirParaUsar(): Promise<{ pausado: boolean }> {
 async function prepararNavegador(): Promise<NavegadorDeClaude | null> {
   try {
     const navegador = await abrirNavegadorDeClaude(modoVivo, perfilExistente()?.url);
-    mcpEnVivo = configuracionMcp(navegador.endpoint);
+    mcpEnVivo = configuracionMcp(navegador.endpoint, acceso?.ruta);
     return navegador;
   } catch {
     return null;
@@ -838,7 +869,9 @@ async function recorrer(opciones: Opciones, elegidos: ReturnType<typeof casosCon
         ? [...instruccionExistente(perfil, datos, opciones.requerimiento), mapaDelProyecto(RAIZ, perfil), ...documentosDelRequerimiento(opciones.requerimiento), ...instruccionDeReglas(), AHORRO, FALTAN_DATOS, REGLA_PREGUNTA, ...notasPendientes()].join('\n\n')
         : instruccion(datos, rutaDelEscenario(datos, opciones), opciones.modulo, opciones.requerimiento)) + ayuda
         + instruccionDeContinuar(opciones.requerimiento, caso.id).map((texto) => `\n\n${texto}`).join('');
-      const motivo = await trabajarCaso(caso, pedido, opciones, comando);
+      mostrarArchivosDelCaso(caso.id, [...datos.escenarios.map((escenario) => `src/features/${escenario.rutaFeature}`), ...((datos as { archivos?: string[] }).archivos ?? [])]);
+      const conAcceso = [pedido, ...instruccionDeAcceso(acceso?.nombres ?? [], planEnTexto(opciones.requerimiento))].join('\n\n');
+      const motivo = await trabajarCaso(caso, conAcceso, opciones, comando);
       if (motivo) {
         pausarPor(motivo, caso, cola, probarPrimero);
         continue;

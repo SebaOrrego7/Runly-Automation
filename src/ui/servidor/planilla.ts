@@ -277,6 +277,10 @@ export function urlsDeFilas(filas: Fila[]): string[] {
 
 const valorDeLaHoja = ({ casos, columnas }: CasosDeLaHoja): number => casos.length + (casos.length && columnas.id ? 100_000 : 0);
 
+export function textoDeHojas(excel: string): string {
+  return leerHojas(excel).map((hoja) => `# ${hoja.nombre}\n${hoja.leerFilas().map((fila) => fila.celdas.map(([columna, valor]) => `${columna}=${valor}`).join('\t')).join('\n')}`).join('\n\n').slice(0, 300_000);
+}
+
 export function casosDelExcel(excel: string, guardadas: Columnas = {}): CasosDeLaHoja & { archivo: string; hoja: string; urls: string[] } {
   let mejor: CasosDeLaHoja & { hoja: string } = { hoja: '', columnas: {}, encabezados: [], casos: [] };
   const filasDeTodas: Fila[] = [];
