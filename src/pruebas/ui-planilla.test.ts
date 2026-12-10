@@ -132,3 +132,28 @@ test('lee Acción y Resultado esperado cuando vienen como subtítulos', () => {
   assert.deepEqual(casos.map((caso) => caso.esperado), ['Se ve el inicio', 'Se cierra']);
   assert.deepEqual(casosDesdeHoja(filas, { filaInicio: '4' }).casos.map((caso) => caso.id), ['CP002']);
 });
+
+test('sin columna de ID numera los casos y junta las filas de pasos', () => {
+  const filas = [
+    { numero: 1, celdas: [['A', 'Nombre'], ['B', 'Pasos'], ['C', 'Resultado esperado']] as Array<[string, string]> },
+    { numero: 2, celdas: [['A', 'Entrar'], ['B', 'Abrir'], ['C', 'Ve el ingreso']] as Array<[string, string]> },
+    { numero: 3, celdas: [['B', 'Ingresar']] as Array<[string, string]> },
+    { numero: 4, celdas: [['A', 'Salir'], ['B', 'Cerrar']] as Array<[string, string]> },
+  ];
+
+  assert.deepEqual(casosDesdeHoja(filas).casos, [
+    { id: 'CP001', nombre: 'Entrar', pasos: 'Abrir\nIngresar', esperado: 'Ve el ingreso' },
+    { id: 'CP002', nombre: 'Salir', pasos: 'Cerrar', esperado: '' },
+  ]);
+});
+
+test('con encabezados desconocidos basta elegir las columnas, y se puede quitar el ID detectado', () => {
+  const filas = [
+    { numero: 1, celdas: [['A', 'Que probar'], ['B', 'Como']] as Array<[string, string]> },
+    { numero: 2, celdas: [['A', 'Entrar al sitio'], ['B', 'abrir']] as Array<[string, string]> },
+  ];
+
+  assert.deepEqual(casosDesdeHoja(filas).casos, []);
+  assert.deepEqual(casosDesdeHoja(filas, { nombre: 'A', pasos: 'B' }).casos, [{ id: 'CP001', nombre: 'Entrar al sitio', pasos: 'abrir', esperado: '' }]);
+  assert.deepEqual(casosDesdeHoja([{ numero: 1, celdas: [['A', 'ID'], ['B', 'Nombre']] }, { numero: 2, celdas: [['A', 'sin numero'], ['B', 'Entrar']] }], { id: '' }).casos.map((item) => item.id), ['CP001']);
+});

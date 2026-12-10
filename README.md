@@ -32,7 +32,7 @@ Para actualizar:
    - **Ya existe, con Playwright:** confirmas cómo está armado (se rellena solo) y Claude escribe igual, sin
      reescribir tu código. La evidencia es el reporte de Playwright.
    - **Ya existe, sin Playwright:** crea la plantilla en la carpeta `automatizacion`.
-2. **Sube el Excel.** Cualquier nombre sirve. Puedes agregar documentos de apoyo (manuales, datos, usuarios).
+2. **Sube el Excel o un CSV.** Cualquier nombre sirve. Puedes agregar documentos de apoyo (manuales, datos, usuarios).
 3. **Revisa columnas.** Confirma cuál es el ID, el nombre, los pasos y el resultado esperado, y las reglas que Claude
    debe cumplir.
 4. **Escenarios.** Escribe los escenarios o pídele a Claude que los automatice. Claude recorre los casos de uno

@@ -56,7 +56,44 @@ function atributo(etiqueta: string, nombre: string): string {
   return decodificar(new RegExp(`\\b${nombre}="([^"]*)"`).exec(etiqueta)?.[1] ?? '');
 }
 
+function textoDelCsv(datos: Buffer): string {
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(datos);
+  } catch {
+    return new TextDecoder('windows-1252').decode(datos);
+  }
+}
+
+const letraDeColumna = (indice: number): string => (indice >= 26 ? letraDeColumna(Math.floor(indice / 26) - 1) : '') + String.fromCharCode(65 + (indice % 26));
+
+function filasDelCsv(texto: string): Fila[] {
+  const encabezado = texto.split(/\r?\n/, 1)[0].replace(/"[^"]*"/g, '');
+  const separador = [';', '\t', ','].sort((uno, otro) => encabezado.split(otro).length - encabezado.split(uno).length)[0];
+  const registros: string[][] = [[]];
+  let valor = '';
+  let entreComillas = false;
+  for (let posicion = 0; posicion < texto.length; posicion++) {
+    const letra = texto[posicion];
+    if (entreComillas) {
+      if (letra !== '"') valor += letra;
+      else if (texto[posicion + 1] === '"') valor += texto[++posicion];
+      else entreComillas = false;
+    } else if (letra === '"' && !valor) entreComillas = true;
+    else if (letra === separador || letra === '\n') {
+      registros[registros.length - 1].push(valor);
+      valor = '';
+      if (letra === '\n') registros.push([]);
+    } else if (letra !== '\r') valor += letra;
+  }
+  registros[registros.length - 1].push(valor);
+  return registros.map((registro, indice) => ({
+    numero: indice + 1,
+    celdas: registro.map((celda, columna): [string, string] => [letraDeColumna(columna), celda.replace(/\r\n/g, '\n').trim()]).filter(([, celda]) => celda !== ''),
+  })).filter((fila) => fila.celdas.length > 0);
+}
+
 export function leerHojas(ruta: string): Hoja[] {
+  if (/\.csv$/i.test(ruta)) return [{ nombre: 'Casos', leerFilas: () => filasDelCsv(textoDelCsv(fs.readFileSync(ruta))) }];
   const archivos = descomprimir(ruta);
   const leer = (nombre: string): string => archivos.get(nombre)?.() ?? '';
   const compartidos = [...leer('xl/sharedStrings.xml').matchAll(/<si>([\s\S]*?)<\/si>/g)]

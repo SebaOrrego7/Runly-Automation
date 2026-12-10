@@ -1266,7 +1266,41 @@ function textoDe(xml2) {
 function atributo(etiqueta, nombre) {
   return decodificar2(new RegExp(`\\b${nombre}="([^"]*)"`).exec(etiqueta)?.[1] ?? "");
 }
+function textoDelCsv(datos) {
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(datos);
+  } catch {
+    return new TextDecoder("windows-1252").decode(datos);
+  }
+}
+var letraDeColumna = (indice) => (indice >= 26 ? letraDeColumna(Math.floor(indice / 26) - 1) : "") + String.fromCharCode(65 + indice % 26);
+function filasDelCsv(texto) {
+  const encabezado = texto.split(/\r?\n/, 1)[0].replace(/"[^"]*"/g, "");
+  const separador = [";", "	", ","].sort((uno, otro) => encabezado.split(otro).length - encabezado.split(uno).length)[0];
+  const registros = [[]];
+  let valor = "";
+  let entreComillas = false;
+  for (let posicion = 0; posicion < texto.length; posicion++) {
+    const letra = texto[posicion];
+    if (entreComillas) {
+      if (letra !== '"') valor += letra;
+      else if (texto[posicion + 1] === '"') valor += texto[++posicion];
+      else entreComillas = false;
+    } else if (letra === '"' && !valor) entreComillas = true;
+    else if (letra === separador || letra === "\n") {
+      registros[registros.length - 1].push(valor);
+      valor = "";
+      if (letra === "\n") registros.push([]);
+    } else if (letra !== "\r") valor += letra;
+  }
+  registros[registros.length - 1].push(valor);
+  return registros.map((registro2, indice) => ({
+    numero: indice + 1,
+    celdas: registro2.map((celda, columna2) => [letraDeColumna(columna2), celda.replace(/\r\n/g, "\n").trim()]).filter(([, celda]) => celda !== "")
+  })).filter((fila) => fila.celdas.length > 0);
+}
 function leerHojas(ruta) {
+  if (/\.csv$/i.test(ruta)) return [{ nombre: "Casos", leerFilas: () => filasDelCsv(textoDelCsv(fs9.readFileSync(ruta))) }];
   const archivos2 = descomprimir(ruta);
   const leer4 = (nombre) => archivos2.get(nombre)?.() ?? "";
   const compartidos = [...leer4("xl/sharedStrings.xml").matchAll(/<si>([\s\S]*?)<\/si>/g)].map((coincidencia) => textoDe(coincidencia[1]));
@@ -1618,7 +1652,7 @@ var path13 = __toESM(require("node:path"));
 var ARCHIVO_COLUMNAS = "columnas.json";
 var ARCHIVO_CASOS = "casos.json";
 var ARCHIVO_PISTAS = "pistas.json";
-var EXTENSIONES_EXCEL = [".xlsx", ".xlsm"];
+var EXTENSIONES_EXCEL = [".xlsx", ".xlsm", ".csv"];
 function requerimientoDelNombre(nombreArchivo) {
   const nombre = path13.parse(path13.basename(nombreArchivo)).name;
   const codigo = /(?<![A-Za-z])R\d+/i.exec(nombre)?.[0];
@@ -1694,20 +1728,29 @@ function casosDesdeHoja(filas, guardadas = {}) {
       indiceEncabezado = indice;
     }
   });
+  if (indiceEncabezado < 0) {
+    filas.forEach((fila, indice) => {
+      if (indiceEncabezado >= 0 || inicio && fila.numero >= inicio) return;
+      const detectadas2 = detectarColumnas(fila.celdas);
+      if (detectadas2.pasos && (detectadas2.nombre || detectadas2.esperado)) indiceEncabezado = indice;
+    });
+  }
   const cabecera = indiceEncabezado >= 0 ? conSubencabezado(filas, indiceEncabezado) : void 0;
   const detectadas = cabecera ? detectarColumnas(cabecera.celdas) : {};
   const columnas = { ...detectadas, ...guardadas };
   const encabezados = cabecera?.celdas ?? filas[0]?.celdas ?? [];
-  if (!columnas.id) return { columnas, encabezados, casos: [] };
+  const sinId = !columnas.id;
+  if (sinId && !(columnas.nombre || columnas.pasos)) return { columnas, encabezados, casos: [] };
   const columnaNumero = encabezados.find(([, texto]) => esNumeroDePaso(normalizar(texto)))?.[0];
   const casos = [];
-  const cuerpo = inicio ? filas.filter((fila) => fila.numero >= inicio) : filas.slice(indiceEncabezado + (cabecera?.altura ?? 1));
+  const cuerpo = inicio ? filas.filter((fila) => fila.numero >= inicio) : filas.slice(cabecera ? indiceEncabezado + cabecera.altura : sinId ? 1 : 0);
   for (const fila of cuerpo) {
     const id = valorDe(fila, columnas.id);
     const esTotal = fila.celdas.some(([, texto]) => /^(sub)?totale?s?\b/.test(normalizar(texto)));
     if (esTotal) break;
-    if (/\d/.test(id) && id.length <= 40) {
-      casos.push({ id: idDeCaso(id), nombre: valorDe(fila, columnas.nombre), pasos: "", esperado: "", listaPasos: [], listaEsperados: [], listaDatos: [] });
+    const empieza = sinId ? Boolean(valorDe(fila, columnas.nombre || columnas.pasos)) : /\d/.test(id) && id.length <= 40;
+    if (empieza) {
+      casos.push({ id: idDeCaso(sinId ? String(casos.length + 1) : id), nombre: valorDe(fila, columnas.nombre) || (sinId ? valorDe(fila, columnas.pasos).split("\n")[0].slice(0, 80) : ""), pasos: "", esperado: "", listaPasos: [], listaEsperados: [], listaDatos: [] });
     }
     const actual3 = casos.at(-1);
     if (!actual3) continue;
@@ -1779,6 +1822,7 @@ function urlsDeFilas(filas) {
   }
   return [...conteo.entries()].sort((primera, segunda) => segunda[1] - primera[1]).map(([url]) => url);
 }
+var valorDeLaHoja = ({ casos, columnas }) => casos.length + (casos.length && columnas.id ? 1e5 : 0);
 function casosDelExcel(excel2, guardadas = {}) {
   let mejor = { hoja: "", columnas: {}, encabezados: [], casos: [] };
   const filasDeTodas = [];
@@ -1786,7 +1830,7 @@ function casosDelExcel(excel2, guardadas = {}) {
     const filas = hoja.leerFilas();
     filasDeTodas.push(...filas);
     const resultado = casosDesdeHoja(filas, guardadas);
-    if (!mejor.hoja || resultado.casos.length > mejor.casos.length) mejor = { hoja: hoja.nombre, ...resultado };
+    if (!mejor.hoja || valorDeLaHoja(resultado) > valorDeLaHoja(mejor)) mejor = { hoja: hoja.nombre, ...resultado };
   }
   return { archivo: path13.basename(excel2), ...mejor, urls: urlsDeFilas(filasDeTodas) };
 }
@@ -1809,7 +1853,7 @@ function estadoDelCaso(caso, escenarios, resultados) {
 
 // src/ui/servidor/requerimientos.ts
 var CARPETA_PLANILLAS = path14.join(RAIZ, "planillas");
-var EXTENSIONES_EXCEL2 = [".xlsx", ".xlsm"];
+var EXTENSIONES_EXCEL2 = [".xlsx", ".xlsm", ".csv"];
 function nombresDeRequerimientos() {
   if (!fs12.existsSync(CARPETA_PLANILLAS)) return [];
   return fs12.readdirSync(CARPETA_PLANILLAS, { withFileTypes: true }).filter((entrada) => entrada.isDirectory() && !entrada.name.startsWith(".")).map((entrada) => entrada.name).sort();
@@ -1874,9 +1918,18 @@ function nombreDelArchivo(encabezado) {
     nombre = path14.basename(crudo);
   }
   if (!nombre || !EXTENSIONES_EXCEL2.includes(path14.extname(nombre).toLowerCase())) {
-    throw new ErrorDeUsuario("Solo se aceptan archivos Excel (.xlsx o .xlsm).");
+    throw new ErrorDeUsuario("Solo se aceptan archivos Excel (.xlsx o .xlsm) o CSV.");
   }
   return nombre;
+}
+function columnasLimpias(columnas) {
+  const limpias = {};
+  for (const campo of ["id", "nombre", "pasos", "esperado", "datos"]) {
+    const valor = columnas[campo];
+    if (valor === "" || valor && /^[A-Z]{1,3}$/.test(valor)) limpias[campo] = valor;
+  }
+  if (/^\d{1,5}$/.test(columnas.filaInicio ?? "")) limpias.filaInicio = columnas.filaInicio;
+  return limpias;
 }
 function registrarRequerimientos(enrutador) {
   enrutador.ruta("GET", "/api/requerimientos", (_pedido, res) => {
@@ -1925,14 +1978,14 @@ ${texto}`);
     }
     responderJson(res, 200, { creados: creados2 });
   });
+  enrutador.ruta("POST", "/api/requerimientos/:req/previa", async ({ parametros, req }, res) => {
+    const excel2 = excelDelRequerimiento(parametros.req);
+    if (!excel2) throw new ErrorDeUsuario("No hay un Excel ni un CSV en este plan.", 404);
+    const { casos, columnas } = casosDelExcel(excel2, columnasLimpias(await leerJson(req)));
+    responderJson(res, 200, { total: casos.length, casos: casos.slice(0, 50), columnas });
+  });
   enrutador.ruta("PUT", "/api/requerimientos/:req/columnas", async ({ parametros, req }, res) => {
-    const columnas = await leerJson(req);
-    const limpias = {};
-    for (const campo of ["id", "nombre", "pasos", "esperado", "datos"]) {
-      const valor = columnas[campo];
-      if (valor && /^[A-Z]{1,3}$/.test(valor)) limpias[campo] = valor;
-    }
-    if (/^\d{1,5}$/.test(columnas.filaInicio ?? "")) limpias.filaInicio = columnas.filaInicio;
+    const limpias = columnasLimpias(await leerJson(req));
     guardarColumnas(parametros.req, limpias);
     responderJson(res, 200, { columnas: limpias });
   });
@@ -2686,6 +2739,30 @@ ${lista}
 3. Escribe planillas/${requerimiento}/${ARCHIVO_CASOS} con este JSON: {"formato":"<id de la receta usada o creada>","casos":[{"id":"","nombre":"","pasos":"","esperado":"","datos":""}]}. En pasos y esperado, una l\xEDnea por paso, numerada ("1. ..."). Si el documento no trae c\xF3digos de caso, usa CP001, CP002...
 4. No modifiques nada m\xE1s. Responde solo "listo".`;
 }
+async function extraerCasos(requerimiento, nombre, leer4, comando) {
+  const carpeta2 = carpetaDelRequerimiento(requerimiento);
+  const destino = path19.join(carpeta2, ARCHIVO_CASOS);
+  fs16.rmSync(destino, { force: true });
+  const antes = listarFormatos();
+  await pedirAClaude(comando, instrucciones(path19.relative(RAIZ, leer4).replace(/\\/g, "/"), requerimiento, antes));
+  if (!fs16.existsSync(destino)) throw new ErrorDeUsuario("Claude no encontr\xF3 casos en el documento. Revisa que sean casos de prueba, o s\xFAbelo como Excel.", 422);
+  const datos = JSON.parse(fs16.readFileSync(destino, "utf-8"));
+  const casos = casosValidados(datos);
+  if (casos.length === 0) {
+    fs16.rmSync(destino, { force: true });
+    throw new ErrorDeUsuario("No se encontraron casos de prueba en el documento.", 422);
+  }
+  fs16.writeFileSync(destino, JSON.stringify({ origen: nombre, formato: datos.formato ?? "", casos }, null, 2));
+  const usado = listarFormatos().find((formato) => formato.id === datos.formato);
+  return {
+    requerimiento,
+    archivo: nombre,
+    origen: "documento",
+    total: casos.length,
+    casos,
+    formato: usado ? { id: usado.id, nombre: usado.nombre, nuevo: !antes.some((formato) => formato.id === usado.id) } : null
+  };
+}
 function registrarFormatos(enrutador) {
   enrutador.ruta("POST", "/api/requerimientos/subir-documento", async ({ req }, res) => {
     const crudo = req.headers["x-nombre-archivo"];
@@ -2706,27 +2783,18 @@ function registrarFormatos(enrutador) {
       leer4 = path19.join(carpeta2, `${path19.parse(nombre).name}.texto.txt`);
       fs16.writeFileSync(leer4, textoDeDocx(cuerpo), "utf-8");
     }
-    const destino = path19.join(carpeta2, ARCHIVO_CASOS);
-    fs16.rmSync(destino, { force: true });
-    const antes = listarFormatos();
-    await pedirAClaude(comando, instrucciones(path19.relative(RAIZ, leer4).replace(/\\/g, "/"), requerimiento, antes));
-    if (!fs16.existsSync(destino)) throw new ErrorDeUsuario("Claude no encontr\xF3 casos en el documento. Revisa que sean casos de prueba, o s\xFAbelo como Excel.", 422);
-    const datos = JSON.parse(fs16.readFileSync(destino, "utf-8"));
-    const casos = casosValidados(datos);
-    if (casos.length === 0) {
-      fs16.rmSync(destino, { force: true });
-      throw new ErrorDeUsuario("No se encontraron casos de prueba en el documento.", 422);
-    }
-    fs16.writeFileSync(destino, JSON.stringify({ origen: nombre, formato: datos.formato ?? "", casos }, null, 2));
-    const usado = listarFormatos().find((formato) => formato.id === datos.formato);
-    responderJson(res, 200, {
-      requerimiento,
-      archivo: nombre,
-      origen: "documento",
-      total: casos.length,
-      casos,
-      formato: usado ? { id: usado.id, nombre: usado.nombre, nuevo: !antes.some((formato) => formato.id === usado.id) } : null
-    });
+    responderJson(res, 200, await extraerCasos(requerimiento, nombre, leer4, comando));
+  });
+  enrutador.ruta("POST", "/api/requerimientos/:req/leer-con-claude", async ({ parametros }, res) => {
+    const excel2 = excelDelRequerimiento(parametros.req);
+    if (!excel2) throw new ErrorDeUsuario("No hay un Excel ni un CSV en este plan.", 404);
+    const comando = comandoClaude();
+    if (!comando) throw new ErrorDeUsuario("Para esto hace falta Claude y no est\xE1 instalado en este equipo.", 409, { necesitaClaude: true });
+    const texto = leerHojas(excel2).map((hoja) => `# ${hoja.nombre}
+${hoja.leerFilas().map((fila) => fila.celdas.map(([columna2, valor]) => `${columna2}=${valor}`).join("	")).join("\n")}`).join("\n\n");
+    const leer4 = path19.join(path19.dirname(excel2), `${path19.parse(excel2).name}.texto.txt`);
+    fs16.writeFileSync(leer4, texto.slice(0, 3e5), "utf-8");
+    responderJson(res, 200, await extraerCasos(parametros.req, path19.basename(excel2), leer4, comando));
   });
 }
 

@@ -5,7 +5,7 @@ import { cargarCatalogo } from './catalogo';
 import { CARPETA_FEATURES, escenariosEnDisco, leerEstado } from './escenarios';
 import { estadosDeCasos, perfilExistente } from './existente';
 import { guardarPerfil } from './perfil';
-import {
+import { excelDelRequerimiento, casosDelExcel,
   ARCHIVO_COLUMNAS, carpetaDelRequerimiento, claveEscenario, type Columnas, estadoDelCaso, type EstadoCaso, guardarColumnas, guardarPista, leerCasos, leerPistas,
   nombreLegible, requerimientoDelNombre,
 } from './planilla';
@@ -13,7 +13,7 @@ import { nuevoEscenarioDesdeCaso } from './gherkin';
 import { type Enrutador, ErrorDeUsuario, leerCuerpo, leerJson, responderJson } from './rutas';
 
 const CARPETA_PLANILLAS = path.join(RAIZ, 'planillas');
-const EXTENSIONES_EXCEL = ['.xlsx', '.xlsm'];
+const EXTENSIONES_EXCEL = ['.xlsx', '.xlsm', '.csv'];
 
 function nombresDeRequerimientos(): string[] {
   if (!fs.existsSync(CARPETA_PLANILLAS)) return [];
@@ -86,9 +86,19 @@ function nombreDelArchivo(encabezado: string | string[] | undefined): string {
     nombre = path.basename(crudo);
   }
   if (!nombre || !EXTENSIONES_EXCEL.includes(path.extname(nombre).toLowerCase())) {
-    throw new ErrorDeUsuario('Solo se aceptan archivos Excel (.xlsx o .xlsm).');
+    throw new ErrorDeUsuario('Solo se aceptan archivos Excel (.xlsx o .xlsm) o CSV.');
   }
   return nombre;
+}
+
+function columnasLimpias(columnas: Columnas): Columnas {
+  const limpias: Columnas = {};
+  for (const campo of ['id', 'nombre', 'pasos', 'esperado', 'datos'] as const) {
+    const valor = columnas[campo];
+    if (valor === '' || (valor && /^[A-Z]{1,3}$/.test(valor))) limpias[campo] = valor;
+  }
+  if (/^\d{1,5}$/.test(columnas.filaInicio ?? '')) limpias.filaInicio = columnas.filaInicio;
+  return limpias;
 }
 
 export function registrarRequerimientos(enrutador: Enrutador): void {
@@ -142,14 +152,15 @@ export function registrarRequerimientos(enrutador: Enrutador): void {
     responderJson(res, 200, { creados });
   });
 
+  enrutador.ruta('POST', '/api/requerimientos/:req/previa', async ({ parametros, req }, res) => {
+    const excel = excelDelRequerimiento(parametros.req);
+    if (!excel) throw new ErrorDeUsuario('No hay un Excel ni un CSV en este plan.', 404);
+    const { casos, columnas } = casosDelExcel(excel, columnasLimpias(await leerJson<Columnas>(req)));
+    responderJson(res, 200, { total: casos.length, casos: casos.slice(0, 50), columnas });
+  });
+
   enrutador.ruta('PUT', '/api/requerimientos/:req/columnas', async ({ parametros, req }, res) => {
-    const columnas = await leerJson<Columnas>(req);
-    const limpias: Columnas = {};
-    for (const campo of ['id', 'nombre', 'pasos', 'esperado', 'datos'] as const) {
-      const valor = columnas[campo];
-      if (valor && /^[A-Z]{1,3}$/.test(valor)) limpias[campo] = valor;
-    }
-    if (/^\d{1,5}$/.test(columnas.filaInicio ?? '')) limpias.filaInicio = columnas.filaInicio;
+    const limpias = columnasLimpias(await leerJson<Columnas>(req));
     guardarColumnas(parametros.req, limpias);
     responderJson(res, 200, { columnas: limpias });
   });

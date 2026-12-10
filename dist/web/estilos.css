@@ -1800,3 +1800,9 @@ a.opcion-menu { text-decoration: none; color: inherit; }
 .campo-busca button.cerca-3 { color: #ff5b7e; }
 .campo-busca button.con-bug { color: #ff5b7e; border-color: var(--falla-borde); }
 .campo-busca svg { inline-size: 65%; block-size: 65%; }
+
+.previa-columnas { display: grid; gap: 10px; text-align: start; }
+.previa-columnas .sin-casos { display: flex; gap: 8px; margin: 0; padding: 10px 14px; border: 1px solid var(--pendiente); border-radius: var(--radio); background: var(--pendiente-fondo); color: var(--pendiente-texto); }
+.previa-columnas [hidden], .aviso-sin-esperado[hidden] { display: none; }
+.previa-columnas svg { flex: none; inline-size: 16px; block-size: 16px; }
+.previa-columnas > button { justify-self: start; display: inline-flex; align-items: center; gap: 6px; }

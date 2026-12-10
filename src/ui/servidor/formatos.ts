@@ -1,10 +1,10 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { entradasZip } from '../../../plantilla/src/utilidades/xlsx';
+import { entradasZip, leerHojas } from '../../../plantilla/src/utilidades/xlsx';
 import { RAIZ } from './archivos';
 import { comandoClaude } from './asistente';
 import { llamarAClaude } from './claude';
-import { ARCHIVO_CASOS, carpetaDelRequerimiento, type CasoExcel, requerimientoDelNombre } from './planilla';
+import { ARCHIVO_CASOS, carpetaDelRequerimiento, type CasoExcel, excelDelRequerimiento, requerimientoDelNombre } from './planilla';
 import { type Enrutador, ErrorDeUsuario, leerCuerpo, responderJson } from './rutas';
 
 export const EXTENSIONES_DOCUMENTO = ['.pdf', '.docx', '.csv', '.md', '.txt', '.json', '.html', '.png', '.jpg', '.jpeg'];
@@ -74,6 +74,27 @@ ${lista}
 4. No modifiques nada más. Responde solo "listo".`;
 }
 
+async function extraerCasos(requerimiento: string, nombre: string, leer: string, comando: string[]) {
+  const carpeta = carpetaDelRequerimiento(requerimiento);
+  const destino = path.join(carpeta, ARCHIVO_CASOS);
+  fs.rmSync(destino, { force: true });
+  const antes = listarFormatos();
+  await pedirAClaude(comando, instrucciones(path.relative(RAIZ, leer).replace(/\\/g, '/'), requerimiento, antes));
+  if (!fs.existsSync(destino)) throw new ErrorDeUsuario('Claude no encontró casos en el documento. Revisa que sean casos de prueba, o súbelo como Excel.', 422);
+  const datos = JSON.parse(fs.readFileSync(destino, 'utf-8')) as { formato?: string };
+  const casos = casosValidados(datos);
+  if (casos.length === 0) {
+    fs.rmSync(destino, { force: true });
+    throw new ErrorDeUsuario('No se encontraron casos de prueba en el documento.', 422);
+  }
+  fs.writeFileSync(destino, JSON.stringify({ origen: nombre, formato: datos.formato ?? '', casos }, null, 2));
+  const usado = listarFormatos().find((formato) => formato.id === datos.formato);
+  return {
+    requerimiento, archivo: nombre, origen: 'documento', total: casos.length, casos,
+    formato: usado ? { id: usado.id, nombre: usado.nombre, nuevo: !antes.some((formato) => formato.id === usado.id) } : null,
+  };
+}
+
 export function registrarFormatos(enrutador: Enrutador): void {
   enrutador.ruta('POST', '/api/requerimientos/subir-documento', async ({ req }, res) => {
     const crudo = req.headers['x-nombre-archivo'];
@@ -94,22 +115,17 @@ export function registrarFormatos(enrutador: Enrutador): void {
       leer = path.join(carpeta, `${path.parse(nombre).name}.texto.txt`);
       fs.writeFileSync(leer, textoDeDocx(cuerpo), 'utf-8');
     }
-    const destino = path.join(carpeta, ARCHIVO_CASOS);
-    fs.rmSync(destino, { force: true });
-    const antes = listarFormatos();
-    await pedirAClaude(comando, instrucciones(path.relative(RAIZ, leer).replace(/\\/g, '/'), requerimiento, antes));
-    if (!fs.existsSync(destino)) throw new ErrorDeUsuario('Claude no encontró casos en el documento. Revisa que sean casos de prueba, o súbelo como Excel.', 422);
-    const datos = JSON.parse(fs.readFileSync(destino, 'utf-8')) as { formato?: string };
-    const casos = casosValidados(datos);
-    if (casos.length === 0) {
-      fs.rmSync(destino, { force: true });
-      throw new ErrorDeUsuario('No se encontraron casos de prueba en el documento.', 422);
-    }
-    fs.writeFileSync(destino, JSON.stringify({ origen: nombre, formato: datos.formato ?? '', casos }, null, 2));
-    const usado = listarFormatos().find((formato) => formato.id === datos.formato);
-    responderJson(res, 200, {
-      requerimiento, archivo: nombre, origen: 'documento', total: casos.length, casos,
-      formato: usado ? { id: usado.id, nombre: usado.nombre, nuevo: !antes.some((formato) => formato.id === usado.id) } : null,
-    });
+    responderJson(res, 200, await extraerCasos(requerimiento, nombre, leer, comando));
+  });
+
+  enrutador.ruta('POST', '/api/requerimientos/:req/leer-con-claude', async ({ parametros }, res) => {
+    const excel = excelDelRequerimiento(parametros.req);
+    if (!excel) throw new ErrorDeUsuario('No hay un Excel ni un CSV en este plan.', 404);
+    const comando = comandoClaude();
+    if (!comando) throw new ErrorDeUsuario('Para esto hace falta Claude y no está instalado en este equipo.', 409, { necesitaClaude: true });
+    const texto = leerHojas(excel).map((hoja) => `# ${hoja.nombre}\n${hoja.leerFilas().map((fila) => fila.celdas.map(([columna, valor]) => `${columna}=${valor}`).join('\t')).join('\n')}`).join('\n\n');
+    const leer = path.join(path.dirname(excel), `${path.parse(excel).name}.texto.txt`);
+    fs.writeFileSync(leer, texto.slice(0, 300_000), 'utf-8');
+    responderJson(res, 200, await extraerCasos(parametros.req, path.basename(excel), leer, comando));
   });
 }

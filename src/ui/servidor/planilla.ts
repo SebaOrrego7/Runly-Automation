@@ -45,7 +45,7 @@ export type EstadoCaso = 'sin escenario' | 'falta automatizar' | 'sin ejecutar' 
 export const ARCHIVO_COLUMNAS = 'columnas.json';
 export const ARCHIVO_CASOS = 'casos.json';
 const ARCHIVO_PISTAS = 'pistas.json';
-const EXTENSIONES_EXCEL = ['.xlsx', '.xlsm'];
+const EXTENSIONES_EXCEL = ['.xlsx', '.xlsm', '.csv'];
 
 export function requerimientoDelNombre(nombreArchivo: string): string {
   const nombre = path.parse(path.basename(nombreArchivo)).name;
@@ -153,20 +153,29 @@ export function casosDesdeHoja(filas: Fila[], guardadas: Columnas = {}): CasosDe
       indiceEncabezado = indice;
     }
   });
+  if (indiceEncabezado < 0) {
+    filas.forEach((fila, indice) => {
+      if (indiceEncabezado >= 0 || (inicio && fila.numero >= inicio)) return;
+      const detectadas = detectarColumnas(fila.celdas);
+      if (detectadas.pasos && (detectadas.nombre || detectadas.esperado)) indiceEncabezado = indice;
+    });
+  }
   const cabecera = indiceEncabezado >= 0 ? conSubencabezado(filas, indiceEncabezado) : undefined;
   const detectadas = cabecera ? detectarColumnas(cabecera.celdas) : {};
   const columnas: Columnas = { ...detectadas, ...guardadas };
   const encabezados = cabecera?.celdas ?? filas[0]?.celdas ?? [];
-  if (!columnas.id) return { columnas, encabezados, casos: [] };
+  const sinId = !columnas.id;
+  if (sinId && !(columnas.nombre || columnas.pasos)) return { columnas, encabezados, casos: [] };
   const columnaNumero = encabezados.find(([, texto]) => esNumeroDePaso(normalizar(texto)))?.[0];
   const casos: Array<CasoExcel & { listaPasos: string[]; listaEsperados: string[]; listaDatos: string[] }> = [];
-  const cuerpo = inicio ? filas.filter((fila) => fila.numero >= inicio) : filas.slice(indiceEncabezado + (cabecera?.altura ?? 1));
+  const cuerpo = inicio ? filas.filter((fila) => fila.numero >= inicio) : filas.slice(cabecera ? indiceEncabezado + cabecera.altura : sinId ? 1 : 0);
   for (const fila of cuerpo) {
     const id = valorDe(fila, columnas.id);
     const esTotal = fila.celdas.some(([, texto]) => /^(sub)?totale?s?\b/.test(normalizar(texto)));
     if (esTotal) break;
-    if (/\d/.test(id) && id.length <= 40) {
-      casos.push({ id: idDeCaso(id), nombre: valorDe(fila, columnas.nombre), pasos: '', esperado: '', listaPasos: [], listaEsperados: [], listaDatos: [] });
+    const empieza = sinId ? Boolean(valorDe(fila, columnas.nombre || columnas.pasos)) : /\d/.test(id) && id.length <= 40;
+    if (empieza) {
+      casos.push({ id: idDeCaso(sinId ? String(casos.length + 1) : id), nombre: valorDe(fila, columnas.nombre) || (sinId ? valorDe(fila, columnas.pasos).split('\n')[0].slice(0, 80) : ''), pasos: '', esperado: '', listaPasos: [], listaEsperados: [], listaDatos: [] });
     }
     const actual = casos.at(-1);
     if (!actual) continue;
@@ -247,6 +256,8 @@ export function urlsDeFilas(filas: Fila[]): string[] {
   return [...conteo.entries()].sort((primera, segunda) => segunda[1] - primera[1]).map(([url]) => url);
 }
 
+const valorDeLaHoja = ({ casos, columnas }: CasosDeLaHoja): number => casos.length + (casos.length && columnas.id ? 100_000 : 0);
+
 export function casosDelExcel(excel: string, guardadas: Columnas = {}): CasosDeLaHoja & { archivo: string; hoja: string; urls: string[] } {
   let mejor: CasosDeLaHoja & { hoja: string } = { hoja: '', columnas: {}, encabezados: [], casos: [] };
   const filasDeTodas: Fila[] = [];
@@ -254,7 +265,7 @@ export function casosDelExcel(excel: string, guardadas: Columnas = {}): CasosDeL
     const filas = hoja.leerFilas();
     filasDeTodas.push(...filas);
     const resultado = casosDesdeHoja(filas, guardadas);
-    if (!mejor.hoja || resultado.casos.length > mejor.casos.length) mejor = { hoja: hoja.nombre, ...resultado };
+    if (!mejor.hoja || valorDeLaHoja(resultado) > valorDeLaHoja(mejor)) mejor = { hoja: hoja.nombre, ...resultado };
   }
   return { archivo: path.basename(excel), ...mejor, urls: urlsDeFilas(filasDeTodas) };
 }

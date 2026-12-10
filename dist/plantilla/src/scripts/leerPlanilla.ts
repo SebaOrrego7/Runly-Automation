@@ -7,11 +7,11 @@ const CARPETA_PLANILLAS = 'planillas';
 function buscarPlanilla(): string {
   const excels = fs.existsSync(CARPETA_PLANILLAS)
     ? fs.readdirSync(CARPETA_PLANILLAS, { recursive: true, encoding: 'utf-8' })
-      .filter((archivo) => archivo.endsWith('.xlsx') && !path.basename(archivo).startsWith('~$'))
+      .filter((archivo) => /\.(xlsx|csv)$/i.test(archivo) && !path.basename(archivo).startsWith('~$') && !/[\\/]documentos[\\/]/.test(archivo))
     : [];
   if (excels.length === 1) return path.join(CARPETA_PLANILLAS, excels[0]);
   throw new Error(excels.length === 0
-    ? `No hay ningún .xlsx en la carpeta ${CARPETA_PLANILLAS}.`
+    ? `No hay ningún .xlsx ni .csv en la carpeta ${CARPETA_PLANILLAS}.`
     : `Hay varios Excel, indicar cuál:\n${excels.map((archivo) => path.join(CARPETA_PLANILLAS, archivo)).join('\n')}`);
 }
 

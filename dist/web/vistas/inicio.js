@@ -3,6 +3,7 @@ import { activarDocumentos, agregarApoyo, campoDocumentos } from '../documentos.
 import { conClaude, elegirAsistente } from '../asistente.js';
 import { icono, pintarIconos } from '../iconos.js';
 import { esExistente } from '../proyecto.js';
+import { activarPrevia, campoPrevia } from '../previa.js';
 import { marcarPaso, ultimoRequerimiento } from '../pasos.js';
 import { iniciarRecorrido, recorridoVisto } from '../recorrido.js';
 
@@ -46,7 +47,7 @@ function zonaDeCarga() {
     <svg class="borde-animado" aria-hidden="true"><rect></rect></svg>
     <span class="zona-icono">${icono('file-up')}</span>
     <strong>Arrastra aquí el Excel de casos y tus documentos</strong>
-    <span class="texto-suave">o <span class="enlace-falso">haz clic para elegirlo</span> · Excel, o PDF y Word (los lee Claude)</span>
+    <span class="texto-suave">o <span class="enlace-falso">haz clic para elegirlo</span> · Excel o CSV, o PDF y Word (los lee Claude)</span>
     <input type="file" accept=".xlsx,.xlsm,.pdf,.docx,.csv,.md,.txt,.json,.html,.png,.jpg,.jpeg" id="archivo-excel" class="oculto-visual" multiple>
   </label>`;
 }
@@ -90,10 +91,11 @@ function confirmacion(resultado) {
     <form class="tarjeta form-columnas" id="form-columnas">
       ${documento ? previaDeCasos(resultado) : `<p>Revisa que cada dato venga de la columna correcta. Normalmente ya está bien.</p>
       <div class="rejilla-campos">${campos}
-        <label class="campo">Fila del primer caso<input name="filaInicio" type="number" min="1" inputmode="numeric" placeholder="Se detecta sola" value="${esc(resultado.columnas.filaInicio ?? '')}"></label></div>`}
+        <label class="campo">Fila del primer caso<input name="filaInicio" type="number" min="1" inputmode="numeric" placeholder="Se detecta sola" value="${esc(resultado.columnas.filaInicio ?? '')}"></label></div>
+      ${campoPrevia()}`}
       ${!documento && resultado.urls?.length ? `<label class="campo">URL del sistema (sale del Excel)<select name="url">${resultado.urls.map((url) => `<option>${esc(url)}</option>`).join('')}<option value="">No cambiarla</option></select></label>` : ''}
       ${esExistente() ? '<p class="texto-suave">Claude escribirá las pruebas siguiendo la estructura de tu proyecto.</p>' : '<label class="campo">Módulo (carpeta) donde se guardan las pruebas<input name="modulo" value="general" autocomplete="off"></label>'}
-      ${!documento && !resultado.columnas?.esperado ? `<p class="aviso-sin-esperado" role="status">${icono('triangle-alert')}No encontré una columna de resultado esperado. Sin ella una prueba puede pasar sin comprobar nada: elígela arriba o escribe abajo qué debe verse.</p>` : ''}
+      ${!documento ? `<p class="aviso-sin-esperado" role="status" ${resultado.columnas?.esperado ? 'hidden' : ''}>${icono('triangle-alert')}No encontré una columna de resultado esperado. Sin ella una prueba puede pasar sin comprobar nada: elígela arriba o escribe abajo qué debe verse.</p>` : ''}
       ${campoDocumentos()}
       <label class="nota-plan">¿Algo que Claude deba saber? (opcional)<textarea name="nota" rows="3" placeholder="Cómo se entra, qué datos usar, qué debe verse al final"></textarea></label>
       <div class="acciones acciones-paso">
@@ -242,6 +244,7 @@ export async function vistaInicio(contenedor, parametros = new URLSearchParams()
       }
     });
     contenedor.querySelector('.boton-grande').focus();
+    if (resultado.origen !== 'documento') activarPrevia(contenedor, resultado.requerimiento, mostrarConfirmacion);
   }
 
   function mostrarZona(error) {
@@ -251,7 +254,7 @@ export async function vistaInicio(contenedor, parametros = new URLSearchParams()
   }
 
   async function subir(archivo) {
-    const esExcel = /\.(xlsx|xlsm)$/i.test(archivo.name);
+    const esExcel = /\.(xlsx|xlsm|csv)$/i.test(archivo.name);
     if (!esExcel && !conClaude()) {
       mostrarZona('Este formato lo lee Claude. Actívalo con el enlace de abajo y vuelve a soltar el archivo, o súbelo como Excel.');
       return;
@@ -279,7 +282,7 @@ export async function vistaInicio(contenedor, parametros = new URLSearchParams()
   }
 
   async function subirVarios(archivos) {
-    const principal = archivos.find((archivo) => /\.(xlsx|xlsm)$/i.test(archivo.name)) ?? archivos[0];
+    const principal = archivos.find((archivo) => /\.(xlsx|xlsm)$/i.test(archivo.name)) ?? archivos.find((archivo) => /\.csv$/i.test(archivo.name)) ?? archivos[0];
     const requerimiento = await subir(principal);
     const apoyos = archivos.filter((archivo) => archivo !== principal);
     if (!requerimiento || !apoyos.length) return;

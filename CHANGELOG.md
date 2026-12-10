@@ -1,5 +1,12 @@
 # Cambios
 
+## v0.2.7
+
+- El plan de pruebas también puede ser un CSV, sin gastar tokens.
+- Vista previa de los casos al elegir las columnas; sin casos no se avanza.
+- La columna de ID es opcional: Runly numera CP001, CP002…
+- Si la tabla es muy distinta, puedes pedir que la lea Claude.
+
 ## v0.2.6
 
 - Reglas para Claude en "Revisa columnas": las de la base y las tuyas. Si usa XPath o esperas fijas, lo corrige antes de ejecutar.
