@@ -83,9 +83,9 @@ test('lee los pasos y métodos del proyecto, sin valores de la configuración', 
 
 test('arma el feature y solo los pasos nuevos, reutilizando las páginas', () => {
   const [feature, pasos] = generarCaso(raiz, PERFIL, BORRADOR);
-  assert.equal(feature.ruta, 'src/features/runly/plan-a/CP001.feature');
+  assert.equal(feature.ruta, 'src/features/runly/plan-a/entrar-al-portal.feature');
   assert.match(feature.texto, /@CP001 @plan-a\n {2}Scenario: Entrar al portal\n {4}Given Ingreso al portal\n/);
-  assert.equal(pasos.ruta, 'src/steps/runly/plan-a/CP001.steps.ts');
+  assert.equal(pasos.ruta, 'src/steps/runly/plan-a/entrar-al-portal.steps.ts');
   assert.doesNotMatch(pasos.texto, /Ingreso al portal/);
   assert.match(pasos.texto, /When\('Escribo el usuario \{string\} y pulso Entrar', async function \(this: Mundo, dato1: string\)/);
   assert.match(pasos.texto, /await this\.loginPage\(\)\.ingresarUsuario\(dato1\);/);
@@ -102,7 +102,7 @@ test('guarda archivos nuevos, puede volver a guardarlos y no pisa los ajenos', (
   assert.match(otra[1].texto, /Veo el portal/);
   assert.equal(guardarCaso(raiz, PERFIL, BORRADOR).length, 2);
   escribir('src/features/runly/plan-a/CP002.feature', 'Feature: mío\n');
-  assert.throws(() => guardarCaso(raiz, PERFIL, { ...BORRADOR, id: 'CP002' }), /ya existe/);
+  assert.throws(() => guardarCaso(raiz, PERFIL, { ...BORRADOR, id: 'CP002', nombres: { feature: 'CP002', steps: 'CP002', pagina: 'CP002' } }), /ya existe/);
   assert.equal(fs.readFileSync(path.join(raiz, 'src/features/runly/plan-a/CP002.feature'), 'utf8'), 'Feature: mío\n');
 });
 

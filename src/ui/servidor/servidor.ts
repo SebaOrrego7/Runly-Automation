@@ -71,9 +71,26 @@ const ESTATICOS: Array<[prefijo: string, carpeta: string]> = [
   ['/', DIR_WEB],
 ];
 
-function enviarArchivo(res: ServerResponse, ruta: string): boolean {
+const POLITICA_PANTALLA = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+const POLITICA_DOCUMENTO = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:";
+const PRIVADOS = ['ui/navegador-claude', 'ui/servidor'];
+
+function rutaReal(ruta: string): string {
+  return fs.existsSync(ruta) ? fs.realpathSync.native(ruta) : ruta;
+}
+
+function politicaDe(pathname: string): Record<string, string> {
+  if (/^\/target\/runly\/documentacion\//i.test(pathname)) return { 'Content-Security-Policy': POLITICA_DOCUMENTO };
+  return /^\/target\//i.test(pathname) ? {} : { 'Content-Security-Policy': POLITICA_PANTALLA };
+}
+
+function enviarArchivo(res: ServerResponse, ruta: string, pathname: string): boolean {
   if (!fs.existsSync(ruta) || !fs.statSync(ruta).isFile()) return false;
   res.writeHead(200, {
+    ...politicaDe(pathname),
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'no-referrer',
+    'Cross-Origin-Resource-Policy': 'same-origin',
     'Content-Type': TIPOS[path.extname(ruta).toLowerCase()] ?? 'application/octet-stream',
     'Cache-Control': 'no-cache',
   });
@@ -92,7 +109,8 @@ function servirEstatico(res: ServerResponse, pathname: string): boolean {
     if (!decodificado.startsWith(prefijo)) continue;
     const relativa = decodificado.slice(prefijo.length) || 'index.html';
     const ruta = path.resolve(carpeta, relativa);
-    if (estaDentro(carpeta, ruta) && enviarArchivo(res, ruta)) return true;
+    if (prefijo === '/target/' && PRIVADOS.some((privado) => path.relative(rutaReal(carpeta), rutaReal(ruta)).replaceAll('\\', '/').toLowerCase().startsWith(privado))) return false;
+    if (estaDentro(carpeta, ruta) && enviarArchivo(res, ruta, decodificado)) return true;
   }
   return false;
 }

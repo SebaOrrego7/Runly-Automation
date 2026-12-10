@@ -1,6 +1,6 @@
 import { icono, pintarIconos } from './iconos.js';
 
-const TEMAS = [['claro', 'sun', 'Claro'], ['oscuro', 'moon', 'Oscuro'], ['sistema', 'monitor', 'Sistema']];
+const TEMAS = [['claro', 'sun', 'Claro'], ['oscuro', 'moon', 'Oscuro'], ['noche', 'sparkles', 'Noche'], ['sistema', 'monitor', 'Sistema']];
 const ACENTOS = [['runly', 36, 80], ['verde', 150, 195], ['azul', 255, 210], ['turquesa', 190, 140], ['rosa', 355, 45], ['naranja', 45, 85]];
 const sistemaOscuro = matchMedia('(prefers-color-scheme: dark)');
 

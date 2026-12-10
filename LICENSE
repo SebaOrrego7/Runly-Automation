@@ -12,6 +12,12 @@ Queda prohibido, sin permiso previo y por escrito del autor:
 3. ofrecer Runly, o algo sustancialmente similar basado en él, como producto o servicio a terceros;
 4. quitar o alterar los avisos de autoría y de licencia.
 
+Runly es obra original de su autor. Claude, Claude Code, Playwright y los demás nombres de terceros pertenecen a sus
+titulares; Runly no está afiliado ni respaldado por ellos.
+
+Runly envía a Claude, con la cuenta de quien lo usa, el contenido necesario para automatizar (casos, documentos y
+código del proyecto). Cada persona es responsable de tener permiso para usar esos datos y los sistemas que prueba.
+
 Las pruebas, los escenarios y los archivos que una persona genere usando Runly pertenecen a esa persona.
 
 Las dependencias de terceros que Runly utiliza o instala (por ejemplo Playwright, playwright-bdd, PDFKit y Allure)

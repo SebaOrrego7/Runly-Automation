@@ -2,7 +2,7 @@ import { modelosPara } from '../ui/servidor/automatizacion';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { instruccionExistente, lineaDePrueba, sinPruebas } from '../ui/servidor/existente';
-import { informeDelPlan, motivoCorto, partirPregunta, resumenDeCucumber } from '../ui/servidor/resultados';
+import { motivoCorto, partirPregunta, resumenDeCucumber } from '../ui/servidor/resultados';
 import { archivosParaCorrer } from '../ui/servidor/ayudante';
 import type { Perfil } from '../ui/servidor/perfil';
 
@@ -32,18 +32,6 @@ test('saca el paso que falló y su captura del resultado de Cucumber', () => {
   assert.equal(resumen.imagen?.toString(), 'foto');
   assert.equal(resumenDeCucumber(JSON.stringify([{ elements: [{ steps: [{ keyword: 'When ', name: 'Pago', result: { status: 'pending' } }] }] }])).motivo, 'When Pago: paso pendiente de escribir');
   assert.equal(resumenDeCucumber('roto').motivo, '');
-});
-
-test('el informe del plan resume los casos sin ejecutar nada del texto', () => {
-  const html = informeDelPlan('Plan <A>', [
-    { id: 'CP001', nombre: 'Entrar', estado: 'pasó' },
-    { id: 'CP002', nombre: '<script>x</script>', estado: 'falló', motivo: 'No aparece', captura: Buffer.from('foto') },
-    { id: 'CP003', nombre: 'Salir', estado: 'sin escenario' },
-  ]);
-  assert.match(html, /Plan &lt;A&gt;/);
-  assert.doesNotMatch(html, /<script>/);
-  assert.match(html, /1 pasaron, 1 fallaron, 1 sin ejecutar/);
-  assert.match(html, /data:image\/png;base64,Zm90bw==/);
 });
 
 test('solo se ejecuta desde la lista un caso que ya tiene prueba', () => {

@@ -12,7 +12,7 @@ import { vistaEditor } from './vistas/editor.js';
 import { vistaEvidencias } from './vistas/evidencias.js';
 import { vistaDocumentacion } from './vistas/documentacion.js';
 import { vistaInicio } from './vistas/inicio.js';
-import { vistaExistente } from './vistas/existente.js';
+import { vistaPreparar } from './vistas/preparar.js';
 import { vistaProyecto } from './vistas/proyecto.js';
 import { confirmar } from './confirmar.js';
 import { cargarProyecto, esExistente, faltaConfigurar } from './proyecto.js';
@@ -33,8 +33,8 @@ async function navegar() {
     location.replace('#/proyecto');
     return;
   }
-  const paso = partes[0] === 'automatizar' || partes[0] === 'armar' ? 3 : partes[0] === 'req' && partes[1] ? 3 : partes[0] === 'evidencias' || partes[0] === 'documentacion' ? 4 : partes[0] === 'proyecto' ? 0 : 1;
-  if (partes[0] === 'req' && partes[1]) localStorage.setItem('ultimoRequerimiento', partes[1]);
+  const paso = partes[0] === 'preparar' ? 2 : partes[0] === 'automatizar' || partes[0] === 'armar' ? 3 : partes[0] === 'req' && partes[1] ? 3 : partes[0] === 'evidencias' || partes[0] === 'documentacion' ? 4 : partes[0] === 'proyecto' ? 0 : 1;
+  if (['req', 'preparar', 'automatizar'].includes(partes[0]) && partes[1]) localStorage.setItem('ultimoRequerimiento', partes[1]);
   marcarPaso(paso);
   const enlaceEvidencias = document.getElementById('enlace-evidencias');
   if (partes[0] === 'documentacion') enlaceEvidencias.setAttribute('aria-current', 'page');
@@ -49,7 +49,9 @@ async function navegar() {
     } else if (esExistente() && partes[0] === 'armar' && partes[2]) {
       limpiarVista = await vistaAyudante(vista, partes[1], partes[2]);
     } else if (esExistente() && partes[0] === 'req' && partes[1]) {
-      limpiarVista = await vistaExistente(vista, partes[1], parametros);
+      limpiarVista = await vistaAutomatizar(vista, partes[1], parametros);
+    } else if (partes[0] === 'preparar' && partes[1]) {
+      limpiarVista = await vistaPreparar(vista, partes[1]);
     } else if (partes[0] === 'documentacion') {
       limpiarVista = await vistaDocumentacion(vista, partes[1] ?? ultimoRequerimiento());
     } else if (esExistente() && partes[0] === 'evidencias') {

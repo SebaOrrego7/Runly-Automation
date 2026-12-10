@@ -3,7 +3,6 @@ import { conClaude } from './asistente.js';
 import { icono, pintarIconos } from './iconos.js';
 
 
-const CATEGORIAS = ['Lo básico', 'Programación', 'TypeScript', 'Gherkin', 'Cucumber', 'Playwright', 'Estructura del proyecto'];
 
 export const CONCEPTOS = {
   automatizar: { titulo: '¿Qué es automatizar una prueba?', categoria: 'Lo básico', simple: 'Es escribir instrucciones para que el computador haga la prueba solo: abre el sistema, hace clic, escribe y revisa el resultado, igual que lo harías tú siguiendo el Excel.', mas: 'Una prueba automatizada se puede repetir cuantas veces quieras, de noche o en cada cambio del sistema, y deja evidencia (PDF y Allure) de cada paso.', ejemplo: 'Excel: "1. Ingresar con RUT 11.111.111-1"\nCódigo: await loginPage.ingresar("11111111-1");' },

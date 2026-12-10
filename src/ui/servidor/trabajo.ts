@@ -3,6 +3,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { RAIZ } from './archivos';
 import { creados, estadosDeCasos, idSeguro } from './existente';
+import { archivosDelProyecto } from './perfil';
 
 interface Cambio {
   antes: string | null;
@@ -89,15 +90,44 @@ function respaldar(destino: string, ruta: string): void {
   fs.copyFileSync(path.join(RAIZ, ruta), copia);
 }
 
+const IMPORTABLE = /\.[cm]?[jt]sx?$/i;
+const IMPORTA = /(?:\bfrom|\bimport|\brequire\()\s*\(?\s*['"](\.[^'"]+)['"]/g;
+const sinExtension = (ruta: string) => ruta.replace(IMPORTABLE, '');
+
+function importados(ruta: string, texto: string): string[] {
+  return [...texto.matchAll(IMPORTA)].map((hallado) => sinExtension(path.posix.join(path.posix.dirname(ruta), hallado[1])));
+}
+
+export function enUso(borrables: string[], restaurables: Map<string, string>, raiz: string = RAIZ): Set<string> {
+  const usados = new Set<string>();
+  const quedan = archivosDelProyecto(raiz).filter((ruta) => IMPORTABLE.test(ruta) && !borrables.includes(ruta) && !ruta.startsWith('target/'));
+  for (let indice = 0; indice < quedan.length; indice++) {
+    const ruta = quedan[indice];
+    const referencias = importados(ruta, restaurables.get(ruta) ?? fs.readFileSync(path.join(raiz, ruta), 'utf-8'));
+    for (const borrable of borrables) {
+      if (usados.has(borrable) || !referencias.some((referencia) => referencia === sinExtension(borrable) || `${referencia}/index` === sinExtension(borrable))) continue;
+      usados.add(borrable);
+      quedan.push(borrable);
+    }
+  }
+  return usados;
+}
+
 export function descartarTrabajo(requerimiento: string, id: string, sobrantes?: string[]): Descarte {
   const trabajo = leer(registro(requerimiento, id));
   const destino = path.join(RAIZ, 'target', 'runly', 'descartados', `${idSeguro(id)}-${Date.now()}`);
   const resultado: Descarte = { borrados: [], restaurados: [], conservados: [] };
-  for (const ruta of trabajoPendiente(requerimiento, id)) {
+  const elegidos = trabajoPendiente(requerimiento, id).filter((ruta) => !sobrantes || (trabajo[ruta].antes === null && sobrantes.includes(ruta)));
+  const restaurables = new Map(elegidos
+    .filter((ruta) => trabajo[ruta].antes !== null && trabajo[ruta].despues && huella(ruta) === trabajo[ruta].despues)
+    .map((ruta) => [ruta, Buffer.from(trabajo[ruta].antes as string, 'base64').toString('utf-8')]));
+  const usados = enUso(elegidos.filter((ruta) => trabajo[ruta].antes === null), restaurables);
+  for (const ruta of elegidos) {
     const cambio = trabajo[ruta];
     const completa = path.join(RAIZ, ruta);
-    if (sobrantes && (cambio.antes !== null || !sobrantes.includes(ruta))) continue;
-    if (cambio.antes === null) {
+    if (usados.has(ruta)) {
+      resultado.conservados.push(ruta);
+    } else if (cambio.antes === null) {
       respaldar(destino, ruta);
       fs.rmSync(completa);
       if (fs.readdirSync(path.dirname(completa)).length === 0) fs.rmdirSync(path.dirname(completa));

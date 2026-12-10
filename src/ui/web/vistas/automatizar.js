@@ -8,6 +8,7 @@ import { abrirPasosVistos } from '../pasosVistos.js';
 import { escuchar } from '../vivo.js';
 import { partirPregunta } from '../pregunta.js';
 import { confirmar } from '../confirmar.js';
+import { crearPlan } from './existente.js';
 
 const ETIQUETAS = {
   pendiente: 'En espera',
@@ -75,19 +76,41 @@ function resumenCorrida(automatizacion) {
   const tokens = automatizacion.tokens ?? 0;
   const cifra = tokens >= 1_000_000 ? `${(tokens / 1_000_000).toFixed(1)} M` : tokens >= 1000 ? `${Math.round(tokens / 1000)} mil` : String(tokens);
   const costo = automatizacion.costo ?? 0;
-  const ventana = Object.entries(automatizacion.cuota ?? {}).find(([clave]) => clave === 'five_hour');
-  const parte = ventana ? ventanaDe(ventana, automatizacion.cuotaInicial) : null;
-  const deSesion = parte?.medida ? `${parte.corrida ? `≈ ${parte.corrida} %` : 'menos de 1 %'} de tu sesión` : '';
-  return `<span class="corrida-titulo">${icono('coins')}Gastado en esta corrida</span>
-    <strong class="corrida-cifra">${costo ? `≈ ${dolares(costo)}` : `${cifra} tokens`}</strong>
-    <span class="corrida-detalle">${[costo ? `${cifra} tokens` : '', deSesion].filter(Boolean).join(' · ')}</span>`;
+  const ventanas = Object.entries(automatizacion.cuota ?? {});
+  const medir = (patron) => {
+    const ventana = ventanas.find(([clave]) => patron.test(clave));
+    return ventana ? ventanaDe(ventana, automatizacion.cuotaInicial) : null;
+  };
+  const sesion = medir(/five_hour/);
+  const semana = medir(/seven_day/);
+  const parte = (medida) => (medida.corrida ? `≈ ${medida.corrida} %` : '< 1 %');
+  const tope = ventanas.length ? 0 : Number(localStorage.getItem(TOPE_MENSUAL)) || 0;
+  let grande = costo ? `≈ ${dolares(costo)}` : `${cifra} tokens`;
+  let de = '';
+  let ancho = null;
+  const detalle = [];
+  if (sesion?.medida) {
+    grande = parte(sesion);
+    de = 'de tu sesión';
+    ancho = sesion.corrida;
+    if (semana?.medida) detalle.push(`${parte(semana)} de tu semana`);
+    if (costo) detalle.push(`≈ ${dolares(costo)}`);
+  } else if (!ventanas.length && costo) {
+    ancho = tope ? Math.min(100, (costo / tope) * 100) : null;
+    de = tope ? `${ancho < 1 ? '< 1' : Math.round(ancho)} % de ${dolares(tope)}` : 'sin límite';
+  }
+  if (grande !== `${cifra} tokens`) detalle.push(`${cifra} tokens`);
+  return `<span class="corrida-titulo">${icono('coins')}Gastado en ${automatizacion.enCurso ? 'esta' : 'la última'} corrida</span>
+    <span class="corrida-cuanto"><strong class="corrida-cifra">${grande}</strong>${de ? `<span>${de}</span>` : ''}</span>
+    ${ancho === null ? '' : `<span class="barra-corrida" role="meter" aria-label="Gastado en la corrida" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(ancho)}"><i style="inline-size:${costo || tokens ? Math.max(2, ancho) : 0}%"></i></span>`}
+    <span class="corrida-detalle">${detalle.join(' · ')}</span>`;
 }
 
 function ventanaDe([clave, { usado, reinicia }], cuotaInicial) {
   const vigente = !reinicia || reinicia * 1000 > Date.now();
   const total = vigente ? Math.round(usado * 100) : 0;
   const antes = cuotaInicial?.[clave];
-  const medida = vigente && antes?.reinicia === reinicia;
+  const medida = vigente && Boolean(antes) && Math.abs(antes.reinicia - reinicia) < 120;
   const corrida = medida ? Math.max(0, total - Math.round(antes.usado * 100)) : 0;
   const cuando = vigente && reinicia ? new Date(reinicia * 1000).toLocaleString('es-CL', { weekday: 'short', hour: '2-digit', minute: '2-digit' }) : '';
   return { total, corrida, cuando, medida };
@@ -116,7 +139,7 @@ function barraDeDolares({ costo, gastoMes }) {
   return `<div class="cuota-fila ${nivel}">
     <span class="cuota-nombre">Mes en Runly: gastado ${dolares(usado)}</span><strong>${tope ? `Te quedan ${dolares(Math.max(0, tope - usado))}` : ''}</strong>
     ${tope ? `<span class="cuota-barra" role="meter" aria-label="Gasto del mes" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${total}"><i style="inline-size:${total}%"></i>${corrida ? `<b style="inset-inline-start:${total - corrida}%;inline-size:${corrida}%"></b>` : ''}</span>` : ''}
-    <small><label class="tope-mensual">${tope ? `Usado ${total} % de` : 'Pon tu tope mensual:'} US$ <input type="number" min="0" step="1" inputmode="decimal" data-tope value="${tope || ''}"></label></small>
+    <small class="topes" role="group" aria-label="Tu límite mensual">Límite:${[0, 20, 100].map((monto) => `<button type="button" data-tope-fijo="${monto}" aria-pressed="${monto === tope}">${monto ? `US$${monto}` : 'Sin límite'}</button>`).join('')}<label class="tope-mensual">US$ <input type="number" min="0" step="1" inputmode="decimal" data-tope aria-label="Otro límite" value="${tope || ''}"></label></small>
   </div>`;
 }
 
@@ -171,7 +194,7 @@ function avisoDePausa(pausa) {
   </div>`;
 }
 
-function resumen(automatizacion) {
+function resumen(automatizacion, conPlan) {
   const listos = automatizacion.casos.filter((caso) => caso.estado === 'listo');
   const pendientes = automatizacion.casos.filter((caso) => caso.estado !== 'listo');
   const fallidos = automatizacion.casos.filter((caso) => caso.estado === 'fallo');
@@ -185,7 +208,7 @@ function resumen(automatizacion) {
     </div>
     <div class="acciones">
       ${pendientes.length ? `<button class="boton" type="button" id="continuar-auto">${icono(interrumpida ? 'play' : 'refresh-cw')}${interrumpida ? 'Continuar' : 'Reintentar'}</button>` : ''}
-      <a class="boton boton-primario boton-grande" href="#/req/${encodeURIComponent(automatizacion.requerimiento)}">Ver casos${icono('arrow-right')}</a>
+      ${conPlan ? '' : `<a class="boton boton-primario boton-grande" href="#/req/${encodeURIComponent(automatizacion.requerimiento)}">Ver casos${icono('arrow-right')}</a>`}
     </div>
   </div>`;
 }
@@ -197,10 +220,12 @@ function resumirPreguntas(automatizacion) {
   return automatizacion;
 }
 
-export async function vistaAutomatizar(contenedor, requerimiento) {
+export async function vistaAutomatizar(contenedor, requerimiento, parametros = new URLSearchParams()) {
+  const plan = esExistente() ? await crearPlan(requerimiento, parametros) : null;
   let { automatizacion } = await api('GET', '/api/automatizacion');
   if (automatizacion && automatizacion.requerimiento !== requerimiento) automatizacion = null;
   resumirPreguntas(automatizacion);
+  if (!automatizacion && plan) automatizacion = { requerimiento, enCurso: false, casos: [], archivos: [], actividad: '' };
   if (!automatizacion) {
     contenedor.innerHTML = `<div class="vacio">No hay una automatización de ${esc(requerimiento)}. <a href="#/req/${encodeURIComponent(requerimiento)}">Ver los casos</a></div>`;
     return null;
@@ -208,7 +233,7 @@ export async function vistaAutomatizar(contenedor, requerimiento) {
 
   contenedor.innerHTML = `<section class="automatizar" aria-labelledby="titulo-auto">
     <header class="tope-auto">
-      <a class="boton-icono boton-control" href="#/req/${encodeURIComponent(requerimiento)}" aria-label="Volver" title="Volver">${icono('arrow-left')}</a>
+      <a class="boton-icono boton-control" href="${plan ? '#/' : `#/req/${encodeURIComponent(requerimiento)}`}" aria-label="Volver" title="Volver">${icono('arrow-left')}</a>
       <div class="avance-auto">
         <div class="cabecera-auto"><h1 id="titulo-auto"></h1><span class="contador" id="contador"></span></div>
         <div class="barra-auto" id="barra-auto" role="progressbar" aria-valuemin="0"><span></span></div>
@@ -372,13 +397,14 @@ export async function vistaAutomatizar(contenedor, requerimiento) {
     const caso = automatizacion.casos.find((item) => EN_CURSO.includes(item.estado)) ?? automatizacion.casos.find((item) => item.estado === 'esperando');
     const esperando = automatizacion.casos.find((item) => item.estado === 'esperando');
     const etiqueta = (texto) => `[${texto}]${caso ? ` ${caso.id} · ${caso.nombre}` : ` ${requerimiento}`}`;
-    if (!automatizacion.enCurso) {
+    if (!automatizacion.casos.length) oficina.mover('leyendo', '¿Empezamos?', `[Sin empezar] ${requerimiento}`);
+    else if (!automatizacion.enCurso) {
       const fallidos = automatizacion.casos.filter((item) => item.estado === 'fallo').length;
       if (!fallidos && automatizacion.casos.every((item) => item.estado === 'listo')) oficina.mover('listo', '¡Todo pasó! Me tomo un café', `[Listo] ${requerimiento}`);
       else oficina.mover('esperando', fallidos ? `Terminé: ${fallidos} ${fallidos === 1 ? 'caso falló' : 'casos fallaron'}. Revisa el motivo en la lista.` : 'Terminé por ahora.', `[Terminado] ${requerimiento}`);
     } else if (automatizacion.pausa) oficina.mover('esperando', 'En pausa. Toca Seguir cuando quieras.', etiqueta('En pausa'));
     else if (activo?.estado === 'ejecutando' || activo?.agente === 'navegador') oficina.mover('ejecutando', automatizacion.actividad || `Probando ${caso?.id ?? ''}`, etiqueta(ETIQUETAS[caso?.estado] ?? 'Probando'));
-    else if (activo) oficina.mover('escribiendo', automatizacion.actividad || `Escribiendo ${caso?.id ?? ''}`, etiqueta(ETIQUETAS[caso?.estado] ?? 'Escribiendo'));
+    else if (activo && activo.estado !== 'esperando') oficina.mover('escribiendo', automatizacion.actividad || `Escribiendo ${caso?.id ?? ''}`, etiqueta(ETIQUETAS[caso?.estado] ?? 'Escribiendo'));
     else if (esperando) oficina.mover('esperando', `Tengo una duda en ${esperando.id}. Respóndeme aquí arriba.`, `[Te preguntó] ${esperando.id} · ${esperando.nombre}`);
     else oficina.mover('leyendo', automatizacion.actividad || 'Leyendo el Excel', etiqueta('Leyendo'));
     navegador.dataset.estado = activo?.agente === 'navegador' ? 'activo' : 'quieto';
@@ -413,7 +439,7 @@ export async function vistaAutomatizar(contenedor, requerimiento) {
     if (id === 'perro') {
       return { titulo: 'Runly, el agente', html: `<p>Es Claude trabajando. ${esc(automatizacion.actividad || 'Ahora está tranquilo.')}</p>${caso ? `<ul><li>Caso: <strong>${esc(caso.id)} · ${esc(caso.nombre)}</strong></li><li>Intento: ${caso.intentos || 1}${caso.modelo ? ` · modelo ${MODELOS[caso.modelo] ?? esc(caso.modelo)}` : ''}</li></ul>` : ''}<p class="gasto-oficina">${gasto(automatizacion)}</p>${esperando ? '<button type="button" class="boton boton-primario" data-ir-pregunta>Responder</button>' : ''}` };
     }
-    if (id === 'librero') return { titulo: `Casos del Excel · ${esc(requerimiento)}`, html: lista(automatizacion.casos) };
+    if (id === 'librero') return { titulo: `Casos del Excel · ${esc(requerimiento)}`, html: lista(plan ? plan.casos() : automatizacion.casos) };
     if (id === 'escritorio') {
       const archivos = [...(automatizacion.archivos ?? [])].reverse().slice(0, 8);
       return { titulo: 'Escritorio · el código', html: archivos.length ? `<p>Lo último que escribió:</p><ul>${archivos.map((archivo) => `<li><code>${esc(archivo.ruta)}</code> +${archivo.lineas}</li>`).join('')}</ul><p>Al lado de cada línea del código hay una nota que explica qué hace.</p>` : '<p>Todavía no escribe código.</p>' };
@@ -435,12 +461,24 @@ export async function vistaAutomatizar(contenedor, requerimiento) {
       const hechos = automatizacion.casos.filter((item) => ['listo', 'fallo', 'detenido'].includes(item.estado)).length;
       return { titulo: 'Reloj', html: `<p>Son las <strong>${new Date().toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' })}</strong> y van ${hechos} de ${automatizacion.casos.length} casos.</p>` };
     }
-    if (id === 'archivador') return { titulo: 'Archivador de evidencias', html: esExistente() ? `<p>Cada caso deja su reporte de Playwright.</p><a class="boton" href="#/req/${encodeURIComponent(requerimiento)}">Ver casos</a>` : '<p>Cada ejecución deja un PDF con capturas y un reporte Allure.</p><a class="boton" href="#/evidencias">Ver evidencias</a>' };
+    if (id === 'archivador') return { titulo: 'Archivador de evidencias', html: esExistente() ? `<p>Cada caso deja su reporte de Playwright.</p><a class="boton" href="#/documentacion/${encodeURIComponent(requerimiento)}">Ver documentación</a>` : '<p>Cada ejecución deja un PDF con capturas y un reporte Allure.</p><a class="boton" href="#/evidencias">Ver evidencias</a>' };
     return null;
   }
 
   const oficina = crearOficina(contenedor.querySelector('#oficina-auto'), { titulo: 'Oficina de Runly', clave: `runly-monedas:${proyecto()?.nombre ?? ''}`, alTocar });
   aprender = activarAprender(contenedor, () => codigoPorCapa.get(capaVisible));
+
+  let cuotaFresca = null;
+  const alDia = () => (cuotaFresca ? { ...automatizacion, cuota: cuotaFresca } : automatizacion);
+  const corrida = () => (automatizacion.enCurso ? alDia() : automatizacion);
+
+  async function refrescarCuota() {
+    if (document.hidden) return;
+    const respuesta = await api('GET', '/api/cuota').catch(() => null);
+    if (!respuesta?.cuota || !contenedor.querySelector('#cuota-auto')) return;
+    cuotaFresca = respuesta.cuota;
+    actualizar();
+  }
 
   function actualizar() {
     const total = automatizacion.casos.length;
@@ -452,14 +490,22 @@ export async function vistaAutomatizar(contenedor, requerimiento) {
     contenedor.querySelector('#titulo-auto').innerHTML = `${automatizacion.enCurso ? 'Automatizando' : todosListos ? '¡Listo!' : 'Terminado'} <span class="texto-suave">${esc(requerimiento)}</span>`;
     contenedor.querySelector('#contador').textContent = `${hechos}/${total}`;
     const gastoAuto = contenedor.querySelector('#gasto-auto');
-    gastoAuto.innerHTML = resumenCorrida(automatizacion);
+    gastoAuto.innerHTML = resumenCorrida(corrida());
     const cuotaAuto = contenedor.querySelector('#cuota-auto');
-    if (!cuotaAuto.contains(document.activeElement)) cuotaAuto.innerHTML = medidorDeCuota(automatizacion);
+    if (!cuotaAuto.contains(document.activeElement)) cuotaAuto.innerHTML = medidorDeCuota(alDia());
+    const ponerTope = (monto) => {
+      localStorage.setItem(TOPE_MENSUAL, String(Math.max(0, Number(monto) || 0)));
+      document.activeElement?.blur();
+      cuotaAuto.innerHTML = medidorDeCuota(alDia());
+      gastoAuto.innerHTML = resumenCorrida(corrida());
+      pintarIconos(gastoAuto);
+    };
     cuotaAuto.onchange = (evento) => {
-      if (!evento.target.matches('[data-tope]')) return;
-      localStorage.setItem(TOPE_MENSUAL, String(Math.max(0, Number(evento.target.value) || 0)));
-      evento.target.blur();
-      cuotaAuto.innerHTML = medidorDeCuota(automatizacion);
+      if (evento.target.matches('[data-tope]')) ponerTope(evento.target.value);
+    };
+    cuotaAuto.onclick = (evento) => {
+      const fijo = evento.target.closest('[data-tope-fijo]');
+      if (fijo) ponerTope(fijo.dataset.topeFijo);
     };
     pintarIconos(gastoAuto);
     barra.setAttribute('aria-valuemax', String(total));
@@ -479,19 +525,20 @@ export async function vistaAutomatizar(contenedor, requerimiento) {
       pintarIconos(preguntas);
       preguntas.querySelector('input')?.focus();
     }
-    contenedor.querySelector('#resumen-auto').innerHTML = automatizacion.enCurso ? '' : resumen(automatizacion);
+    contenedor.querySelector('#resumen-auto').innerHTML = automatizacion.enCurso || !automatizacion.casos.length ? '' : resumen(automatizacion, Boolean(plan));
     contenedor.querySelector('#controles-auto').hidden = !automatizacion.enCurso;
     const botonPausa = contenedor.querySelector('#pausar-auto');
     botonPausa.dataset.pausa = String(!automatizacion.pausa);
     botonPausa.setAttribute('aria-label', automatizacion.pausa ? 'Seguir' : 'Pausar');
     botonPausa.title = automatizacion.pausa ? 'Seguir' : 'Pausar';
     botonPausa.innerHTML = icono(automatizacion.pausa ? 'play' : 'pause');
-    contenedor.querySelector('#cola-casos').innerHTML = automatizacion.casos.map((caso) => `<li class="caso-auto" data-estado="${caso.estado}">
+    const cola = contenedor.querySelector('#cola-casos');
+    if (cola) cola.innerHTML = automatizacion.casos.map((caso) => `<li class="caso-auto" data-estado="${caso.estado}">
       ${marca(caso.estado)}<strong>${esc(caso.id)}</strong><span class="nombre-auto">${esc(caso.nombre)}</span><span class="estado-auto">${ETIQUETAS[caso.estado] ?? caso.estado}${EN_CURSO.includes(caso.estado) && caso.modelo ? ` · ${MODELOS[caso.modelo] ?? caso.modelo}` : ''}</span>
       ${caso.motivo && ['fallo', 'corrigiendo', 'ejecutando'].includes(caso.estado) ? `<span class="motivo-auto" title="${esc(caso.motivo)}">${esc(caso.motivo)}</span>` : ''}
     </li>`).join('');
     pintarIconos(contenedor.querySelector('#controles-auto'));
-    pintarIconos(contenedor.querySelector('#cola-casos'));
+    if (cola) pintarIconos(cola);
     pintarIconos(contenedor.querySelector('#resumen-auto'));
     pintarArchivos();
     if (automatizacion.pantalla?.imagen && automatizacion.pantalla.imagen !== ultimaPantalla) {
@@ -502,6 +549,7 @@ export async function vistaAutomatizar(contenedor, requerimiento) {
     navegador.classList.toggle('trabajando', navegando);
     if (navegando && automatizacion.actividad) contenedor.querySelector('#texto-cargando').textContent = `${automatizacion.actividad}…`;
     transmitir(navegando);
+    plan?.pintar();
   }
 
   async function enviar(ruta, cuerpo) {
@@ -539,7 +587,7 @@ export async function vistaAutomatizar(contenedor, requerimiento) {
       const borrar = await confirmar({ titulo: `¿Borrar lo que quedó a medias de ${id}?`, texto: `${archivos.join(', ')}. Guardo una copia en target/runly/descartados. Si lo conservas, la próxima vez Claude sigue desde ahí.`, aceptar: 'Borrar', cancelar: 'Conservar', dibujo: 'circle-help', peligro: true });
       if (!borrar) continue;
       const { borrados, restaurados, conservados } = await api('POST', '/api/automatizacion/descartar', { requerimiento, caso: id });
-      avisar(conservados.length ? `Dejé sin tocar ${conservados.join(', ')}: cambió después` : `Limpié ${borrados.length + restaurados.length} archivos`, 'info');
+      avisar(conservados.length ? `Dejé sin tocar ${conservados.join(', ')}: cambió después o lo usa otro archivo` : `Limpié ${borrados.length + restaurados.length} archivos`, 'info');
     }
   }
 
@@ -552,7 +600,7 @@ export async function vistaAutomatizar(contenedor, requerimiento) {
     return false;
   }
 
-  contenedor.addEventListener('click', async (evento) => {
+  contenedor.querySelector('.automatizar').addEventListener('click', async (evento) => {
     const pestana = evento.target.closest('.pestana-codigo');
     const pausa = evento.target.closest('[data-pausa]');
     const detener = evento.target.closest('#detener-auto');
@@ -606,7 +654,20 @@ export async function vistaAutomatizar(contenedor, requerimiento) {
     }
   });
 
+  plan?.montar(contenedor.querySelector('.automatizar'), {
+    estado: () => automatizacion,
+    hayCodigo: () => codigoPorCapa.size > 0,
+    async empezar(casos) {
+      const respuesta = await api('POST', '/api/automatizacion', { requerimiento, casos });
+      if (respuesta.automatizacion) automatizacion = resumirPreguntas(respuesta.automatizacion);
+      actualizar();
+    },
+  });
   actualizar();
+  plan?.alAbrir();
+  refrescarCuota();
+  const relojCuota = setInterval(refrescarCuota, 60_000);
+  document.addEventListener('visibilitychange', refrescarCuota);
   const dejarDeEscuchar = escuchar((evento) => {
     if (evento.tipo === 'automatizacion-codigo') {
       escribirCodigo(evento.ruta, evento.texto ?? '');
@@ -626,7 +687,10 @@ export async function vistaAutomatizar(contenedor, requerimiento) {
     actualizar();
   });
   return () => {
+    clearInterval(relojCuota);
+    document.removeEventListener('visibilitychange', refrescarCuota);
     dejarDeEscuchar();
+    plan?.destruir();
     oficina.destruir();
     imagenMini.removeAttribute('src');
   };

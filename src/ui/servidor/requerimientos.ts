@@ -6,7 +6,7 @@ import { CARPETA_FEATURES, escenariosEnDisco, leerEstado } from './escenarios';
 import { estadosDeCasos, perfilExistente } from './existente';
 import { guardarPerfil } from './perfil';
 import {
-  ARCHIVO_COLUMNAS, carpetaDelRequerimiento, casosDelExcel, claveEscenario, type Columnas, estadoDelCaso, type EstadoCaso, guardarColumnas, guardarPista, leerCasos, leerPistas,
+  ARCHIVO_COLUMNAS, carpetaDelRequerimiento, claveEscenario, type Columnas, estadoDelCaso, type EstadoCaso, guardarColumnas, guardarPista, leerCasos, leerPistas,
   nombreLegible, requerimientoDelNombre,
 } from './planilla';
 import { nuevoEscenarioDesdeCaso } from './gherkin';

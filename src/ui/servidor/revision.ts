@@ -1,7 +1,7 @@
-import { spawn } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { comandoClaude } from './asistente';
+import { llamarAClaude } from './claude';
 import { RAIZ } from './archivos';
 import { gastoDelMes } from './automatizacion';
 import { listarDocumentos } from './documentos';
@@ -95,34 +95,20 @@ function instruccion(requerimiento: string, casos: CasoPorRevisar[], nombres: st
   ].join('\n\n');
 }
 
-function preguntar(entrada: string, comando: string[]): Promise<{ texto: string; costo: number; tokens: number }> {
-  const [programa, ...base] = comando;
-  const argumentos = ['-p', '--model', 'haiku', '--output-format', 'json', '--setting-sources', 'project', '--disable-slash-commands', '--tools', '', '--strict-mcp-config'];
-  return new Promise((resolver, rechazar) => {
-    const proceso = spawn(programa, [...base, ...argumentos], { cwd: RAIZ, windowsHide: true, env: { ...process.env, FORCE_COLOR: '0' } });
-    let salida = '';
-    let errores = '';
-    const reloj = setTimeout(() => proceso.kill(), LIMITE_MS);
-    proceso.stdout.on('data', (parte: Buffer) => { salida += parte.toString(); });
-    proceso.stderr.on('data', (parte: Buffer) => { errores += parte.toString(); });
-    proceso.on('error', (error) => { clearTimeout(reloj); rechazar(new ErrorDeUsuario(`No pude abrir Claude: ${error.message}`)); });
-    proceso.on('close', () => {
-      clearTimeout(reloj);
-      try {
-        const respuesta = JSON.parse(salida);
-        if (respuesta.is_error) throw new Error(String(respuesta.result));
-        const uso = respuesta.usage ?? {};
-        resolver({
-          texto: String(respuesta.result ?? ''),
-          costo: Number(respuesta.total_cost_usd ?? 0),
-          tokens: (uso.input_tokens ?? 0) + (uso.output_tokens ?? 0) + (uso.cache_creation_input_tokens ?? 0) + (uso.cache_read_input_tokens ?? 0),
-        });
-      } catch (error) {
-        rechazar(new ErrorDeUsuario(`Claude no pudo revisar: ${(errores.trim() || (error as Error).message).slice(0, 300)}`));
-      }
-    });
-    proceso.stdin.end(entrada);
-  });
+async function preguntar(entrada: string, comando: string[]): Promise<{ texto: string; costo: number; tokens: number }> {
+  const { salida, errores } = await llamarAClaude(comando, { modelo: 'haiku', json: true, sistema: 'Revisas planes de prueba antes de automatizarlos. Responde en español y solo con lo que se te pide.', entrada, cwd: RAIZ, limite: LIMITE_MS });
+  try {
+    const respuesta = JSON.parse(salida);
+    if (respuesta.is_error) throw new Error(String(respuesta.result));
+    const uso = respuesta.usage ?? {};
+    return {
+      texto: String(respuesta.result ?? ''),
+      costo: Number(respuesta.total_cost_usd ?? 0),
+      tokens: (uso.input_tokens ?? 0) + (uso.output_tokens ?? 0) + (uso.cache_creation_input_tokens ?? 0) + (uso.cache_read_input_tokens ?? 0),
+    };
+  } catch (error) {
+    throw new ErrorDeUsuario(`Claude no pudo revisar: ${(errores || (error as Error).message).slice(0, 300)}`);
+  }
 }
 
 export async function revisarPlan(requerimiento: string, comando: string[] | null = comandoClaude(), conexion = revisarConexion): Promise<Revision> {

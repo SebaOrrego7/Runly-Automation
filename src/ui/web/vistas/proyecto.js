@@ -51,7 +51,7 @@ function cuestionario(datos) {
 export async function vistaProyecto(contenedor) {
   const datos = await cargarProyecto();
   if (datos.guardado?.tipo === 'plantilla' && datos.instalado) {
-    contenedor.innerHTML = `<section class="paso-centrado"><h1>Tu proyecto</h1><p class="texto-suave">Usa la plantilla de Runly. No hay nada que configurar.</p><a class="boton boton-primario boton-grande" href="#/">Ir al inicio</a></section>`;
+    contenedor.innerHTML = `<section class="paso-centrado"><h1>Tu proyecto</h1><p class="texto-suave">Usa la plantilla de Runly. No hay nada que configurar.</p><a class="boton boton-primario boton-grande" href="#/?nuevo=1">Subir un Excel</a></section>`;
     return null;
   }
   const elegida = datos.guardado?.tipo === 'plantilla' || (!datos.guardado && datos.situacion === 'nuevo') ? 'nuevo' : 'existe';
@@ -121,7 +121,7 @@ export async function vistaProyecto(contenedor) {
         await cargarProyecto();
         if (!faltaConfigurar()) {
           avisar(nuevo ? 'Proyecto creado' : 'Guardado en runly.json', 'ok');
-          location.hash = '#/';
+          location.hash = '#/?nuevo=1';
           dispatchEvent(new Event('proyecto'));
         }
       });

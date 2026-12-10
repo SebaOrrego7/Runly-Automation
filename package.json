@@ -1,6 +1,6 @@
 {
   "name": "runly",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "license": "SEE LICENSE IN LICENSE",
   "description": "Runly: extensión de Claude Code para automatizar pruebas desde un plan de pruebas.",
@@ -14,7 +14,6 @@
     "tsc": "tsc --noEmit"
   },
   "devDependencies": {
-    "@cucumber/gherkin": "^43.1.0",
     "@fontsource/funnel-display": "^5.3.1",
     "@fontsource/geist": "^5.3.1",
     "@fontsource/geist-mono": "^5.3.1",
@@ -24,6 +23,7 @@
     "allure": "^3.33.0",
     "allure-js-commons": "^3.16.0",
     "allure-playwright": "^3.16.0",
+    "esbuild": "^0.28.2",
     "lucide-static": "^1.88.0",
     "pdfkit": "^0.20.2",
     "playwright": "^1.65.2",
@@ -31,5 +31,9 @@
     "sharp": "^0.35.5",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2"
+  },
+  "author": {
+    "name": "Sebastián Orrego",
+    "url": "https://github.com/SebaOrrego7"
   }
 }

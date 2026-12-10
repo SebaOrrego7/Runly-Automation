@@ -53,6 +53,16 @@ Lo que Runly genera (resultados, capturas, estado) queda en `target/`, que se ig
 - `plantilla/`: lo que se copia al repositorio del usuario
 - `dist/`: el paquete listo (`npm run construir` lo vuelve a generar)
 
-Licencia: uso libre, sin copiar ni redistribuir (ver `LICENSE`).
+## Tus datos
+
+Runly corre en tu equipo y solo atiende pedidos locales. Lo que automatiza con Claude (casos, documentos y código del
+proyecto) se envía con tu propia cuenta. Las claves de `*.local.properties` y `.env` no se le entregan. Usa Runly solo
+contra sistemas que tengas permiso de probar.
+
+
+## Autoría y licencia
+
+© 2026 Sebastián Orrego. Gratis para usar; no se puede copiar, modificar ni redistribuir sin permiso (ver `LICENSE`).
+Componentes de terceros en `AVISOS-DE-TERCEROS.md`.
 
 Para desarrollar: `npm install`, `npm run pruebas-base` (pruebas) y `npm run tsc` (tipos).

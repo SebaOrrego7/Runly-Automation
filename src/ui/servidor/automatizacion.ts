@@ -13,6 +13,8 @@ import { escenariosEnDisco } from './escenarios';
 import { cargarCatalogo } from './catalogo';
 import { anotarResultado, capturaDelFallo, creados, carpetaDelReporte, instruccionExistente, lineaDePrueba, perfilExistente, separarPropios, sinPruebas } from './existente';
 import { abrirNavegadorDeClaude, limpiarEnVivo, type NavegadorDeClaude } from './enVivo';
+import { SECRETOS } from './claude';
+import { consultarCuota } from './cuota';
 import { ARCHIVO_EVENTOS, avisos, ejecucionEnCurso, ejecutar, revisarConexion } from './ejecucion';
 import { nuevoEscenarioDesdeCaso } from './gherkin';
 import { configuracionMcp } from './mcp';
@@ -150,7 +152,8 @@ export function modelosPara(caso: { pasos?: string; esperado?: string }): string
 const HERRAMIENTAS = ['Read', 'Edit', 'Write', 'Glob', 'Grep', 'Bash'];
 const SIN_USO = ['drag', 'drop', 'emulate_media', 'evaluate', 'file_upload', 'network_request', 'network_requests', 'resize', 'run_code_unsafe', 'console_messages', 'tabs', 'handle_dialog']
   .map((accion) => `mcp__playwright__browser_${accion}`);
-const SECRETOS = ['Read(**/*.local.properties)', 'Read(**/.env)', 'Read(**/.env.*)', 'Bash(env:*)', 'Bash(printenv:*)'];
+const VEDADOS = [...SECRETOS, 'Bash(env:*)', 'Bash(printenv:*)'];
+const PROTEGIDOS = ['.claude/**', '.git/**', '.mcp.json', 'package.json', 'runly.json', 'node_modules/**'].map((ruta) => `Edit(${ruta})`);
 const PERMITIDAS = [...HERRAMIENTAS.filter((herramienta) => herramienta !== 'Bash'), 'Bash(npx bddgen:*)', 'Bash(npm run tsc:*)', 'mcp__playwright'];
 const PERMITIDAS_EXISTENTE = [...PERMITIDAS.filter((herramienta) => !herramienta.startsWith('Bash')), 'Bash(npx playwright test --list:*)', 'Bash(npx bddgen:*)', 'Bash(npx tsc --noEmit:*)', 'Bash(npx cucumber-js --dry-run:*)'];
 const TERMINADOS: EstadoAutomatizacion[] = ['listo', 'fallo', 'detenido'];
@@ -243,8 +246,9 @@ export function preguntaDelTexto(texto: string): string | null {
   return linea ? linea.replace(/[*`]/g, '').replace(/^PREGUNTA:\s*/i, '').trim() || null : null;
 }
 
-const REGLA_PREGUNTA = 'Pregunta solo si ya lo buscaste en el sistema, en los datos de entrada y en los documentos del requerimiento. Si aun así no puedes seguir sin una persona (un botón o texto que no existe con ese nombre, datos de prueba que faltan, una pantalla distinta a la del Excel), no adivines: saca una captura con browser_take_screenshot si estás mirando el sistema y termina con una sola línea `PREGUNTA: resumen | detalle`. El resumen es el caso y el problema en 12 palabras como máximo, sin rutas, direcciones ni explicaciones. El detalle son dos frases cortas: qué falta o qué ves y qué propones. Por ejemplo `PREGUNTA: CP001: faltan el usuario y la clave. | El paso 3 pide RUN y inicio de sesión externo y la configuración no los tiene. ¿Los agregas como portal.usuario y portal.clave?`';
-const FALTAN_DATOS = 'Antes de usar cualquier herramienta, compara lo que pide el caso (usuario, clave, RUN u otro dato) con las claves de configuración, los datos de entrada y las indicaciones del usuario. Si falta un dato sin el que no se puede terminar, o las claves que hay son de otro sistema, responde solo con la PREGUNTA, sin explorar ni escribir. Nunca inventes nombres de claves ni escribas código a la espera de datos.';
+const REGLA_PREGUNTA = 'Pregunta solo si ya lo buscaste en el sistema, en los datos de entrada y en los documentos del requerimiento. Si aun así no puedes seguir sin una persona (un botón o texto que no existe con ese nombre, datos de prueba que faltan, una pantalla distinta a la del Excel), no adivines: saca una captura con browser_take_screenshot (sin filename: no guardes capturas ni otros archivos sueltos en el proyecto) si estás mirando el sistema y termina con una sola línea `PREGUNTA: resumen | detalle`. El resumen es el caso y el problema en 12 palabras como máximo, sin rutas, direcciones ni explicaciones. El detalle son dos frases cortas: qué falta o qué ves y qué propones. Por ejemplo `PREGUNTA: CP001: faltan el usuario y la clave. | El paso 3 pide RUN y inicio de sesión externo y la configuración no los tiene. ¿Los agregas como portal.usuario y portal.clave?`';
+const AHORRO = 'Gasta pocas peticiones: pide juntas las herramientas que no dependen entre sí, llena los formularios con browser_fill_form en una sola llamada y escribe todos los archivos en la misma respuesta. No releas lo que acabas de escribir ni vuelvas a mirar una pantalla que ya viste.';
+const FALTAN_DATOS = 'Antes de usar cualquier herramienta, compara lo que pide el caso (usuario, clave, RUN u otro dato) con las claves de configuración, los datos de entrada y las indicaciones del usuario. Si falta un dato sin el que no se puede terminar, o las claves que hay son de otro sistema, responde solo con la PREGUNTA, sin explorar ni escribir. Nunca inventes nombres de claves ni escribas código a la espera de datos. Si el caso prueba un rechazo (clave o dato erróneo a propósito), ese valor no es secreto ni falta: usa el del caso o inventa uno claramente inválido y escríbelo en la prueba.';
 
 function instruccion(caso: DatosCaso, rutaFeature: string, modulo: string, requerimiento: string): string {
   return [
@@ -261,6 +265,7 @@ function instruccion(caso: DatosCaso, rutaFeature: string, modulo: string, reque
     'Antes de escribir, recorre el caso en el sistema con el MCP de Playwright (browser_navigate, browser_snapshot, browser_click, browser_type, browser_file_upload) siguiendo los pasos y datos del Excel, y anota el rol y el texto real de cada elemento. Usa browser_snapshot para mirar (no capturas). Después escribe feature, steps y page de una vez con esos localizadores. URL en app.url de src/resources/config.properties; el usuario y la clave en src/resources/config.local.properties, que nunca se copian al código.',
     ...documentosDelRequerimiento(requerimiento),
     'Al terminar corre `npx bddgen` para comprobar que no falte ningún paso. No ejecutes las pruebas: las ejecuta el Automatizador. Termina con una línea corta de lo que hiciste.',
+    AHORRO,
     FALTAN_DATOS,
     REGLA_PREGUNTA,
     ...notasPendientes(),
@@ -477,7 +482,7 @@ function motivoDeLaFalla(salida: string): string {
 function argumentosDeClaude(modelo: string): string[] {
   const argumentos = ['-p', '--output-format', 'stream-json', '--verbose', '--model', modelo, '--permission-mode', 'acceptEdits',
     '--setting-sources', 'project', '--disable-slash-commands', '--tools', HERRAMIENTAS.join(','), '--allowedTools', (perfilExistente() ? PERMITIDAS_EXISTENTE : PERMITIDAS).join(','),
-    '--disallowedTools', [...SIN_USO, ...SECRETOS, 'Yield'].join(',')];
+    '--disallowedTools', [...SIN_USO, ...VEDADOS, ...PROTEGIDOS, 'Yield'].join(',')];
   return [...argumentos, '--strict-mcp-config', '--mcp-config', mcpEnVivo ?? configuracionMcp()];
 }
 
@@ -511,6 +516,10 @@ async function trabajarCaso(caso: CasoAutomatizado, entradaInicial: string, opci
       contar(`Restauré ${restaurados.join(', ')}: tenía líneas cambiadas`);
     }
     anotarDespues(opciones.requerimiento, caso.id);
+    if (!opciones.comandoAsistente) {
+      const alTerminar = await consultarCuota(true);
+      if (alTerminar && actual) actual.cuota = alTerminar;
+    }
     if (respuesta.sobran?.length) {
       const { borrados } = descartarTrabajo(opciones.requerimiento, caso.id, respuesta.sobran);
       if (borrados.length) {
@@ -636,6 +645,10 @@ export async function automatizar(opciones: Opciones): Promise<Automatizacion> {
     cuota: anterior?.cuota,
     gastoMes: gastoDelMes(),
   };
+  if (!opciones.comandoAsistente) {
+    const alEmpezar = await consultarCuota(true);
+    if (alEmpezar) actual.cuota = actual.cuotaInicial = alEmpezar;
+  }
   guardar();
   limpiarEnVivo();
   modoVivo = 'sin-ventana';
@@ -761,7 +774,7 @@ async function recorrer(opciones: Opciones, elegidos: ReturnType<typeof casosCon
       const pista = leerPistas(opciones.requerimiento)[caso.id];
       const ayuda = pista ? `\n\nPista del usuario para este caso (síguela; búscalo en el sistema antes de preguntar):\n${pista}` : '';
       const pedido = (perfil
-        ? [...instruccionExistente(perfil, datos, opciones.requerimiento), mapaDelProyecto(RAIZ, perfil), ...documentosDelRequerimiento(opciones.requerimiento), FALTAN_DATOS, REGLA_PREGUNTA, ...notasPendientes()].join('\n\n')
+        ? [...instruccionExistente(perfil, datos, opciones.requerimiento), mapaDelProyecto(RAIZ, perfil), ...documentosDelRequerimiento(opciones.requerimiento), AHORRO, FALTAN_DATOS, REGLA_PREGUNTA, ...notasPendientes()].join('\n\n')
         : instruccion(datos, rutaDelEscenario(datos, opciones), opciones.modulo, opciones.requerimiento)) + ayuda
         + instruccionDeContinuar(opciones.requerimiento, caso.id).map((texto) => `\n\n${texto}`).join('');
       const motivo = await trabajarCaso(caso, pedido, opciones, comando);
@@ -829,6 +842,10 @@ export function detenerAutomatizacion(): void {
 }
 
 export function registrarAutomatizacion(enrutador: Enrutador): void {
+  enrutador.ruta('GET', '/api/cuota', async (_pedido, res) => {
+    responderJson(res, 200, { cuota: await consultarCuota() });
+  });
+
   enrutador.ruta('GET', '/api/automatizacion', (_pedido, res) => {
     responderJson(res, 200, { automatizacion: estadoDeAutomatizacion() });
   });

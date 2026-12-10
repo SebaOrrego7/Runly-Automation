@@ -72,3 +72,19 @@ test('lo que comparte otro caso a medias no se borra', () => {
 
   assert.deepEqual(trabajo.trabajoPendiente('otro', 'CP001'), []);
 });
+
+test('no borra una página nueva que otro archivo sigue importando', () => {
+  escribir('src/steps/mundo.ts', "import { SalaPage } from '../pages/salas/SalaPage';\n");
+  trabajo.anotarAntes('roto', 'CP001', 'src/pages/salas/SalaPage.ts', null);
+  trabajo.anotarAntes('roto', 'CP001', 'src/pages/salas/Ayuda.ts', null);
+  trabajo.anotarAntes('roto', 'CP001', 'src/pages/salas/Suelta.ts', null);
+  escribir('src/pages/salas/SalaPage.ts', "import { ayuda } from './Ayuda';\n");
+  escribir('src/pages/salas/Ayuda.ts', 'export const ayuda = 1;\n');
+  escribir('src/pages/salas/Suelta.ts', 'export const suelta = 1;\n');
+  trabajo.anotarDespues('roto', 'CP001');
+
+  const resultado = trabajo.descartarTrabajo('roto', 'CP001');
+
+  assert.deepEqual(resultado.borrados, ['src/pages/salas/Suelta.ts']);
+  assert.deepEqual(resultado.conservados.sort(), ['src/pages/salas/Ayuda.ts', 'src/pages/salas/SalaPage.ts']);
+});

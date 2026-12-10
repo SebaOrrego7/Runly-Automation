@@ -3,7 +3,7 @@ import { activarDocumentos, agregarApoyo, campoDocumentos } from '../documentos.
 import { conClaude, elegirAsistente } from '../asistente.js';
 import { icono, pintarIconos } from '../iconos.js';
 import { esExistente } from '../proyecto.js';
-import { marcarPaso } from '../pasos.js';
+import { marcarPaso, ultimoRequerimiento } from '../pasos.js';
 import { iniciarRecorrido, recorridoVisto } from '../recorrido.js';
 
 const CAMPOS = [
@@ -141,6 +141,23 @@ export async function vistaInicio(contenedor, parametros = new URLSearchParams()
     await vistaInicio(contenedor, parametros);
   });
 
+  function mostrarSubido(plan) {
+    if (!plan || parametros.get('nuevo') || !pasoCarga.querySelector('#zona-carga')) return;
+    const destino = `#/req/${encodeURIComponent(plan.nombre)}`;
+    tituloInicio.textContent = 'Tu Excel de casos';
+    textoInicio.textContent = 'Es el que estás usando. Sigue con él o sube otro.';
+    contenedor.querySelector('.camino-resultado').hidden = true;
+    pasoCarga.innerHTML = `<div class="tarjeta excel-subido">
+      <span class="zona-icono">${icono('file-spreadsheet')}</span>
+      <div><strong>${esc(plan.archivo || plan.titulo || plan.nombre)}</strong><span class="texto-suave">${plan.total} ${plan.total === 1 ? 'caso' : 'casos'} · plan ${esc(plan.nombre)}</span></div>
+      <div class="acciones">
+        <a class="boton boton-grande" href="#/?nuevo=1">${icono('file-up')}Subir otro</a>
+        <a class="boton boton-primario boton-grande" href="${destino}">Seguir con este${icono('arrow-right')}</a>
+      </div>
+    </div>`;
+    pintarIconos(pasoCarga);
+  }
+
   async function cargarLista() {
     try {
       const { requerimientos } = await api('GET', '/api/requerimientos');
@@ -170,6 +187,7 @@ export async function vistaInicio(contenedor, parametros = new URLSearchParams()
       });
       pintarHistorial();
       contenedor.querySelector('#recientes').hidden = requerimientos.length === 0;
+      mostrarSubido(requerimientos.find((item) => item.nombre === ultimoRequerimiento() && !item.error));
     } catch (error) {
       contenedor.querySelector('#recientes').hidden = false;
       contenedor.querySelector('#lista-req').innerHTML = `<li class="tarjeta tarjeta-error" role="alert">${icono('triangle-alert')}<div><strong>No se pudieron leer tus requerimientos</strong><p>${esc(error.message)}</p><button class="boton" type="button" id="reintentar-lista">${icono('refresh-cw')}Reintentar</button></div></li>`;
@@ -179,6 +197,7 @@ export async function vistaInicio(contenedor, parametros = new URLSearchParams()
   }
 
   function mostrarConfirmacion(resultado) {
+    localStorage.setItem('ultimoRequerimiento', resultado.requerimiento);
     marcarPaso(2);
     contenedor.innerHTML = confirmacion(resultado);
     pintarIconos(contenedor);

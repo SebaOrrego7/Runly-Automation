@@ -1,9 +1,9 @@
-import { spawn } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { entradasZip } from '../../../plantilla/src/utilidades/xlsx';
 import { RAIZ } from './archivos';
 import { comandoClaude } from './asistente';
+import { llamarAClaude } from './claude';
 import { ARCHIVO_CASOS, carpetaDelRequerimiento, type CasoExcel, requerimientoDelNombre } from './planilla';
 import { type Enrutador, ErrorDeUsuario, leerCuerpo, responderJson } from './rutas';
 
@@ -56,23 +56,9 @@ export function casosValidados(crudo: unknown): CasoExcel[] {
   })).filter((caso) => /\d/.test(caso.id) && caso.id.length <= 40);
 }
 
-function pedirAClaude(comando: string[], entrada: string): Promise<void> {
-  return new Promise((resolver, rechazar) => {
-    const [programa, ...base] = comando;
-    const herramientas = 'Read,Write,Glob';
-    const proceso = spawn(programa, [...base, '-p', '--model', 'sonnet', '--permission-mode', 'acceptEdits', '--setting-sources', 'project',
-      '--disable-slash-commands', '--tools', herramientas, '--allowedTools', herramientas, '--strict-mcp-config'], { cwd: RAIZ, windowsHide: true, env: { ...process.env, FORCE_COLOR: '0' } });
-    let errores = '';
-    const limite = setTimeout(() => proceso.kill(), ESPERA_MAXIMA);
-    proceso.stderr?.on('data', (parte: Buffer) => { errores = (errores + parte.toString()).slice(-1500); });
-    proceso.on('error', (fallo) => { clearTimeout(limite); rechazar(new ErrorDeUsuario(fallo.message, 500)); });
-    proceso.on('close', (codigo) => {
-      clearTimeout(limite);
-      if (codigo === 0) resolver();
-      else rechazar(new ErrorDeUsuario(errores.trim() || 'Claude no pudo leer el documento. Revisa que tengas la sesión iniciada.', 502));
-    });
-    proceso.stdin?.end(entrada);
-  });
+async function pedirAClaude(comando: string[], entrada: string): Promise<void> {
+  const { codigo, errores } = await llamarAClaude(comando, { modelo: 'sonnet', herramientas: 'Read,Write,Glob', escribe: true, entrada, cwd: RAIZ, limite: ESPERA_MAXIMA });
+  if (codigo !== 0) throw new ErrorDeUsuario(errores || 'Claude no pudo leer el documento. Revisa que tengas la sesión iniciada.', 502);
 }
 
 function instrucciones(relativa: string, requerimiento: string, formatos: Formato[]): string {
@@ -89,10 +75,6 @@ ${lista}
 }
 
 export function registrarFormatos(enrutador: Enrutador): void {
-  enrutador.ruta('GET', '/api/formatos', (_pedido, res) => {
-    responderJson(res, 200, { formatos: listarFormatos().map(({ ruta: _ruta, ...formato }) => formato) });
-  });
-
   enrutador.ruta('POST', '/api/requerimientos/subir-documento', async ({ req }, res) => {
     const crudo = req.headers['x-nombre-archivo'];
     const nombre = path.basename(decodeURIComponent(Array.isArray(crudo) ? crudo[0] : crudo ?? ''));

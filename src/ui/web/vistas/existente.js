@@ -1,6 +1,5 @@
-import { api, avisar, conCarga, esc, fechaCorta, rutaArchivo } from '../api.js';
+import { api, avisar, conCarga, esc, rutaArchivo } from '../api.js';
 import { conClaude, elegirAsistente } from '../asistente.js';
-import { activarDocumentos, botonDocumentos } from '../documentos.js';
 import { elegirCasos } from '../elegirCasos.js';
 import { activarRevision, botonRevisar } from '../revision.js';
 import { icono, pintarIconos } from '../iconos.js';
@@ -15,12 +14,21 @@ function aspecto(caso) {
   return caso.estado === 'sin escenario' && caso.archivos?.length ? ['pencil', 'pendiente', 'Lista para ejecutar'] : ESTADOS[caso.estado] ?? ESTADOS['sin escenario'];
 }
 
-function filaCaso(caso, elegido) {
-  const [, clase, texto] = aspecto(caso);
+const EN_VIVO = {
+  escribiendo: ['trabajando', 'Escribiendo'],
+  ejecutando: ['trabajando', 'Probando'],
+  corrigiendo: ['trabajando', 'Corrigiendo'],
+  esperando: ['pendiente', 'Responder'],
+  pendiente: ['neutro', 'En espera'],
+};
+
+function filaCaso(caso, elegido, vivo) {
+  const [clase, texto] = EN_VIVO[vivo] ?? aspecto(caso).slice(1);
   return `<li><button type="button" class="fila-moderna" data-caso="${esc(caso.id)}" aria-pressed="${caso.id === elegido}" title="${esc(caso.nombre)}">
     <span class="punto-estado ${clase}" role="img" aria-label="${texto}"></span>
     <span class="codigo-caso">${esc(caso.id)}</span>
     <span class="nombre-caso">${esc(caso.nombre || 'Sin nombre')}</span>
+    ${EN_VIVO[vivo] ? `<span class="estado-fila">${texto}</span>` : ''}
   </button></li>`;
 }
 
@@ -40,17 +48,18 @@ function pasosDe(caso) {
   return pasos.length ? `<ol class="linea-pasos">${pasos.map((paso) => `<li>${esc(paso)}</li>`).join('')}</ol>` : '';
 }
 
-function detalle(caso, requerimiento, corriendo) {
+function detalle(caso, requerimiento, corriendo, ocupado, motivo) {
   const conPrueba = Boolean(caso.archivos?.length);
   const [nombreIcono, clase, texto] = aspecto(caso);
   return `<div class="etiquetas-caso"><span class="codigo-caso">${esc(caso.id)}</span><span class="pastilla ${clase}">${icono(nombreIcono)}${corriendo === caso.id ? 'Ejecutando…' : texto}</span></div>
     <h2>${esc(caso.nombre || 'Sin nombre')}</h2>
     <div class="barra">
       ${conPrueba ? `<button class="boton boton-primario boton-grande" type="button" id="correr" ${corriendo ? 'disabled' : ''}>${icono('play')}Ejecutar</button>` : ''}
-      <button class="boton ${conPrueba ? '' : 'boton-primario boton-grande'}" type="button" id="con-claude">${icono('sparkles')}Claude</button>
+      <button class="boton ${conPrueba ? '' : 'boton-primario boton-grande'}" type="button" id="con-claude" ${ocupado ? 'disabled title="Claude está trabajando"' : ''}>${icono('sparkles')}Claude</button>
       <a class="boton ${conPrueba ? '' : 'boton-grande'}" href="#/armar/${encodeURIComponent(requerimiento)}/${encodeURIComponent(caso.id)}">${icono('pencil')}A mano</a>
       ${corriendo ? `<button class="boton boton-peligro" type="button" id="detener">${icono('square')}Detener</button>` : ''}
     </div>
+    ${motivo ? `<div class="resultado resultado-falla"><strong>${icono('circle-x')}${esc(motivo)}</strong></div>` : ''}
     ${ultimaEjecucion(caso)}
     <details class="pista" ${caso.pista ? 'open' : ''}><summary>${icono('circle-help')}Dar una pista a Claude</summary>
       <textarea id="pista" rows="3" maxlength="1000" aria-label="Pista para Claude" placeholder="Ej.: el botón Descargar está en la pestaña Cartola">${esc(caso.pista ?? '')}</textarea>
@@ -61,110 +70,187 @@ function detalle(caso, requerimiento, corriendo) {
     ${conPrueba ? `<details class="archivos-caso"><summary>Archivos (${caso.archivos.length})</summary>${caso.archivos.map((archivo) => `<code>${esc(archivo)}</code>`).join('')}</details>` : ''}`;
 }
 
-export async function vistaExistente(contenedor, requerimiento, parametros = new URLSearchParams()) {
+export async function crearPlan(requerimiento, parametros) {
   const ruta = `/api/requerimientos/${encodeURIComponent(requerimiento)}/casos`;
-  let [{ casos, titulo }, { automatizacion }] = await Promise.all([api('GET', ruta), api('GET', '/api/automatizacion')]);
-  const enCurso = automatizacion?.enCurso && automatizacion.requerimiento === requerimiento;
-  const pendientes = casos.filter((caso) => caso.estado !== 'pasó').length;
+  let { casos, titulo } = await api('GET', ruta);
   let elegido = (casos.find((caso) => caso.id === parametros.get('caso')) ?? casos.find((caso) => caso.estado === 'falló') ?? casos.find((caso) => caso.estado !== 'pasó') ?? casos[0])?.id;
+  let siguiendo = !parametros.get('caso');
   let corriendo = '';
   let activo = true;
-  const esperando = enCurso && automatizacion.casos.some((caso) => caso.estado === 'esperando');
-  contenedor.innerHTML = `<header class="cabecera-casos">
-      <a class="boton-icono boton-control" href="#/" aria-label="Volver" title="Volver">${icono('arrow-left')}</a>
-      <div class="titulo-casos"><h1>${esc(titulo || requerimiento)}</h1><div class="medidor" id="medidor"></div></div>
-      <div class="barra">
-        ${botonDocumentos()}
-        ${!enCurso && pendientes ? botonRevisar() : ''}
-        <a class="boton" href="#/documentacion/${encodeURIComponent(requerimiento)}">${icono('file-text')}Documentación</a>
-        ${!enCurso && pendientes ? `<button class="boton boton-primario" type="button" id="automatizar-pendientes">${icono('sparkles')}Automatizar ${pendientes}</button>` : ''}
-      </div>
-    </header>
-    ${enCurso ? `<a class="aviso-claude ${esperando ? 'espera' : ''}" href="#/automatizar/${encodeURIComponent(requerimiento)}">
-      <span class="aviso-claude-icono">${icono(esperando ? 'circle-help' : 'sparkles')}</span>
-      <strong>${esperando ? 'Claude necesita tu respuesta' : 'Claude está trabajando'}</strong>
-      <span class="boton boton-primario">${esperando ? 'Responder' : 'Ver en vivo'}${icono('arrow-right')}</span>
-    </a>` : ''}
-    <section class="revision-plan" id="revision-plan" aria-live="polite" hidden></section>
-    <div class="tres">
-      <ul class="casos-existentes" id="lista-casos" aria-label="Casos"></ul>
-      <aside class="panel panel-detalle" id="detalle" aria-label="Caso elegido" aria-live="polite"></aside>
-    </div>`;
-  const automatizar = async (boton, solo) => {
-    if (!conClaude()) await elegirAsistente();
-    if (!conClaude()) return avisar('Sin Claude, usa "Armar a mano" en cada caso.', 'info');
-    const elegidos = await elegirCasos(solo ? casos.filter((caso) => caso.id === solo) : casos.filter((caso) => caso.estado !== 'pasó'), automatizacion);
-    if (!elegidos) return;
+  let seccion = null;
+  let enlace = null;
+  let firmaDetalle = '';
+  let firmaEstados = '';
+
+  const enCorrida = (id) => enlace.estado().casos.find((caso) => caso.id === id);
+  const ocupado = () => Boolean(enlace.estado().enCurso);
+  const actual = () => enlace.estado().casos.find((caso) => ['escribiendo', 'ejecutando', 'corrigiendo'].includes(caso.estado))
+    ?? enlace.estado().casos.find((caso) => caso.estado === 'esperando');
+
+  async function recargar() {
     try {
-      await conCarga(boton, 'Preparando a Claude…', () => api('POST', '/api/automatizacion', { requerimiento, casos: elegidos }));
-      location.hash = `#/automatizar/${encodeURIComponent(requerimiento)}`;
+      ({ casos } = await api('GET', ruta));
+    } catch (error) {
+      if (activo) avisar(error.message, 'falla');
+    }
+    if (activo) pintar();
+  }
+
+  async function automatizar(boton, solo) {
+    if (!conClaude()) await elegirAsistente();
+    if (!conClaude()) return avisar('Sin Claude, usa "A mano" en cada caso.', 'info');
+    const elegidos = await elegirCasos(solo ? casos.filter((caso) => caso.id === solo) : casos.filter((caso) => caso.estado !== 'pasó'), enlace.estado().casos.length ? enlace.estado() : null);
+    if (!elegidos) return;
+    siguiendo = true;
+    try {
+      await conCarga(boton, 'Preparando a Claude…', () => enlace.empezar(elegidos));
     } catch (error) {
       avisar(error.message, 'falla');
     }
-  };
-  function pintar() {
-    const caso = casos.find((item) => item.id === elegido);
-    const pasaron = casos.filter((item) => item.estado === 'pasó').length;
-    const fallaron = casos.filter((item) => item.estado === 'falló').length;
-    contenedor.querySelector('#medidor').innerHTML = `<span class="medidor-barra" aria-hidden="true"><i class="ok" style="inline-size:${(pasaron / casos.length) * 100}%"></i><i class="falla" style="inline-size:${(fallaron / casos.length) * 100}%"></i></span><span>${pasaron}/${casos.length}</span>`;
-    contenedor.querySelector('#lista-casos').innerHTML = casos.map((item) => filaCaso(item, elegido)).join('');
-    contenedor.querySelector('#detalle').innerHTML = caso ? detalle(caso, requerimiento, corriendo) : '<p>Este plan no tiene casos.</p>';
-    pintarIconos(contenedor);
   }
 
   async function correr() {
     const id = elegido;
     corriendo = id;
+    siguiendo = false;
     pintar();
     try {
       const fin = await api('POST', '/api/ayudante/correr', { requerimiento, id });
       if (!activo) return;
       avisar(`${id}: ${fin.paso ? 'pasó' : 'falló'}`, fin.paso ? 'ok' : 'falla');
-      ({ casos } = await api('GET', ruta));
     } catch (error) {
       if (activo) avisar(error.message, 'falla');
     }
     if (!activo) return;
     corriendo = '';
-    pintar();
+    await recargar();
   }
 
-  contenedor.querySelector('#lista-casos').addEventListener('click', (evento) => {
-    const fila = evento.target.closest('[data-caso]');
-    if (!fila) return;
-    elegido = fila.dataset.caso;
-    history.replaceState(null, '', `#/req/${encodeURIComponent(requerimiento)}?caso=${encodeURIComponent(elegido)}`);
-    pintar();
-    contenedor.querySelector(`[data-caso="${CSS.escape(elegido)}"]`).focus();
-  });
-  contenedor.querySelector('#detalle').addEventListener('click', (evento) => {
-    const boton = evento.target.closest('button');
-    if (boton?.id === 'correr') void correr();
-    else if (boton?.id === 'detener') api('POST', '/api/ayudante/detener', {});
-    else if (boton?.id === 'con-claude') void automatizar(boton, elegido);
-  });
-  contenedor.querySelector('#detalle').addEventListener('input', (evento) => {
-    const caso = casos.find((item) => item.id === elegido);
-    if (evento.target.id === 'pista' && caso) caso.pista = evento.target.value;
-  });
-  contenedor.querySelector('#detalle').addEventListener('change', async (evento) => {
-    if (evento.target.id !== 'pista') return;
-    try {
-      await api('PUT', `/api/requerimientos/${encodeURIComponent(requerimiento)}/pista`, { id: elegido, texto: evento.target.value });
-    } catch (error) {
-      avisar(error.message, 'falla');
+  function pintar() {
+    const automatizacion = enlace.estado();
+    const enCurso = ocupado();
+    const trabajando = enCurso ? actual() : null;
+    if (siguiendo && trabajando) elegido = trabajando.id;
+    const estados = automatizacion.casos.map((caso) => `${caso.id}:${caso.estado}`).join();
+    if (estados !== firmaEstados) {
+      const primera = !firmaEstados;
+      firmaEstados = estados;
+      if (!primera) void recargar();
     }
-  });
-  contenedor.querySelector('#automatizar-pendientes')?.addEventListener('click', (evento) => automatizar(evento.currentTarget));
-  pintar();
-  activarDocumentos(contenedor, requerimiento);
-  activarRevision(contenedor, requerimiento);
-  const botonAutomatizar = contenedor.querySelector('#automatizar-pendientes');
-  if (parametros.get('elegir') && botonAutomatizar) {
-    history.replaceState(null, '', `#/req/${encodeURIComponent(requerimiento)}`);
-    void automatizar(botonAutomatizar);
+    const caso = casos.find((item) => item.id === elegido);
+    const corrida = enCorrida(elegido);
+    const vivo = enCurso && corrida && !['listo', 'fallo', 'detenido', 'pendiente'].includes(corrida.estado);
+    const pasaron = casos.filter((item) => item.estado === 'pasó').length;
+    const fallaron = casos.filter((item) => item.estado === 'falló').length;
+    const pendientes = casos.length - pasaron;
+
+    seccion.querySelector('#titulo-auto').textContent = titulo || requerimiento;
+    seccion.querySelector('#contador').textContent = `${pasaron}/${casos.length}`;
+    seccion.querySelector('#barra-auto').innerHTML = `<span class="ok" style="inline-size:${(pasaron / casos.length) * 100}%"></span><span class="falla" style="inline-size:${(fallaron / casos.length) * 100}%"></span>`;
+
+    const lista = seccion.querySelector('#lista-casos');
+    const enfocado = lista.contains(document.activeElement) ? document.activeElement.dataset.caso : '';
+    lista.innerHTML = casos.map((item) => filaCaso(item, elegido, enCurso ? enCorrida(item.id)?.estado : '')).join('');
+    if (enfocado) lista.querySelector(`[data-caso="${CSS.escape(enfocado)}"]`)?.focus();
+
+    const lanzar = seccion.querySelector('#automatizar-pendientes');
+    lanzar.hidden = enCurso || !pendientes;
+    if (!lanzar.disabled) lanzar.innerHTML = `${icono('sparkles')}Automatizar ${pendientes}`;
+    seccion.querySelector('#revisar-plan')?.toggleAttribute('hidden', enCurso || !pendientes);
+
+    const panel = seccion.querySelector('#detalle-plan');
+    const motivo = !enCurso && corrida?.estado === 'fallo' ? corrida.motivo ?? '' : '';
+    const firma = JSON.stringify([caso, corriendo, enCurso, vivo, motivo]);
+    panel.hidden = Boolean(vivo);
+    if (firma !== firmaDetalle && !(panel.contains(document.activeElement) && document.activeElement.id === 'pista')) {
+      firmaDetalle = firma;
+      panel.innerHTML = caso ? detalle(caso, requerimiento, corriendo, enCurso, motivo) : '<p>Este plan no tiene casos.</p>';
+    }
+    seccion.querySelector('.zona-navegador').hidden = !vivo;
+    seccion.querySelector('.zona-codigo').hidden = !vivo && !(!enCurso && corrida && enlace.hayCodigo());
+    seccion.querySelector('.consumo-auto').hidden = !enCurso && !automatizacion.tokens;
+    seccion.querySelector('.panel-archivos').hidden = !automatizacion.archivos?.length;
+    seccion.querySelector('.bitacora-auto').hidden = !automatizacion.casos.length;
+    pintarIconos(seccion);
   }
-  return () => {
-    activo = false;
+
+  function montar(nuevaSeccion, nuevoEnlace) {
+    seccion = nuevaSeccion;
+    enlace = nuevoEnlace;
+    seccion.classList.add('plan');
+    const principal = seccion.querySelector('.zona-principal');
+    const detallePlan = Object.assign(document.createElement('aside'), { id: 'detalle-plan', className: 'panel panel-detalle' });
+    detallePlan.setAttribute('aria-label', 'Caso elegido');
+    principal.prepend(seccion.querySelector('#pausa-auto'), seccion.querySelector('#preguntas-auto'), seccion.querySelector('#resumen-auto'), detallePlan);
+    const consumo = seccion.querySelector('.consumo-auto');
+    seccion.querySelector('.lado-auto').append(consumo);
+    consumo.insertAdjacentHTML('afterbegin', `<button type="button" class="boton-icono abrir-consumo">${icono('chevron-up')}</button>`);
+    const desplegar = (abierto) => {
+      consumo.classList.toggle('abierto', abierto);
+      const boton = consumo.querySelector('.abrir-consumo');
+      boton.setAttribute('aria-expanded', String(abierto));
+      boton.setAttribute('aria-label', abierto ? 'Achicar el consumo' : 'Ver sesión y semana');
+      boton.title = boton.getAttribute('aria-label');
+    };
+    desplegar(localStorage.getItem('runly-consumo-abierto') !== 'no');
+    consumo.querySelector('.abrir-consumo').addEventListener('click', () => {
+      const abierto = !consumo.classList.contains('abierto');
+      localStorage.setItem('runly-consumo-abierto', abierto ? 'si' : 'no');
+      desplegar(abierto);
+    });
+    seccion.querySelector('#cola-casos').outerHTML = '<ul class="casos-existentes" id="lista-casos" aria-label="Casos"></ul>';
+    seccion.querySelector('.bitacora-auto').open = false;
+    const listaPlan = Object.assign(document.createElement('div'), { className: 'lista-plan' });
+    seccion.querySelector('#lista-casos').before(listaPlan);
+    listaPlan.append(seccion.querySelector('#lista-casos'), seccion.querySelector('.panel-archivos'), seccion.querySelector('.bitacora-auto'));
+    seccion.querySelector('.avance-auto').insertAdjacentHTML('afterend', `<div class="barra" id="acciones-plan">
+      ${botonRevisar()}
+      <button class="boton boton-primario" type="button" id="automatizar-pendientes"></button>
+    </div>`);
+    seccion.querySelector('.tope-auto').insertAdjacentHTML('beforeend', '<section class="revision-plan" id="revision-plan" aria-live="polite" hidden></section>');
+
+    seccion.querySelector('#lista-casos').addEventListener('click', (evento) => {
+      const fila = evento.target.closest('[data-caso]');
+      if (!fila) return;
+      elegido = fila.dataset.caso;
+      siguiendo = actual()?.id === elegido;
+      history.replaceState(null, '', `#/req/${encodeURIComponent(requerimiento)}?caso=${encodeURIComponent(elegido)}`);
+      pintar();
+    });
+    detallePlan.addEventListener('click', (evento) => {
+      const boton = evento.target.closest('button');
+      if (boton?.id === 'correr') void correr();
+      else if (boton?.id === 'detener') api('POST', '/api/ayudante/detener', {});
+      else if (boton?.id === 'con-claude') void automatizar(boton, elegido);
+    });
+    detallePlan.addEventListener('input', (evento) => {
+      const caso = casos.find((item) => item.id === elegido);
+      if (evento.target.id === 'pista' && caso) caso.pista = evento.target.value;
+    });
+    detallePlan.addEventListener('change', async (evento) => {
+      if (evento.target.id !== 'pista') return;
+      try {
+        await api('PUT', `/api/requerimientos/${encodeURIComponent(requerimiento)}/pista`, { id: elegido, texto: evento.target.value });
+      } catch (error) {
+        avisar(error.message, 'falla');
+      }
+    });
+    const lanzar = seccion.querySelector('#automatizar-pendientes');
+    lanzar.addEventListener('click', () => automatizar(lanzar));
+    activarRevision(seccion, requerimiento);
+  }
+
+  return {
+    montar,
+    pintar,
+    casos: () => casos,
+    alAbrir() {
+      if (!parametros.get('elegir') || ocupado()) return;
+      history.replaceState(null, '', `#/req/${encodeURIComponent(requerimiento)}`);
+      void automatizar(seccion.querySelector('#automatizar-pendientes'));
+    },
+    destruir() {
+      activo = false;
+    },
   };
 }

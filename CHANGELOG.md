@@ -1,5 +1,24 @@
 # Cambios
 
+## v0.2.0
+
+- Apariencia "Noche": fondo azul violeta con estrellas y luna.
+- Repositorios existentes: casos y Claude en vivo quedan en una sola pantalla, con la oficina más grande.
+- Los pasos de arriba se pueden pulsar: el 1 muestra el Excel en uso y el 2 permite agregar documentos de apoyo. La aplicación se ve al 90 % en pantallas de escritorio.
+- Botón "Nuevo plan" arriba: vuelve a la elección del proyecto y de ahí a subir el Excel.
+- "A mano" se arma en cuatro pasos (Feature, Steps, Page y Ejecutar), una cosa a la vez, e indica qué archivos se escriben en el repositorio al guardar.
+- Al borrar lo que quedó a medias ya no se eliminan páginas que otro archivo sigue importando.
+- Claude ya no deja capturas sueltas en la raíz del proyecto.
+- A mano: puedes poner nombre a los archivos (por defecto, el del caso; los steps y la page siguen al del feature) y crear la page eligiendo acciones simples (clic, escribir, comprobar…), sin escribir código.
+- La barra de sesión y semana se consulta al momento (cada minuto y al volver a la pestaña), sin gastar tokens.
+- A mano: se quitó "Señalar en la página", que no funcionaba.
+- El recorrido guiado ahora es una presentación animada de 4 pasos.
+- Autoría y avisos de terceros al día, con la licencia de la fuente Funnel Display.
+- Corregido: en ventanas angostas la pantalla de automatizar se encimaba.
+- Menos tokens al automatizar: Claude recibe cómo leer las claves del proyecto, agrupa sus acciones y no pregunta por datos erróneos a propósito. Las consultas cortas usan un prompt propio, unas 6 veces más liviano.
+- Más seguridad: la pantalla solo ejecuta sus scripts, el perfil del navegador no se sirve y Claude no puede editar la configuración del proyecto ni leer claves.
+- Se quitó código sin uso (informe antiguo, panel de aprendizaje y estilos).
+
 ## v0.1.0
 
 - Extensión de Claude Code: skills `/runly`, `/iniciar`, `/revisar-falla` y `/nuevo-modulo`, y el MCP de Playwright.

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark light">
-<script>(function(){function leer(c){var m=document.cookie.match(new RegExp("(?:^|; )"+c+"=([^;]*)"));return m?m[1]:localStorage.getItem(c)}var t=leer("tema")||"oscuro";if(t==="sistema")t=matchMedia("(prefers-color-scheme: dark)").matches?"oscuro":"claro";document.documentElement.dataset.tema=t;document.documentElement.dataset.acento=(leer("acento")||"runly").replace("violeta","runly");})();</script>
+<script src="/tema-inicial.js"></script>
 <title>Runly</title>
 <link rel="icon" href="/logo.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/estilos.css">
@@ -24,6 +24,7 @@
     </nav>
     <div class="barra-derecha">
       <button class="conexion-barra" type="button" id="conexion-barra"></button>
+      <a class="boton boton-ajustes" href="#/proyecto" aria-label="Nuevo plan"><span data-icono="plus"></span><span class="texto-boton">Nuevo plan</span></a>
       <a class="boton boton-ajustes" href="#/documentacion" id="enlace-evidencias" aria-label="Documentación"><span data-icono="images"></span><span class="texto-boton">Documentación</span></a>
       <button class="boton boton-ajustes" type="button" id="menu-boton" popovertarget="menu" aria-label="Ajustes"><span data-icono="settings"></span><span class="texto-boton">Ajustes</span></button>
     </div>
@@ -40,6 +41,7 @@
   <main class="contenido" id="vista" tabindex="-1">
     <noscript><p class="vacio">El automatizador necesita JavaScript activado en el navegador.</p></noscript>
   </main>
+  <footer class="autoria">© 2026 Sebastián Orrego</footer>
 </div>
 <dialog class="visor" id="visor" closedby="any" aria-label="Captura ampliada">
   <form method="dialog" class="visor-barra">

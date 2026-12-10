@@ -71,7 +71,7 @@ export async function abrirNavegadorDeClaude(modo: ModoEnVivo, url?: string): Pr
   const contexto: BrowserContext = await chromium.launchPersistentContext(path.join(RAIZ, 'target', 'ui', 'navegador-claude'), {
     ...opciones,
     args: [...(opciones.args ?? []), `--remote-debugging-port=${puerto}`],
-    viewport: { width: 1920, height: 1080 },
+    viewport: { width: 1440, height: 1080 },
     ignoreHTTPSErrors: true,
   });
   let detener: (() => Promise<void>) | null = null;
