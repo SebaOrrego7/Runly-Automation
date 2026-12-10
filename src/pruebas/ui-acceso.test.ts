@@ -3,7 +3,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { test } from 'node:test';
-import { agregarClavesNuevas, escribirSecretos, instruccionDeAcceso } from '../ui/servidor/secretos';
+import { agregarClavesNuevas, clavesEnElCodigo, escribirSecretos, instruccionDeAcceso } from '../ui/servidor/secretos';
 
 const proyecto = (): string => {
   const raiz = fs.mkdtempSync(path.join(os.tmpdir(), 'acceso-'));
@@ -38,5 +38,22 @@ test('agrega las claves que dejó Claude sin pisar las que ya había', () => {
   const texto = fs.readFileSync(path.join(raiz, 'src', 'resources', 'config.local.properties'), 'utf-8');
   assert.ok(texto.includes("qa.clave=clave#de'prueba") && !texto.includes('qa.clave=otra') && texto.endsWith('portal.usuario=ana\n'));
   assert.equal(fs.existsSync(nuevas), false);
+  fs.rmSync(raiz, { recursive: true, force: true });
+});
+
+test('detecta la clave escrita en el código nuevo y no en la que ya estaba', () => {
+  const raiz = fs.mkdtempSync(path.join(os.tmpdir(), 'clave-'));
+  const caso = { nombre: 'Ingresar', esperado: 'Se ve el inicio', datos: 'Usuario: persona.demo Clave: Clave.Demo-123' };
+  const linea = "await ingresar('persona.demo', 'Clave.Demo-123');";
+  assert.equal(clavesEnElCodigo(raiz, [{ ruta: 'tests/a.spec.ts', texto: linea, antes: '' }], caso).length, 1);
+  assert.equal(clavesEnElCodigo(raiz, [{ ruta: 'tests/a.spec.ts', texto: linea, antes: linea }], caso).length, 0);
+  assert.equal(clavesEnElCodigo(raiz, [{ ruta: 'tests/a.spec.ts', texto: linea, antes: '' }], { ...caso, nombre: 'Rechazar clave incorrecta' }).length, 0);
+  assert.equal(clavesEnElCodigo(raiz, [{ ruta: 'target/runly/claves-nuevas.properties', texto: linea, antes: '' }], caso).length, 0);
+  agregarClavesNuevas(raiz, true);
+  fs.mkdirSync(path.join(raiz, 'target', 'runly'), { recursive: true });
+  fs.writeFileSync(path.join(raiz, 'target', 'runly', 'claves-nuevas.properties'), 'QA_CLAVE=Otra.Demo-456\n');
+  agregarClavesNuevas(raiz, true);
+  assert.match(fs.readFileSync(path.join(raiz, '.env.local'), 'utf-8'), /QA_CLAVE=Otra\.Demo-456/);
+  assert.match(fs.readFileSync(path.join(raiz, '.gitignore'), 'utf-8'), /^\.env\.local$/m);
   fs.rmSync(raiz, { recursive: true, force: true });
 });

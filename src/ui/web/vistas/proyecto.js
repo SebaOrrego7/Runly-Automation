@@ -52,7 +52,7 @@ function cuestionario(datos) {
 export async function vistaProyecto(contenedor) {
   const datos = await cargarProyecto();
   if (datos.guardado?.tipo === 'plantilla' && datos.instalado) {
-    contenedor.innerHTML = `<section class="paso-centrado"><h1>Tu proyecto</h1><p class="texto-suave">Usa la plantilla de Runly. No hay nada que configurar.</p><p class="carpeta-actual">${icono('folder-open')}<code>${esc(datos.ruta)}</code></p>
+    contenedor.innerHTML = `<section class="paso-centrado"><h1>Tu proyecto</h1><p class="texto-suave">Usa la plantilla de Runly. No hay nada que configurar.</p><p class="carpeta-actual">${icono('folder-open')}<code title="${esc(datos.ruta)}"><bdi>${esc(datos.ruta)}</bdi></code></p>
       <div class="acciones"><button class="boton boton-grande" type="button" id="otra-carpeta">Abrir otra carpeta…</button><a class="boton boton-primario boton-grande" href="#/?nuevo=1">Subir un Excel</a></div></section>`;
     contenedor.querySelector('#otra-carpeta').addEventListener('click', async (evento) => {
       const boton = evento.currentTarget;

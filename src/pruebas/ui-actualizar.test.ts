@@ -3,7 +3,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { test } from 'node:test';
-import { buscarVersionNueva, esMasNueva } from '../ui/servidor/actualizar';
+import { actualizarAhora, buscarVersionNueva, esMasNueva } from '../ui/servidor/actualizar';
 
 const base = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cache-')), 'plugins', 'cache', 'runly', 'runly');
 const instalar = (version: string): string => {
@@ -42,4 +42,9 @@ test('sin versión nueva, sin red o fuera del plugin instalado no toca nada', as
   assert.equal(await buscarVersionNueva(path.join('repo', 'dist', 'runly.cjs'), async () => '9.9.9', noDebe), null);
   assert.equal(await buscarVersionNueva(actual, async () => '', noDebe), ultima);
   fs.rmSync(base, { recursive: true, force: true });
+});
+
+test('actualizar a mano dice qué hacer si no puede correr Claude', () => {
+  assert.match(actualizarAhora('repo', () => false), /\/plugin marketplace update runly/);
+  assert.equal(actualizarAhora('repo', () => true), 'Runly quedó actualizado.');
 });

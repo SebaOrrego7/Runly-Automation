@@ -26,7 +26,7 @@ export function carpetaPrivada(raiz: string, ...partes: string[]): string {
   return carpeta;
 }
 
-export function escribirSecretos(raiz: string): { ruta: string; nombres: string[] } {
+function guardadas(raiz: string): Map<string, string> {
   const claves = new Map<string, string>();
   for (const archivo of archivos(raiz)) {
     for (const [clave, valor] of pares(fs.readFileSync(archivo, 'utf-8'))) {
@@ -34,6 +34,28 @@ export function escribirSecretos(raiz: string): { ruta: string; nombres: string[
       if (limpio.length >= 4 && !claves.has(clave)) claves.set(clave, limpio);
     }
   }
+  return claves;
+}
+
+export function esPrivado(ruta: string): boolean {
+  return ruta.startsWith('target/') || CON_SECRETOS.test(path.basename(ruta));
+}
+
+export function clavesEnElCodigo(raiz: string, escritos: Array<{ ruta: string; texto: string; antes: string }>, caso: { nombre: string; esperado: string; datos: string }): string[] {
+  const rechazo = /incorrect|err[oó]ne|inv[aá]lid|rechaz|equivocad/i.test(`${caso.nombre} ${caso.esperado}`);
+  const delExcel = rechazo ? [] : [...caso.datos.matchAll(/(?:clave|contraseña|password)[^:=\n]{0,20}[:=]\s*(\S+)/gi)].map(([, valor]) => valor.replace(/[.,;]$/, ''));
+  const configuradas = [...guardadas(raiz)].filter(([nombre]) => /clave|pass|contrase|secret|token/i.test(nombre)).map(([, valor]) => valor);
+  const secretas = [...new Set([...delExcel, ...configuradas])].filter((valor) => valor.length >= 6);
+  return escritos.filter(({ ruta, texto, antes }) => {
+    if (esPrivado(ruta)) return false;
+    const previas = new Set(antes.split(/\r?\n/));
+    const nuevas = texto.split(/\r?\n/).filter((linea) => !previas.has(linea)).join('\n');
+    return secretas.some((valor) => nuevas.includes(valor));
+  }).map(({ ruta }) => `${ruta}: tiene la clave escrita en el código. Sácala y léela desde la configuración o una variable de entorno.`);
+}
+
+export function escribirSecretos(raiz: string): { ruta: string; nombres: string[] } {
+  const claves = guardadas(raiz);
   const ruta = path.join(carpetaPrivada(raiz, 'secretos'), '.env');
   fs.writeFileSync(ruta, [...claves].map(([clave, valor]) => (valor.includes("'") ? `${clave}="${valor}"\n` : `${clave}='${valor}'\n`)).join(''), { mode: 0o600 });
   return { ruta, nombres: [...claves.keys()] };
@@ -46,10 +68,17 @@ export function instruccionDeAcceso(nombres: string[], textoDelPlan: string): st
   ];
 }
 
-export function agregarClavesNuevas(raiz: string): void {
+function ignorarEnGit(raiz: string, nombre: string): void {
+  const ruta = path.join(raiz, '.gitignore');
+  const texto = fs.existsSync(ruta) ? fs.readFileSync(ruta, 'utf-8') : '';
+  if (!texto.split(/\r?\n/).includes(nombre)) fs.writeFileSync(ruta, `${texto}${texto && !texto.endsWith('\n') ? '\n' : ''}${nombre}\n`);
+}
+
+export function agregarClavesNuevas(raiz: string, existente = false): void {
   const nuevas = path.join(raiz, ...NUEVAS);
   if (!fs.existsSync(nuevas)) return;
-  const destino = path.join(raiz, ...LOCAL);
+  const destino = path.join(raiz, ...(existente ? ['.env.local'] : LOCAL));
+  if (existente) ignorarEnGit(raiz, '.env.local');
   const actual = fs.existsSync(destino) ? fs.readFileSync(destino, 'utf-8') : '';
   const conocidas = new Set(pares(actual).filter(([, valor]) => valor).map(([clave]) => clave));
   const lineas = pares(fs.readFileSync(nuevas, 'utf-8')).filter(([clave]) => !conocidas.has(clave)).map(([clave, valor]) => `${clave}=${valor}\n`);

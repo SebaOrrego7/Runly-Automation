@@ -54,6 +54,15 @@ function dejarComoTexto(ruta: string): void {
   }
 }
 
+export function prepararDocumentos(requerimiento: string): void {
+  const carpeta = carpetaDeDocumentos(requerimiento);
+  const existentes = new Set(listarDocumentos(requerimiento));
+  for (const relativa of existentes) {
+    if (/(^|\/)(~\$|\.~)/.test(relativa) || existentes.has(`${relativa}.txt`)) continue;
+    dejarComoTexto(path.join(carpeta, relativa));
+  }
+}
+
 export function guardarDocumento(requerimiento: string, nombre: string, contenido: Buffer): string[] {
   const limpio = path.basename(nombre.replace(/\\/g, '/'));
   if (!limpio || limpio.startsWith('.')) throw new ErrorDeUsuario('El archivo no tiene un nombre válido.');

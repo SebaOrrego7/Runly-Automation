@@ -55,6 +55,14 @@ test('subir algo que no es Excel se rechaza', async () => {
   assert.equal(estado, 400);
 });
 
+test('un Excel dañado o vacío se rechaza sin guardarse', async () => {
+  for (const cuerpo of [Buffer.from('esto no es un excel'), Buffer.alloc(0)]) {
+    const { estado } = await pedir('POST', '/api/requerimientos/subir', cuerpo, { 'x-nombre-archivo': 'R9998.xlsx' });
+    assert.equal(estado, 400);
+  }
+  assert.ok(!fs.existsSync(path.resolve('planillas', 'R9998', 'R9998.xlsx')));
+});
+
 test('un Excel subido crea el requerimiento y sus casos', async () => {
   const subida = await pedir('POST', '/api/requerimientos/subir', EXCEL,
     { 'x-nombre-archivo': encodeURIComponent('R9999_Prueba nómina.xlsx') });
@@ -175,6 +183,7 @@ function pedirCrudo(ruta: string, encabezados: Record<string, string>, metodo = 
 test('una página de otro sitio no puede usar la API', async () => {
   assert.equal((await pedir('POST', '/api/ejecutar', { tags: '@x' }, { Origin: 'https://otro-sitio.com' })).estado, 403);
   assert.equal(await pedirCrudo('/api/requerimientos', { Host: 'atacante.com:4321' }), 403);
+  assert.equal(await pedirCrudo('/target/runly/plan/R1.txt', {}), 404);
 });
 
 test('una URL mal codificada responde 400 y el servidor sigue atendiendo', async () => {

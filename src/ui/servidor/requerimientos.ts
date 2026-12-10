@@ -1,4 +1,5 @@
 import * as fs from 'node:fs';
+import * as os from 'node:os';
 import * as path from 'node:path';
 import { RAIZ, resolverRutaSegura } from './archivos';
 import { cargarCatalogo } from './catalogo';
@@ -101,6 +102,26 @@ function lecturaSiExiste(requerimiento: string) {
   }
 }
 
+function exigirLegible(archivo: string, cuerpo: Buffer): void {
+  if (!cuerpo.length) throw new ErrorDeUsuario('El archivo está vacío.');
+  const prueba = fs.mkdtempSync(path.join(os.tmpdir(), 'runly-subida-'));
+  try {
+    fs.writeFileSync(path.join(prueba, archivo), cuerpo);
+    casosDelExcel(path.join(prueba, archivo));
+  } catch {
+    throw new ErrorDeUsuario('No pude leer el archivo. Ábrelo en Excel, guárdalo de nuevo como .xlsx o .csv y vuelve a subirlo.');
+  } finally {
+    fs.rmSync(prueba, { recursive: true, force: true });
+  }
+}
+
+export function urlDelSistema(raiz: string = RAIZ): string {
+  const perfil = perfilExistente();
+  const propiedades = path.join(raiz, 'src', 'resources', 'config.properties');
+  const url = perfil ? perfil.url : fs.existsSync(propiedades) ? /^app\.url=(.*)$/m.exec(fs.readFileSync(propiedades, 'utf-8'))?.[1].trim() : '';
+  return !url || /^https?:\/\/(www\.)?example\.(com|org)\b/i.test(url) ? '' : url;
+}
+
 function columnasLimpias(columnas: Columnas): Columnas {
   const limpias: Columnas = {};
   for (const campo of ['id', 'nombre', 'pasos', 'esperado', 'datos'] as const) {
@@ -121,6 +142,7 @@ export function registrarRequerimientos(enrutador: Enrutador): void {
     const indicado = String(req.headers['x-requerimiento'] ?? '').trim().toUpperCase();
     const requerimiento = indicado || requerimientoDelNombre(archivo);
     const cuerpo = await leerCuerpo(req);
+    exigirLegible(archivo, cuerpo);
     const carpetaLocal = carpetaDelRequerimiento(requerimiento);
     const carpeta = carpetaLocal;
     fs.mkdirSync(carpeta, { recursive: true });
@@ -145,6 +167,10 @@ export function registrarRequerimientos(enrutador: Enrutador): void {
     const { casos } = casosConEstado(parametros.req);
     res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="resultados-${parametros.req}.csv"`, 'Cache-Control': 'no-store' });
     res.end(csvDeResultados(casos));
+  });
+
+  enrutador.ruta('GET', '/api/url-del-sistema', (_pedido, res) => {
+    responderJson(res, 200, { url: urlDelSistema() });
   });
 
   enrutador.ruta('PUT', '/api/url-del-sistema', async ({ req }, res) => {

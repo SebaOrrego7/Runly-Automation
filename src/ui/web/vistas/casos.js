@@ -36,10 +36,18 @@ function siguientePaso(datos, requerimiento) {
   } else if (!datos.casos.length) {
     contenido = [icono('file-spreadsheet'), 'El Excel no tiene casos con las columnas elegidas', 'Vuelve a subirlo y elige las columnas correctas.',
       `<a class="boton boton-primario" href="#/">${icono('file-up')}Subir otra vez</a>`];
+  } else if (sinEscenario.length && conClaude()) {
+    contenido = [icono('sparkles'), 'Claude crea y automatiza las pruebas',
+      `${sinEscenario.length === 1 ? 'Queda 1 caso' : `Quedan ${sinEscenario.length} casos`} sin prueba. Los ves en vivo mientras los escribe.`,
+      `<div class="acciones"><a class="boton boton-fantasma" href="#/req/${enlaceReq}/editor?caso=${encodeURIComponent(sinEscenario[0].id)}">Crear a mano</a><button class="boton boton-primario boton-grande" type="button" data-automatizar>${icono('sparkles')}Automatizar con Claude</button></div>`];
   } else if (sinEscenario.length) {
     contenido = [icono('pencil'), `Crea la prueba de ${esc(sinEscenario[0].id)}`,
       `${sinEscenario.length === 1 ? 'Es el último caso' : `Quedan ${sinEscenario.length} casos`} sin prueba. Se arma con lo que dice el Excel; tú solo la revisas.`,
       `<a class="boton boton-primario boton-grande" href="#/req/${enlaceReq}/editor?caso=${encodeURIComponent(sinEscenario[0].id)}">Crear prueba${icono('arrow-right')}</a>`];
+  } else if (faltan.length && conClaude()) {
+    contenido = [icono('sparkles'), 'Claude automatiza los pasos nuevos',
+      `${faltan.length} ${faltan.length === 1 ? 'caso tiene' : 'casos tienen'} pasos marcados "Falta automatizar". Los ves en vivo mientras los escribe.`,
+      `<button class="boton boton-primario boton-grande" type="button" data-automatizar>${icono('sparkles')}Automatizar con Claude</button>`];
   } else if (faltan.length) {
     contenido = [icono('terminal'), 'Pide a Claude que automatice los pasos nuevos',
       `${faltan.length} ${faltan.length === 1 ? 'caso tiene' : 'casos tienen'} pasos marcados "Falta automatizar". En Claude escribe <code>/runly:terminal</code> y él los implementa.`,
@@ -268,7 +276,7 @@ export async function vistaCasos(contenedor, requerimiento, parametros) {
   const pintarBoton = () => {
     contenedor.querySelector('#boton-ejecucion').innerHTML = vivo.ejecutando
       ? `<button class="boton boton-peligro" type="button" id="detener">${icono('square')}Detener</button>`
-      : `${conClaude() && datos.casos.some((caso) => !['pasó', 'no automatizable', 'defecto conocido'].includes(caso.estado)) ? `<button class="boton" type="button" id="automatizar">${icono('sparkles')}Automatizar con Claude</button>` : ''}<button class="boton" type="button" data-ejecutar="@${esc(requerimiento)}">${icono('play')}Ejecutar todo</button>`;
+      : `${conClaude() && datos.casos.some((caso) => !['pasó', 'no automatizable', 'defecto conocido'].includes(caso.estado)) ? `<button class="boton" type="button" data-automatizar>${icono('sparkles')}Automatizar con Claude</button>` : ''}<button class="boton" type="button" data-ejecutar="@${esc(requerimiento)}">${icono('play')}Ejecutar todo</button>`;
   };
 
   let pendiente = false;
@@ -350,7 +358,7 @@ export async function vistaCasos(contenedor, requerimiento, parametros) {
     });
   });
   contenedor.addEventListener('click', async (evento) => {
-    const automatizar = evento.target.closest('#automatizar');
+    const automatizar = evento.target.closest('[data-automatizar]');
     if (automatizar) {
       await conCarga(automatizar, 'Preparando a Claude…', async () => {
         try {

@@ -1,5 +1,22 @@
 # Cambios
 
+## v0.2.14
+
+- Claude lee los Word y Excel de apoyo aunque estén en carpetas, puede subir archivos y aceptar confirmaciones.
+- Pregunta menos: mira primero las pruebas que ya pasan y limpia los datos que dejó una ejecución anterior.
+- Si un caso falla, sigue con los demás.
+- Un Excel dañado o vacío se rechaza sin pisar el plan.
+- La copia del Excel con claves no se sirve por la web y se borra al terminar.
+- Ruta de la carpeta, tarjeta del plan y botones mejor alineados.
+- `/runly:actualizar` funciona aunque PowerShell esté bloqueado.
+- `/runly:cerrar` al forzar detiene el trabajo y cierra de verdad.
+- El lanzador ya no corta de golpe cuando Runly está automatizando.
+- La pantalla de columnas siempre pide la dirección del sistema si falta, y siempre ofrece automatizar con Claude.
+- La clave no queda escrita en el código: se revisa antes de probar y los archivos con claves no se muestran.
+- Claude deja los datos como estaban después de explorar.
+- La pantalla final muestra el último paso y el código queda a la vista.
+- Los pasos nuevos se automatizan desde la interfaz, sin ir a la terminal.
+
 ## v0.2.13
 
 - Claude usa las claves configuradas y los datos de todo el Excel en vez de pedirlos, sin ver los valores guardados.

@@ -36,6 +36,14 @@ function masRecienteInstalada(carpeta: string, actual: string): string {
     .reduce((mayor, version) => (esMasNueva(version, mayor) ? version : mayor), actual);
 }
 
+export function actualizarAhora(guion: string, ejecutar = conClaude): string {
+  if (!ejecutar(['plugin', 'marketplace', 'update', 'runly']) || !ejecutar(['plugin', 'update', 'runly@runly'])) {
+    return 'No se pudo actualizar desde aquí. Escribe en Claude Code: /plugin marketplace update runly y luego /plugin update runly@runly.';
+  }
+  const instalado = INSTALADO.exec(guion);
+  return instalado ? `Runly quedó en la versión ${masRecienteInstalada(instalado[1], instalado[2])}.` : 'Runly quedó actualizado.';
+}
+
 export async function buscarVersionNueva(guion: string, publicada = versionPublicada, ejecutar = conClaude): Promise<string | null> {
   const instalado = INSTALADO.exec(guion);
   if (!instalado) return null;

@@ -105,7 +105,8 @@ function confirmacion(resultado) {
       <div class="rejilla-campos">${campos}
         <label class="campo">Fila del primer caso<input name="filaInicio" type="number" min="1" inputmode="numeric" placeholder="Se detecta sola" value="${esc(resultado.columnas.filaInicio ?? '')}"></label></div>
       ${campoPrevia()}`}
-      ${!documento && resultado.urls?.length ? `<label class="campo">URL del sistema (sale del Excel)<select name="url">${resultado.urls.map((url) => `<option>${esc(url)}</option>`).join('')}<option value="">No cambiarla</option></select></label>` : ''}
+      <label class="campo">Dirección del sistema a probar<input name="url" type="url" list="urls-del-plan" placeholder="https://…" autocomplete="off"></label>
+      <datalist id="urls-del-plan">${(resultado.urls ?? []).map((url) => `<option value="${esc(url)}">`).join('')}</datalist>
       ${esExistente() ? '<p class="texto-suave">Claude escribirá las pruebas siguiendo la estructura de tu proyecto.</p>' : '<label class="campo">Módulo (carpeta) donde se guardan las pruebas<input name="modulo" value="general" autocomplete="off"></label>'}
       ${!documento ? `<p class="aviso-sin-esperado" role="status" ${resultado.columnas?.esperado ? 'hidden' : ''}>${icono('triangle-alert')}No encontré una columna de resultado esperado. Sin ella una prueba puede pasar sin comprobar nada: elígela arriba o escribe abajo qué debe verse.</p>` : ''}
       ${campoDocumentos()}
@@ -118,7 +119,8 @@ function confirmacion(resultado) {
           : conClaude()
           ? `<button class="boton" type="submit" value="todos">Crear las ${resultado.total} pruebas</button>
         <button class="boton boton-primario boton-grande" type="submit" value="claude">${icono('sparkles')}Automatizar con Claude</button>`
-          : `<button class="boton boton-primario boton-grande" type="submit" value="todos">Crear las ${resultado.total} pruebas${icono('arrow-right')}</button>`}
+          : `<button class="boton" type="submit" value="claude">${icono('sparkles')}Automatizar con Claude</button>
+        <button class="boton boton-primario boton-grande" type="submit" value="todos">Crear las ${resultado.total} pruebas${icono('arrow-right')}</button>`}
       </div>
     </form>
   </section>`;
@@ -128,7 +130,7 @@ export async function vistaInicio(contenedor, parametros = new URLSearchParams()
   contenedor.innerHTML = `    <section class="paso-centrado" aria-labelledby="titulo-inicio">
       <h1 id="titulo-inicio">Empecemos por el Excel de casos</h1>
       <p class="texto-suave">Súbelo y te guiamos paso a paso hasta ejecutar las pruebas con su evidencia.</p>
-      <p class="carpeta-actual">${icono('folder-open')}<code>${esc(proyecto()?.ruta ?? '')}</code><a href="#/proyecto">Cambiar</a></p>
+      <p class="carpeta-actual">${icono('folder-open')}<code title="${esc(proyecto()?.ruta ?? '')}"><bdi>${esc(proyecto()?.ruta ?? '')}</bdi></code><a href="#/proyecto">Cambiar</a></p>
       <div id="paso-carga" class="paso-carga">${zonaDeCarga()}</div>
       <ol class="camino-resultado" aria-label="Qué obtienes">
         <li>${icono('file-spreadsheet')}Tu Excel de casos</li><li class="separador-camino" aria-hidden="true">${icono('arrow-right')}</li>
@@ -228,6 +230,11 @@ export async function vistaInicio(contenedor, parametros = new URLSearchParams()
     contenedor.innerHTML = confirmacion(resultado);
     pintarIconos(contenedor);
     activarDocumentos(contenedor, resultado.requerimiento);
+    const campoUrl = contenedor.querySelector('[name="url"]');
+    void api('GET', '/api/url-del-sistema').then(({ url }) => {
+      campoUrl.value ||= resultado.urls?.[0] ?? url;
+      campoUrl.required = !url;
+    }).catch(() => {});
     contenedor.querySelector('#form-columnas').addEventListener('submit', async (evento) => {
       evento.preventDefault();
       const { modulo, url, nota, soloCambios, ...columnas } = Object.fromEntries(new FormData(evento.target));

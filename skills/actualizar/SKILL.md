@@ -1,11 +1,14 @@
 ---
 name: actualizar
 description: Actualiza Runly a la última versión.
+effort: low
+allowed-tools: Bash(node *)
 ---
 
 # Actualizar Runly
 
-1. Ejecuta `claude plugin marketplace update runly` y después `claude plugin update runly@runly`.
-2. Dile la versión que quedó y que escriba `/reload-plugins`. Si Runly estaba abierto, que lo cierre y escriba `/runly`.
+Salida del lanzador (ya se ejecutó):
 
-Responde en español, en pocas líneas.
+!`node "${CLAUDE_SKILL_DIR}/../../dist/runly.cjs" --actualizar 2>&1 || echo "No se pudo ejecutar Node."`
+
+No ejecutes comandos. Responde en español con lo que dice la salida, en pocas líneas. Si se actualizó, que escriba `/reload-plugins` y, si Runly estaba abierto, `/runly:cerrar` y `/runly`.

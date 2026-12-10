@@ -101,6 +101,17 @@ async function pedir(puerto, ruta, metodo = "GET") {
     return null;
   }
 }
+async function apagar(puerto, forzar) {
+  if (forzar) {
+    await pedir(puerto, "/api/automatizacion/detener", "POST");
+    await pedir(puerto, "/api/detener", "POST");
+  }
+  for (let intento = 0; intento < (forzar ? 100 : 1); intento++) {
+    if ((await pedir(puerto, "/api/apagar", "POST"))?.ok) return true;
+    await new Promise((resolver) => setTimeout(resolver, 150));
+  }
+  return false;
+}
 async function cerrarAbiertos(puertos, forzar = false) {
   const cerrados = [];
   const ocupados = [];
@@ -111,7 +122,8 @@ async function cerrarAbiertos(puertos, forzar = false) {
     const abierto = { puerto, carpeta: proyecto.ruta };
     const estado = await pedir(puerto, "/api/automatizacion");
     if (estado?.automatizacion?.enCurso && !forzar) ocupados.push(abierto);
-    else if (await pedir(puerto, "/api/apagar", "POST")) cerrados.push(abierto);
+    else if (await apagar(puerto, forzar)) cerrados.push(abierto);
+    else ocupados.push(abierto);
   }));
   return { cerrados, ocupados };
 }
@@ -381,6 +393,13 @@ function conClaude(argumentos) {
 }
 function masRecienteInstalada(carpeta2, actual3) {
   return fs3.readdirSync(carpeta2).filter((version) => fs3.existsSync(path4.join(carpeta2, version, "dist", "runly.cjs"))).reduce((mayor, version) => esMasNueva(version, mayor) ? version : mayor, actual3);
+}
+function actualizarAhora(guion, ejecutar2 = conClaude) {
+  if (!ejecutar2(["plugin", "marketplace", "update", "runly"]) || !ejecutar2(["plugin", "update", "runly@runly"])) {
+    return "No se pudo actualizar desde aqu\xED. Escribe en Claude Code: /plugin marketplace update runly y luego /plugin update runly@runly.";
+  }
+  const instalado = INSTALADO.exec(guion);
+  return instalado ? `Runly qued\xF3 en la versi\xF3n ${masRecienteInstalada(instalado[1], instalado[2])}.` : "Runly qued\xF3 actualizado.";
 }
 async function buscarVersionNueva(guion, publicada = versionPublicada, ejecutar2 = conClaude) {
   const instalado = INSTALADO.exec(guion);
@@ -983,8 +1002,8 @@ ${datos.datos}` : "",
     perfil.gherkin ? `El escenario debe llevar los tags @${idSeguro(datos.id)} y @${idSeguro(requerimiento)}.` : `El t\xEDtulo de la prueba debe incluir ${idSeguro(datos.id)} y @${idSeguro(requerimiento)}.`,
     datos.esperado ? "" : "No hay resultado esperado: comprueba al final lo que el nombre del caso promete y dilo en tu l\xEDnea final. Si no est\xE1 claro qu\xE9 debe verse, pregunta.",
     "No borres ni cambies l\xEDneas que ya existen: crea archivos nuevos o agrega l\xEDneas. Runly revierte lo dem\xE1s. No cambies la configuraci\xF3n ni package.json, y no instales dependencias.",
-    "Usuario y clave se leen como ya lo hace el proyecto. Si el Excel trae el usuario y la clave, \xFAsalos para recorrer el caso. Si no est\xE1n ni en el Excel ni en el proyecto, pregunta. Nunca escribas en el c\xF3digo los datos reales de acceso.",
-    `Antes de escribir, recorre el caso en el sistema con el MCP de Playwright (browser_navigate, browser_snapshot, browser_click, browser_type, browser_file_upload) y usa el rol y el texto real de cada elemento.${perfil.url ? ` El sistema est\xE1 en ${perfil.url}.` : ""}`,
+    "Usuario y clave se leen como ya lo hace el proyecto. Si el Excel trae el usuario y la clave, \xFAsalos para recorrer el caso. Si no est\xE1n ni en el Excel ni en el proyecto, pregunta. Nunca escribas en el c\xF3digo los datos reales de acceso, aunque otras pruebas del proyecto los tengan escritos: en ese caso an\xF3talos como QA_USUARIO=valor y QA_CLAVE=valor en target/runly/claves-nuevas.properties (Runly los guarda en .env.local, fuera de git) y l\xE9elos en la prueba con process.loadEnvFile('.env.local') y process.env.QA_CLAVE.",
+    `Antes de escribir, recorre el caso en el sistema con el MCP de Playwright (browser_navigate, browser_snapshot, browser_click, browser_type, browser_file_upload) y usa el rol y el texto real de cada elemento. Si al recorrer creas, cambias o borras datos, d\xE9jalos como estaban antes de terminar, y haz que la prueba pueda ejecutarse m\xE1s de una vez.${perfil.url ? ` El sistema est\xE1 en ${perfil.url}.` : ""}`,
     `${perfil.gherkin ? `Al terminar comprueba con \`${comandoCucumber(perfil, RAIZ) ? "npx cucumber-js --dry-run" : "npx bddgen"}\`. ` : ""}No ejecutes ni listes las pruebas: las ejecuta Runly. Termina con una l\xEDnea corta de lo que hiciste.`
   ].filter(Boolean);
 }
@@ -1348,7 +1367,7 @@ function registrarReglas(enrutador) {
 
 // src/ui/servidor/documentacion.ts
 var fs27 = __toESM(require("node:fs"));
-var os7 = __toESM(require("node:os"));
+var os8 = __toESM(require("node:os"));
 var path30 = __toESM(require("node:path"));
 
 // plantilla/src/utilidades/xlsx.ts
@@ -1647,10 +1666,10 @@ function valorDe(fila, columna2) {
 function numerado(numero, texto) {
   return numero && !/^\d+\s*[.)-]/.test(texto) ? `${numero}. ${texto}` : texto;
 }
-function casosDesdeHoja(filas, guardadas = {}) {
+function casosDesdeHoja(filas, guardadas2 = {}) {
   let indiceEncabezado = -1;
   let mejorPuntaje = 0;
-  const inicio = Number(guardadas.filaInicio) || 0;
+  const inicio = Number(guardadas2.filaInicio) || 0;
   filas.forEach((fila, indice) => {
     if (inicio && fila.numero >= inicio) return;
     const valor = puntajeDeFila(conSubencabezado(filas, indice).celdas);
@@ -1668,7 +1687,7 @@ function casosDesdeHoja(filas, guardadas = {}) {
   }
   const cabecera = indiceEncabezado >= 0 ? conSubencabezado(filas, indiceEncabezado) : void 0;
   const detectadas = cabecera ? detectarColumnas(cabecera.celdas) : {};
-  const columnas = { ...detectadas, ...guardadas };
+  const columnas = { ...detectadas, ...guardadas2 };
   const encabezados = cabecera?.celdas ?? filas[0]?.celdas ?? [];
   const sinId = !columnas.id;
   if (sinId && !(columnas.nombre || columnas.pasos)) return { columnas, encabezados, casos: [] };
@@ -1773,13 +1792,13 @@ function textoDeHojas(excel2) {
   return leerHojas(excel2).map((hoja) => `# ${hoja.nombre}
 ${hoja.leerFilas().map((fila) => fila.celdas.map(([columna2, valor]) => `${columna2}=${valor}`).join("	")).join("\n")}`).join("\n\n").slice(0, 3e5);
 }
-function casosDelExcel(excel2, guardadas = {}) {
+function casosDelExcel(excel2, guardadas2 = {}) {
   let mejor = { hoja: "", columnas: {}, encabezados: [], casos: [] };
   const filasDeTodas = [];
   for (const hoja of leerHojas(excel2)) {
     const filas = hoja.leerFilas();
     filasDeTodas.push(...filas);
-    const resultado = casosDesdeHoja(filas, guardadas);
+    const resultado = casosDesdeHoja(filas, guardadas2);
     if (!mejor.hoja || valorDeLaHoja(resultado) > valorDeLaHoja(mejor)) mejor = { hoja: hoja.nombre, ...resultado };
   }
   return { archivo: path13.basename(excel2), ...mejor, urls: urlsDeFilas(filasDeTodas) };
@@ -1825,7 +1844,7 @@ function carpetaPrivada(raiz, ...partes) {
   fs13.writeFileSync(path14.join(carpeta2, ".gitignore"), "*\n");
   return carpeta2;
 }
-function escribirSecretos(raiz) {
+function guardadas(raiz) {
   const claves = /* @__PURE__ */ new Map();
   for (const archivo2 of archivos(raiz)) {
     for (const [clave, valor] of pares(fs13.readFileSync(archivo2, "utf-8"))) {
@@ -1833,6 +1852,25 @@ function escribirSecretos(raiz) {
       if (limpio.length >= 4 && !claves.has(clave)) claves.set(clave, limpio);
     }
   }
+  return claves;
+}
+function esPrivado(ruta) {
+  return ruta.startsWith("target/") || CON_SECRETOS.test(path14.basename(ruta));
+}
+function clavesEnElCodigo(raiz, escritos, caso) {
+  const rechazo = /incorrect|err[oó]ne|inv[aá]lid|rechaz|equivocad/i.test(`${caso.nombre} ${caso.esperado}`);
+  const delExcel = rechazo ? [] : [...caso.datos.matchAll(/(?:clave|contraseña|password)[^:=\n]{0,20}[:=]\s*(\S+)/gi)].map(([, valor]) => valor.replace(/[.,;]$/, ""));
+  const configuradas = [...guardadas(raiz)].filter(([nombre]) => /clave|pass|contrase|secret|token/i.test(nombre)).map(([, valor]) => valor);
+  const secretas = [.../* @__PURE__ */ new Set([...delExcel, ...configuradas])].filter((valor) => valor.length >= 6);
+  return escritos.filter(({ ruta, texto, antes }) => {
+    if (esPrivado(ruta)) return false;
+    const previas = new Set(antes.split(/\r?\n/));
+    const nuevas = texto.split(/\r?\n/).filter((linea) => !previas.has(linea)).join("\n");
+    return secretas.some((valor) => nuevas.includes(valor));
+  }).map(({ ruta }) => `${ruta}: tiene la clave escrita en el c\xF3digo. S\xE1cala y l\xE9ela desde la configuraci\xF3n o una variable de entorno.`);
+}
+function escribirSecretos(raiz) {
+  const claves = guardadas(raiz);
   const ruta = path14.join(carpetaPrivada(raiz, "secretos"), ".env");
   fs13.writeFileSync(ruta, [...claves].map(([clave, valor]) => valor.includes("'") ? `${clave}="${valor}"
 ` : `${clave}='${valor}'
@@ -1845,10 +1883,17 @@ function instruccionDeAcceso(nombres, textoDelPlan) {
     ...textoDelPlan ? [`Antes de preguntar por un usuario, una clave u otro dato, lee ${textoDelPlan}: es el Excel completo, con todas sus hojas y casos. Si est\xE1 ah\xED, \xFAsalo y no preguntes.`] : []
   ];
 }
-function agregarClavesNuevas(raiz) {
+function ignorarEnGit(raiz, nombre) {
+  const ruta = path14.join(raiz, ".gitignore");
+  const texto = fs13.existsSync(ruta) ? fs13.readFileSync(ruta, "utf-8") : "";
+  if (!texto.split(/\r?\n/).includes(nombre)) fs13.writeFileSync(ruta, `${texto}${texto && !texto.endsWith("\n") ? "\n" : ""}${nombre}
+`);
+}
+function agregarClavesNuevas(raiz, existente = false) {
   const nuevas = path14.join(raiz, ...NUEVAS);
   if (!fs13.existsSync(nuevas)) return;
-  const destino = path14.join(raiz, ...LOCAL);
+  const destino = path14.join(raiz, ...existente ? [".env.local"] : LOCAL);
+  if (existente) ignorarEnGit(raiz, ".env.local");
   const actual3 = fs13.existsSync(destino) ? fs13.readFileSync(destino, "utf-8") : "";
   const conocidas = new Set(pares(actual3).filter(([, valor]) => valor).map(([clave]) => clave));
   const lineas2 = pares(fs13.readFileSync(nuevas, "utf-8")).filter(([clave]) => !conocidas.has(clave)).map(([clave, valor]) => `${clave}=${valor}
@@ -1876,7 +1921,7 @@ function entornoEnVivo() {
 // src/ui/servidor/automatizacion.ts
 var import_node_child_process9 = require("node:child_process");
 var fs26 = __toESM(require("node:fs"));
-var os6 = __toESM(require("node:os"));
+var os7 = __toESM(require("node:os"));
 var path29 = __toESM(require("node:path"));
 
 // src/ui/web/pregunta.js
@@ -2104,6 +2149,7 @@ ${[...metodos.values()].join("\n\n")}
 
 // src/ui/servidor/requerimientos.ts
 var fs16 = __toESM(require("node:fs"));
+var os4 = __toESM(require("node:os"));
 var path18 = __toESM(require("node:path"));
 
 // src/ui/servidor/exportar.ts
@@ -2199,6 +2245,24 @@ function lecturaSiExiste(requerimiento) {
     return null;
   }
 }
+function exigirLegible(archivo2, cuerpo) {
+  if (!cuerpo.length) throw new ErrorDeUsuario("El archivo est\xE1 vac\xEDo.");
+  const prueba = fs16.mkdtempSync(path18.join(os4.tmpdir(), "runly-subida-"));
+  try {
+    fs16.writeFileSync(path18.join(prueba, archivo2), cuerpo);
+    casosDelExcel(path18.join(prueba, archivo2));
+  } catch {
+    throw new ErrorDeUsuario("No pude leer el archivo. \xC1brelo en Excel, gu\xE1rdalo de nuevo como .xlsx o .csv y vuelve a subirlo.");
+  } finally {
+    fs16.rmSync(prueba, { recursive: true, force: true });
+  }
+}
+function urlDelSistema(raiz = RAIZ) {
+  const perfil = perfilExistente();
+  const propiedades = path18.join(raiz, "src", "resources", "config.properties");
+  const url = perfil ? perfil.url : fs16.existsSync(propiedades) ? /^app\.url=(.*)$/m.exec(fs16.readFileSync(propiedades, "utf-8"))?.[1].trim() : "";
+  return !url || /^https?:\/\/(www\.)?example\.(com|org)\b/i.test(url) ? "" : url;
+}
 function columnasLimpias(columnas) {
   const limpias = {};
   for (const campo of ["id", "nombre", "pasos", "esperado", "datos"]) {
@@ -2217,6 +2281,7 @@ function registrarRequerimientos(enrutador) {
     const indicado = String(req.headers["x-requerimiento"] ?? "").trim().toUpperCase();
     const requerimiento = indicado || requerimientoDelNombre(archivo2);
     const cuerpo = await leerCuerpo(req);
+    exigirLegible(archivo2, cuerpo);
     const carpetaLocal = carpetaDelRequerimiento(requerimiento);
     const carpeta2 = carpetaLocal;
     fs16.mkdirSync(carpeta2, { recursive: true });
@@ -2239,6 +2304,9 @@ function registrarRequerimientos(enrutador) {
     const { casos } = casosConEstado(parametros.req);
     res.writeHead(200, { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="resultados-${parametros.req}.csv"`, "Cache-Control": "no-store" });
     res.end(csvDeResultados(casos));
+  });
+  enrutador.ruta("GET", "/api/url-del-sistema", (_pedido, res) => {
+    responderJson(res, 200, { url: urlDelSistema() });
   });
   enrutador.ruta("PUT", "/api/url-del-sistema", async ({ req }, res) => {
     const { url } = await leerJson(req);
@@ -3129,6 +3197,14 @@ ${hoja.leerFilas().map((fila) => fila.celdas.map(([, valor]) => valor).join("	")
     return;
   }
 }
+function prepararDocumentos(requerimiento) {
+  const carpeta2 = carpetaDeDocumentos(requerimiento);
+  const existentes = new Set(listarDocumentos(requerimiento));
+  for (const relativa of existentes) {
+    if (/(^|\/)(~\$|\.~)/.test(relativa) || existentes.has(`${relativa}.txt`)) continue;
+    dejarComoTexto(path24.join(carpeta2, relativa));
+  }
+}
 function guardarDocumento(requerimiento, nombre, contenido2) {
   const limpio = path24.basename(nombre.replace(/\\/g, "/"));
   if (!limpio || limpio.startsWith(".")) throw new ErrorDeUsuario("El archivo no tiene un nombre v\xE1lido.");
@@ -3315,7 +3391,7 @@ function registrarEnVivo(enrutador) {
 
 // src/ui/servidor/cuota.ts
 var import_node_child_process7 = require("node:child_process");
-var os4 = __toESM(require("node:os"));
+var os5 = __toESM(require("node:os"));
 var MESES = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 var VIGENCIA = 45e3;
 function momento(texto, ahora) {
@@ -3344,7 +3420,7 @@ function preguntar() {
   if (!comando) return Promise.resolve(null);
   const [programa, ...base] = comando;
   return new Promise((resolver) => {
-    const proceso2 = (0, import_node_child_process7.execFile)(programa, [...base, "-p", "/usage", "--model", "haiku", "--strict-mcp-config", "--output-format", "json"], { cwd: os4.tmpdir(), windowsHide: true, timeout: 2e4 }, (_error, salida) => {
+    const proceso2 = (0, import_node_child_process7.execFile)(programa, [...base, "-p", "/usage", "--model", "haiku", "--strict-mcp-config", "--output-format", "json"], { cwd: os5.tmpdir(), windowsHide: true, timeout: 2e4 }, (_error, salida) => {
       try {
         const leido = JSON.parse(String(salida));
         const respuesta = Array.isArray(leido) ? leido.at(-1) : leido;
@@ -3394,7 +3470,7 @@ function exigirRequisitos() {
 
 // src/ui/servidor/reparto.ts
 var fs24 = __toESM(require("node:fs"));
-var os5 = __toESM(require("node:os"));
+var os6 = __toESM(require("node:os"));
 var path27 = __toESM(require("node:path"));
 var PESO_DEL_MODELO = [[/haiku/i, 1], [/sonnet/i, 3], [/opus/i, 5], [/fable|mythos/i, 10]];
 function peso(modelo, uso) {
@@ -3414,7 +3490,7 @@ function transcripciones(carpeta2, desde) {
     return entrada.name.endsWith(".jsonl") && fs24.statSync(ruta).mtimeMs >= desde ? [ruta] : [];
   });
 }
-function partePropia(desde, sesiones2, carpeta2 = path27.join(process.env.CLAUDE_CONFIG_DIR ?? path27.join(os5.homedir(), ".claude"), "projects")) {
+function partePropia(desde, sesiones2, carpeta2 = path27.join(process.env.CLAUDE_CONFIG_DIR ?? path27.join(os6.homedir(), ".claude"), "projects")) {
   const mensajes = /* @__PURE__ */ new Map();
   for (const archivo2 of transcripciones(carpeta2, desde)) {
     let texto;
@@ -3495,7 +3571,7 @@ function cuotaDelEvento(evento) {
   return ventanas.length ? Object.fromEntries(ventanas) : null;
 }
 function gastoDelMes(sumar = 0) {
-  const archivo2 = process.env.RUNLY_GASTO ?? path29.join(os6.homedir(), ".runly", "gasto.json");
+  const archivo2 = process.env.RUNLY_GASTO ?? path29.join(os7.homedir(), ".runly", "gasto.json");
   const mes = (/* @__PURE__ */ new Date()).toLocaleDateString("en-CA").slice(0, 7);
   let total = 0;
   try {
@@ -3525,7 +3601,7 @@ function modelosPara(caso) {
   return pasos > 0 && pasos <= PASOS_SENCILLOS && caso.esperado?.trim() ? MODELOS_SENCILLOS : MODELOS;
 }
 var HERRAMIENTAS = ["Read", "Edit", "Write", "Glob", "Grep", "Bash"];
-var SIN_USO = ["drag", "drop", "emulate_media", "evaluate", "file_upload", "network_request", "network_requests", "resize", "run_code_unsafe", "console_messages", "tabs", "handle_dialog"].map((accion) => `mcp__playwright__browser_${accion}`);
+var SIN_USO = ["drag", "drop", "emulate_media", "evaluate", "network_request", "network_requests", "resize", "run_code_unsafe", "console_messages", "tabs"].map((accion) => `mcp__playwright__browser_${accion}`);
 var VEDADOS = [...SECRETOS, "Bash(env:*)", "Bash(printenv:*)"];
 var PROTEGIDOS = [".claude/**", ".git/**", ".mcp.json", "package.json", "package-lock.json", "npm-shrinkwrap.json", ".npmrc", "**/.npmrc", "runly.json", "node_modules/**"].map((ruta) => `Edit(${ruta})`);
 var PERMITIDAS = [...HERRAMIENTAS.filter((herramienta) => herramienta !== "Bash"), "Bash(npx bddgen:*)", "Bash(npm run tsc:*)", "mcp__playwright"];
@@ -3539,6 +3615,7 @@ var detenido = false;
 var proceso = null;
 var respuestas = [];
 var pasosDelExcel = /* @__PURE__ */ new Map();
+var datosDelExcel = /* @__PURE__ */ new Map();
 var avisarRespuesta = null;
 var mcpEnVivo = null;
 var esperandoRed = false;
@@ -3612,9 +3689,10 @@ function preguntaDelTexto(texto) {
   const linea = texto.split("\n").map((parte) => parte.trim()).reverse().find((parte) => /^PREGUNTA:/i.test(parte.replace(/[*`]/g, "")));
   return linea ? linea.replace(/[*`]/g, "").replace(/^PREGUNTA:\s*/i, "").trim() || null : null;
 }
-var REGLA_PREGUNTA = "Resuelve t\xFA lo que sea del equipo o del c\xF3digo (imports, tipos, localizadores, esperas, nombres parecidos de botones). Si algo no est\xE1 instalado o `npx` falla, no preguntes ni lo instales: escribe la prueba y termina, Runly instala lo que falte. Pregunta solo por lo que \xFAnicamente tiene la persona (credenciales, datos de prueba, la URL, permisos) o si el sistema no tiene lo que pide el Excel, y solo si ya lo buscaste en el sistema, en las claves configuradas, en el Excel completo y en los documentos del requerimiento. En esos casos, no adivines: saca una captura con browser_take_screenshot (sin filename: no guardes capturas ni otros archivos sueltos en el proyecto) si est\xE1s mirando el sistema y termina con una sola l\xEDnea `PREGUNTA: resumen | detalle`. El resumen es el caso y el problema en 12 palabras como m\xE1ximo, sin rutas, direcciones ni explicaciones. El detalle son dos frases cortas: qu\xE9 falta o qu\xE9 ves y qu\xE9 propones. Por ejemplo `PREGUNTA: CP001: faltan el usuario y la clave. | El paso 3 pide RUN y inicio de sesi\xF3n externo y la configuraci\xF3n no los tiene. \xBFLos agregas como portal.usuario y portal.clave?`";
+var REGLA_PREGUNTA = "Resuelve t\xFA lo que sea del equipo o del c\xF3digo (imports, tipos, localizadores, esperas, nombres parecidos de botones). Si algo no est\xE1 instalado o `npx` falla, no preguntes ni lo instales: escribe la prueba y termina, Runly instala lo que falte. Antes de preguntar, mira c\xF3mo lo resuelven las pruebas que ya existen en el proyecto (ingreso, men\xFAs, carga de archivos, roles) y busca en el sistema, en las claves configuradas, en el Excel completo y en los documentos del requerimiento. Si hay una opci\xF3n razonable (un dato de ejemplo del Excel, la clave del rol que corresponde, un mes con datos), \xFAsala y dilo en tu l\xEDnea final en vez de preguntar. Pregunta solo si sin la persona es imposible terminar: una clave que no est\xE1 en ninguna parte o que el sistema rechaza, un permiso, o algo que el sistema no tiene. En esos casos, no adivines: saca una captura con browser_take_screenshot (sin filename: no guardes capturas ni otros archivos sueltos en el proyecto) si est\xE1s mirando el sistema y termina con una sola l\xEDnea `PREGUNTA: resumen | detalle`. El resumen es el caso y el problema en 12 palabras como m\xE1ximo, sin rutas, direcciones ni explicaciones. El detalle son dos frases cortas: qu\xE9 falta o qu\xE9 ves y qu\xE9 propones. Por ejemplo `PREGUNTA: CP001: faltan el usuario y la clave. | El paso 3 pide RUN y inicio de sesi\xF3n externo y la configuraci\xF3n no los tiene. \xBFLos agregas como portal.usuario y portal.clave?`";
+var DATOS_PREVIOS = "Si falla por datos que dej\xF3 una ejecuci\xF3n anterior (por ejemplo, el archivo o registro ya est\xE1 cargado), no preguntes: elim\xEDnalo en el sistema como indiquen los documentos o el propio sistema, solo lo que este mismo caso crea, y haz que la prueba lo limpie sola antes de empezar.";
 var AHORRO = "Gasta pocas peticiones: pide juntas las herramientas que no dependen entre s\xED, llena los formularios con browser_fill_form en una sola llamada y escribe todos los archivos en la misma respuesta. No releas lo que acabas de escribir ni vuelvas a mirar una pantalla que ya viste.";
-var FALTAN_DATOS = "Antes de usar el navegador o escribir, compara lo que pide el caso (usuario, clave, RUN u otro dato) con las claves de configuraci\xF3n, los datos de entrada, el Excel completo y las indicaciones del usuario. Si falta un dato sin el que no se puede terminar, o las claves que hay son de otro sistema, responde solo con la PREGUNTA, sin explorar ni escribir. Nunca inventes nombres de claves ni escribas c\xF3digo a la espera de datos. Si el caso prueba un rechazo (clave o dato err\xF3neo a prop\xF3sito), ese valor no es secreto ni falta: usa el del caso o inventa uno claramente inv\xE1lido y escr\xEDbelo en la prueba.";
+var FALTAN_DATOS = "Antes de usar el navegador o escribir, compara lo que pide el caso (usuario, clave, RUN u otro dato) con las claves de configuraci\xF3n, los datos de entrada, el Excel completo y las indicaciones del usuario. Si falta un dato, b\xFAscalo primero en las pruebas que ya existen, la configuraci\xF3n y los documentos, y prueba las claves configuradas antes de decir que no sirven. Pregunta solo si despu\xE9s de eso no se puede terminar. Nunca inventes nombres de claves ni escribas c\xF3digo a la espera de datos. Si el caso prueba un rechazo (clave o dato err\xF3neo a prop\xF3sito), ese valor no es secreto ni falta: usa el del caso o inventa uno claramente inv\xE1lido y escr\xEDbelo en la prueba.";
 function instruccion2(caso, rutaFeature, modulo, requerimiento) {
   return [
     `Automatiza el caso ${caso.id} del requerimiento ${requerimiento} siguiendo CLAUDE.md.`,
@@ -3630,7 +3708,7 @@ ${caso.datos}`,
       "Si los datos traen usuario y clave, \xFAsalos para entrar y escr\xEDbelos como clave=valor en target/runly/claves-nuevas.properties (qa.usuario y qa.clave, o nombres con el mismo prefijo): Runly los agrega a config.local.properties. En el c\xF3digo l\xE9elos con get(); nunca los pongas en el c\xF3digo ni en el .feature. Los dem\xE1s datos (RUT, montos, archivos) van en el escenario."
     ] : [],
     `Steps en src/steps/${requerimiento}/${modulo}/ y p\xE1gina en src/pages/${requerimiento}/${modulo}/, registrada en src/support/fixtures.ts. Reutiliza los pasos y p\xE1ginas que ya existen.`,
-    "Antes de escribir, recorre el caso en el sistema con el MCP de Playwright (browser_navigate, browser_snapshot, browser_click, browser_type, browser_file_upload) siguiendo los pasos y datos del Excel, y anota el rol y el texto real de cada elemento. Usa browser_snapshot para mirar (no capturas). Despu\xE9s escribe feature, steps y page de una vez con esos localizadores. URL en app.url de src/resources/config.properties. El usuario y la clave nunca se copian al c\xF3digo.",
+    "Antes de escribir, recorre el caso en el sistema con el MCP de Playwright (browser_navigate, browser_snapshot, browser_click, browser_type, browser_file_upload) siguiendo los pasos y datos del Excel, y anota el rol y el texto real de cada elemento. Usa browser_snapshot para mirar (no capturas). Despu\xE9s escribe feature, steps y page de una vez con esos localizadores. URL en app.url de src/resources/config.properties. El usuario y la clave nunca se copian al c\xF3digo. Si al recorrer creas, cambias o borras datos, d\xE9jalos como estaban antes de terminar, y haz que la prueba pueda ejecutarse m\xE1s de una vez.",
     ...documentosDelRequerimiento(requerimiento),
     ...instruccionDeReglas(),
     "Al terminar corre `npx bddgen` para comprobar que no falte ning\xFAn paso. No ejecutes las pruebas: las ejecuta el Automatizador. Termina con una l\xEDnea corta de lo que hiciste.",
@@ -3657,12 +3735,13 @@ ${caso.datos}` : ""}`,
   ];
 }
 function documentosDelRequerimiento(requerimiento) {
+  prepararDocumentos(requerimiento);
   const documentos = listarDocumentos(requerimiento);
   if (documentos.length === 0) return [];
   const lista = documentos.slice(0, 60).map((nombre) => `- ${nombre}`).join("\n");
   const resto = documentos.length > 60 ? `
 \u2026 y ${documentos.length - 60} m\xE1s` : "";
-  return [`Documentos del requerimiento en planillas/${requerimiento}/documentos/ (requerimiento, archivos de carga y m\xE1s). Si un paso pide subir o usar un archivo, o falta informaci\xF3n, b\xFAscalo ah\xED antes de preguntar. Esa carpeta no se sube al repositorio: si la prueba usa un archivo de ah\xED, c\xF3pialo ${perfilExistente() ? "donde el proyecto guarda sus datos de prueba" : `a src/resources/archivos/${requerimiento}/`} y \xFAsalo desde esa ruta.
+  return [`Documentos del requerimiento en planillas/${requerimiento}/documentos/ (requerimiento, archivos de carga y m\xE1s). Cada Word o Excel tiene al lado un .txt con su contenido: b\xFAscalo con Grep y l\xE9elo; no abras archivos de datos grandes. Si un paso pide subir o usar un archivo, o falta informaci\xF3n, b\xFAscalo ah\xED antes de preguntar. Esa carpeta no se sube al repositorio: si la prueba usa un archivo de ah\xED, c\xF3pialo ${perfilExistente() ? "donde el proyecto guarda sus datos de prueba" : `a src/resources/archivos/${requerimiento}/`} y \xFAsalo desde esa ruta.
 ${lista}${resto}`];
 }
 function notasPendientes() {
@@ -3674,6 +3753,7 @@ function registrarArchivo(caso, nombre, entrada) {
   const archivo2 = entrada?.file_path;
   if (typeof archivo2 !== "string" || !actual2) return;
   const relativa = path29.relative(RAIZ, path29.resolve(RAIZ, archivo2)).replaceAll("\\", "/");
+  if (esPrivado(relativa)) return;
   if (relativa.startsWith("..")) return;
   anotarAntes(actual2.requerimiento, caso.id, relativa, copias.get(caso.id)?.get(relativa) ?? null, copiadas.get(caso.id));
   const texto = String(nombre === "Write" ? entrada.content ?? "" : entrada.new_string ?? "");
@@ -3828,17 +3908,17 @@ function probar(id, comandoPruebas) {
       avisos.off("evento", escuchar2);
       let pasos = [];
       try {
-        pasos = codigo === 0 ? [] : pasosDelEscenario(fs26.readFileSync(ARCHIVO_EVENTOS, "utf8"));
+        pasos = pasosDelEscenario(fs26.readFileSync(ARCHIVO_EVENTOS, "utf8"));
       } catch {
         pasos = [];
       }
-      const fallido = pasos.find((paso) => paso.resultado === "failed");
+      const fallido = codigo === 0 ? void 0 : pasos.find((paso) => paso.resultado === "failed");
       const vacia = Boolean(perfilExistente()) && sinPruebas(salida);
       if (vacia) salida += "\nError: no se encontr\xF3 ninguna prueba con los tags del caso y del plan.";
       resolver({ paso: codigo === 0 && !vacia, salida, fallido: fallido ? { numero: fallido.numero, titulo: fallido.titulo, captura: fallido.captura } : null, pasos });
     });
     const perfil = perfilExistente();
-    agregarClavesNuevas(RAIZ);
+    agregarClavesNuevas(RAIZ, Boolean(perfil));
     if (!perfil) ejecutar(["--tags", tagsDelCaso(id)], comandoPruebas, { [EN_VIVO]: modoVivo });
     else if (comandoPruebas) ejecutar([], comandoPruebas);
     else ejecutar([], [lineaDePrueba(perfil, id, RAIZ, actual2?.requerimiento)], { PLAYWRIGHT_HTML_OUTPUT_DIR: carpetaDelReporte(id), PLAYWRIGHT_HTML_OPEN: "never", ...entornoEnVivo() }, true);
@@ -3862,8 +3942,7 @@ function copiarCaptura(caso, captura) {
 function motivoDeLaFalla(salida) {
   return motivoCorto(salida);
 }
-function argumentosDeClaude(modelo, arreglo) {
-  const sinUso = arreglo ? SIN_USO.filter((herramienta) => !/_(handle_dialog|file_upload)$/.test(herramienta)) : SIN_USO;
+function argumentosDeClaude(modelo) {
   const argumentos = [
     "-p",
     "--output-format",
@@ -3881,7 +3960,7 @@ function argumentosDeClaude(modelo, arreglo) {
     "--allowedTools",
     (perfilExistente() ? PERMITIDAS_EXISTENTE : PERMITIDAS).join(","),
     "--disallowedTools",
-    [...sinUso, ...VEDADOS, ...PROTEGIDOS, "Yield"].join(",")
+    [...SIN_USO, ...VEDADOS, ...PROTEGIDOS, "Yield"].join(",")
   ];
   return [...argumentos, "--strict-mcp-config", "--mcp-config", mcpEnVivo ?? configuracionMcp(void 0, acceso2?.ruta)];
 }
@@ -3906,7 +3985,7 @@ async function trabajarCaso(caso, entradaInicial, opciones, comando) {
       copias.set(caso.id, tomarCopia(RAIZ));
     }
     const copia = perfil ? copias.get(caso.id) : null;
-    const respuesta = await correr(comando, [...argumentosDeClaude(caso.modelo, opciones.arreglo), ...sesion ? ["--resume", sesion] : []], entrada, caso);
+    const respuesta = await correr(comando, [...argumentosDeClaude(caso.modelo), ...sesion ? ["--resume", sesion] : []], entrada, caso);
     const restaurados = copia ? restaurarPerdidas(RAIZ, copia, separarPropios(caso.archivos, (ruta) => copia.has(ruta))) : [];
     if (restaurados.length) {
       caso.archivos = caso.archivos.filter((ruta) => !restaurados.includes(ruta));
@@ -3952,7 +4031,9 @@ async function trabajarCaso(caso, entradaInicial, opciones, comando) {
       continue;
     }
     const antes = copias.get(caso.id);
-    const faltas = incumplimientos(caso.archivos.filter((ruta) => fs26.existsSync(path29.join(RAIZ, ruta))).map((ruta) => ({ ruta, texto: fs26.readFileSync(path29.join(RAIZ, ruta), "utf-8"), antes: antes?.get(ruta)?.toString("utf-8") ?? "" })));
+    const escritos = caso.archivos.filter((ruta) => fs26.existsSync(path29.join(RAIZ, ruta))).map((ruta) => ({ ruta, texto: fs26.readFileSync(path29.join(RAIZ, ruta), "utf-8"), antes: antes?.get(ruta)?.toString("utf-8") ?? "" }));
+    const datosDelCaso = datosDelExcel.get(caso.id);
+    const faltas = [...datosDelCaso ? clavesEnElCodigo(RAIZ, escritos, { ...datosDelCaso, datos: datosDelCaso.datos ?? "" }) : [], ...incumplimientos(escritos)];
     if (faltas.length && caso.intentos < INTENTOS) {
       contar(`${caso.id} no cumple tus reglas: lo corrijo antes de probarlo`);
       entrada = [`No cumpliste las reglas del usuario:
@@ -3971,6 +4052,8 @@ Corr\xEDgelo sin ejecutar las pruebas.`, REGLA_PREGUNTA, ...notasPendientes()].j
       devolverALaCola(caso);
       return explicarFalloDeCarga(resultado.salida);
     }
+    const vista = copiarCaptura(caso, [...resultado.pasos].reverse().find((paso) => paso.captura)?.captura);
+    if (vista && actual2) actual2.pantalla = { imagen: vista, titulo: caso.id };
     if (resultado.paso) {
       caso.estado = "listo";
       caso.motivo = void 0;
@@ -3984,6 +4067,7 @@ Corr\xEDgelo sin ejecutar las pruebas.`, REGLA_PREGUNTA, ...notasPendientes()].j
     entrada = [
       `La prueba del caso ${caso.id} fall\xF3${resultado.fallido ? ` en el paso ${resultado.fallido.numero}: ${resultado.fallido.titulo}` : ""}. Salida:`,
       resultado.salida.slice(-3e3),
+      DATOS_PREVIOS,
       perfil ? "Corrige la causa sin cambiar l\xEDneas que ya exist\xEDan antes de este trabajo. No ejecutes las pruebas." : "Corrige la causa y comprueba con `npx bddgen`. No ejecutes las pruebas.",
       REGLA_PREGUNTA,
       ...notasPendientes()
@@ -4075,6 +4159,8 @@ async function automatizar(opciones) {
   } finally {
     mcpEnVivo = null;
     fs26.rmSync(acceso2.ruta, { force: true });
+    fs26.rmSync(path29.join(RAIZ, "target", "runly", "plan"), { recursive: true, force: true });
+    agregarClavesNuevas(RAIZ, Boolean(perfilExistente()));
     await vivo.navegador?.cerrar();
   }
 }
@@ -4126,6 +4212,7 @@ async function recorrer(opciones, elegidos, comando, vivo) {
   esperandoRed = false;
   const porId = new Map(elegidos.map((datos) => [datos.id, datos]));
   pasosDelExcel = new Map(elegidos.map((datos) => [datos.id, datos.pasos]));
+  datosDelExcel = new Map(elegidos.map((datos) => [datos.id, datos]));
   const cola = [...actual2.casos];
   const probarPrimero = new Set(elegidos.filter((datos) => !opciones.arreglo && datos.estado === "sin ejecutar").map((datos) => datos.id));
   while (!detenido) {
@@ -4209,10 +4296,14 @@ Sigue con el caso ${caso2.id}.`, opciones, comando);
       }
       const perfil = perfilExistente();
       const pista = leerPistas(opciones.requerimiento)[caso.id];
-      const ayuda = pista ? `
+      const falla = opciones.arreglo ? void 0 : datos.escenarios.find((escenario) => escenario.error)?.error;
+      const ayuda = (falla ? `
+
+La prueba que ya existe fall\xF3 la \xFAltima vez. Parte de ese error en vez de reescribirla. ${DATOS_PREVIOS}
+${falla.slice(0, 1500)}` : "") + (pista ? `
 
 Pista del usuario para este caso (s\xEDguela; b\xFAscalo en el sistema antes de preguntar):
-${pista}` : "";
+${pista}` : "");
       const pedido = (opciones.arreglo ? [...instruccionDeArreglo(datos, opciones.requerimiento, opciones.arreglo), ...perfil ? [mapaDelProyecto(RAIZ, perfil)] : [], ...documentosDelRequerimiento(opciones.requerimiento), ...instruccionDeReglas(), AHORRO, REGLA_PREGUNTA, ...notasPendientes()].join("\n\n") : perfil ? [...instruccionExistente(perfil, datos, opciones.requerimiento), mapaDelProyecto(RAIZ, perfil), ...documentosDelRequerimiento(opciones.requerimiento), ...instruccionDeReglas(), AHORRO, FALTAN_DATOS, REGLA_PREGUNTA, ...notasPendientes()].join("\n\n") : instruccion2(datos, rutaDelEscenario(datos, opciones), opciones.modulo, opciones.requerimiento)) + ayuda + instruccionDeContinuar(opciones.requerimiento, caso.id).map((texto) => `
 
 ${texto}`).join("");
@@ -4290,7 +4381,7 @@ function registrarAutomatizacion(enrutador) {
     const moduloLimpio = (modulo ?? "").trim() || "general";
     if (!/^[\wáéíóúñÁÉÍÓÚÑ -]+$/.test(moduloLimpio)) throw new ErrorDeUsuario("El m\xF3dulo solo puede tener letras, n\xFAmeros y espacios.");
     let fallo = null;
-    const trabajo = automatizar({ requerimiento, modulo: moduloLimpio, casos, arreglo: arreglo?.trim().slice(0, 1e3) }).catch((error) => {
+    const trabajo = automatizar({ requerimiento, modulo: moduloLimpio, casos, arreglo: arreglo?.trim().slice(0, 1e3), alFallar: "seguir" }).catch((error) => {
       fallo = error;
     });
     await Promise.race([trabajo, new Promise((resolver) => setTimeout(resolver, 50))]);
@@ -4355,7 +4446,7 @@ function registrarAutomatizacion(enrutador) {
 // src/ui/servidor/documentacion.ts
 var EJEMPLOS = [".docx", ".pdf", ".html", ".htm", ".md", ".txt", ".xlsx"];
 var ESPERA_MAXIMA2 = 5 * 6e4;
-var carpetaDelFormato = () => path30.join(process.env.RUNLY_DATOS ?? path30.join(os7.homedir(), ".runly"), "evidencia");
+var carpetaDelFormato = () => path30.join(process.env.RUNLY_DATOS ?? path30.join(os8.homedir(), ".runly"), "evidencia");
 var escapar = (texto) => texto.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 var conSaltos = (texto) => escapar(texto).replace(/\r?\n/g, "<br>");
 var fechaLegible = (iso) => iso ? new Date(iso).toLocaleString("es-CL", { dateStyle: "short", timeStyle: "short" }) : "";
@@ -4805,7 +4896,7 @@ function copiarPlantilla(origen, destino) {
 // src/ui/servidor/proyecto.ts
 var import_node_child_process11 = require("node:child_process");
 var fs31 = __toESM(require("node:fs"));
-var os8 = __toESM(require("node:os"));
+var os9 = __toESM(require("node:os"));
 var path34 = __toESM(require("node:path"));
 var INSTALAR2 = "npm install --no-audit --no-fund";
 function crearProyecto(carpeta2, instalar = INSTALAR2) {
@@ -4850,14 +4941,14 @@ function abrirEn(carpeta2) {
   });
 }
 var aMedias = (carpeta2) => leerPerfil(carpeta2)?.tipo === "plantilla" || fs31.existsSync(path34.join(carpeta2, "package.json")) && !fs31.existsSync(path34.join(carpeta2, "node_modules")) && fs31.existsSync(path34.join(carpeta2, "src", "scripts", "ejecutar.ts"));
-function problemaDeDestino(carpeta2, casa = os8.homedir()) {
+function problemaDeDestino(carpeta2, casa = os9.homedir()) {
   if (esCarpetaPersonal(carpeta2, casa)) return "Es una carpeta personal: entra en otra o crea una nueva.";
   if (leerPerfil(carpeta2)?.tipo === "plantilla" && fs31.existsSync(path34.join(carpeta2, "node_modules"))) return "";
   if (!aMedias(carpeta2) && !fs31.readdirSync(carpeta2).every((nombre) => SIN_PESO.test(nombre))) return "Ya tiene cosas: elige una vac\xEDa o crea una nueva.";
   return "";
 }
 var esRutaLocal = (ruta) => path34.isAbsolute(ruta) && !/^[\\/]{2}/.test(ruta);
-function listarCarpetas(pedida, casa = os8.homedir()) {
+function listarCarpetas(pedida, casa = os9.homedir()) {
   const existe = Boolean(pedida) && esRutaLocal(pedida) && fs31.existsSync(pedida) && fs31.statSync(pedida).isDirectory();
   const ruta = existe ? path34.resolve(pedida) : casa;
   let entradas;
@@ -5006,7 +5097,7 @@ var ESTATICOS = [
 ];
 var POLITICA_PANTALLA = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 var POLITICA_DOCUMENTO = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:";
-var PRIVADOS = ["ui/navegador-claude", "ui/servidor"];
+var PRIVADOS = ["runly/plan", "runly/secretos", "runly/claves-nuevas", "ui/navegador-claude", "ui/servidor"];
 function rutaReal(ruta) {
   return fs32.existsSync(ruta) ? fs32.realpathSync.native(ruta) : ruta;
 }
@@ -5168,6 +5259,10 @@ async function cerrarDesdeTerminal() {
   if (!cerrados.length && !ocupados.length) console.log("No hay ning\xFAn Runly abierto.");
 }
 async function arrancar() {
+  if (process.argv.includes("--actualizar")) {
+    console.log(actualizarAhora(process.argv[1]));
+    return;
+  }
   if (process.argv.includes("--cerrar")) return cerrarDesdeTerminal();
   if (!process.argv.includes("--sin-actualizar") && !process.env.RUNLY_SIN_ACTUALIZAR) {
     const nueva = await buscarVersionNueva(process.argv[1]).catch(() => null);
@@ -5184,9 +5279,11 @@ async function arrancar() {
   const pedido = indicePuerto > 0 ? Number(process.argv[indicePuerto + 1]) : PUERTO_PREDETERMINADO;
   relevarAnterior().then((anterior) => {
     if (!anterior?.ocupado) return iniciarServidor(anterior?.puerto ?? pedido);
-    console.log(`Runly ya est\xE1 automatizando en http://127.0.0.1:${anterior.puerto}/`);
-    process.exit(0);
-  }).then(({ puerto, cerrar }) => {
+    console.log(`Runly ya est\xE1 abierto en http://127.0.0.1:${anterior.puerto}/ y est\xE1 automatizando, as\xED que no lo reinici\xE9. Para cerrarlo: /runly:cerrar`);
+    return null;
+  }).then((abierto) => {
+    if (!abierto) return;
+    const { puerto, cerrar } = abierto;
     const url = `http://127.0.0.1:${puerto}/`;
     avisos.once("apagar", () => {
       cancelarAcceso();

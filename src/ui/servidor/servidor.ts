@@ -1,6 +1,6 @@
 import { lanzarEnSegundoPlano } from './lanzar';
 import { cerrarAbiertos } from './cerrar';
-import { buscarVersionNueva } from './actualizar';
+import { actualizarAhora, buscarVersionNueva } from './actualizar';
 import { spawn, spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import { createServer, type Server, type ServerResponse } from 'node:http';
@@ -77,7 +77,7 @@ const ESTATICOS: Array<[prefijo: string, carpeta: string]> = [
 
 const POLITICA_PANTALLA = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 const POLITICA_DOCUMENTO = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:";
-const PRIVADOS = ['ui/navegador-claude', 'ui/servidor'];
+const PRIVADOS = ['runly/plan', 'runly/secretos', 'runly/claves-nuevas', 'ui/navegador-claude', 'ui/servidor'];
 
 function rutaReal(ruta: string): string {
   return fs.existsSync(ruta) ? fs.realpathSync.native(ruta) : ruta;
@@ -253,6 +253,10 @@ async function cerrarDesdeTerminal(): Promise<void> {
 }
 
 async function arrancar(): Promise<void> {
+  if (process.argv.includes('--actualizar')) {
+    console.log(actualizarAhora(process.argv[1]));
+    return;
+  }
   if (process.argv.includes('--cerrar')) return cerrarDesdeTerminal();
   if (!process.argv.includes('--sin-actualizar') && !process.env.RUNLY_SIN_ACTUALIZAR) {
     const nueva = await buscarVersionNueva(process.argv[1]).catch(() => null);
@@ -269,9 +273,11 @@ async function arrancar(): Promise<void> {
   const pedido = indicePuerto > 0 ? Number(process.argv[indicePuerto + 1]) : PUERTO_PREDETERMINADO;
   relevarAnterior().then((anterior) => {
     if (!anterior?.ocupado) return iniciarServidor(anterior?.puerto ?? pedido);
-    console.log(`Runly ya está automatizando en http://127.0.0.1:${anterior.puerto}/`);
-    process.exit(0);
-  }).then(({ puerto, cerrar }) => {
+    console.log(`Runly ya está abierto en http://127.0.0.1:${anterior.puerto}/ y está automatizando, así que no lo reinicié. Para cerrarlo: /runly:cerrar`);
+    return null;
+  }).then((abierto) => {
+    if (!abierto) return;
+    const { puerto, cerrar } = abierto;
     const url = `http://127.0.0.1:${puerto}/`;
     avisos.once('apagar', () => {
       cancelarAcceso();
