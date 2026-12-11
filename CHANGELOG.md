@@ -1,5 +1,14 @@
 # Cambios
 
+## v0.2.19
+
+- En "Usar navegador" funcionan las listas, fechas, horas, colores, sugerencias, archivos, ventanas de confirmación, pasar el mouse, doble clic, clic derecho, arrastrar, atajos y descargas.
+- Esa ventana se ve nítida, toma el tamaño de la pantalla y tiene atrás, adelante, recargar, agrandar y Listo.
+- Claude usa los campos que solo tienen un texto al lado, espera las listas que se llenan después y dice qué opciones hay.
+- El navegador, el código y la columna lateral se pueden estirar arrastrando la separación. Doble clic vuelve al original.
+- "Aprendiendo" explica también los archivos de textos y la presentación de las pantallas.
+- El código que se está escribiendo ya no se marca con colores que parecen error.
+
 ## v0.2.18
 
 - La instalación del plugin baja de unos 254 MB a 3 MB: ya no se instalan las herramientas de desarrollo.

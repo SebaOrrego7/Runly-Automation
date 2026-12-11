@@ -63,7 +63,7 @@ export async function transmitir(pagina: Page, alCuadro: (cuadro: Buffer) => voi
     alCuadro(Buffer.from(data, 'base64'));
     sesion.send('Page.screencastFrameAck', { sessionId }).catch(() => undefined);
   });
-  await sesion.send('Page.startScreencast', { format: 'jpeg', quality: 60, maxWidth: 1280, maxHeight: 720 });
+  await sesion.send('Page.startScreencast', { format: 'jpeg', quality: 88, maxWidth: 1920, maxHeight: 1440 });
   return () => sesion.send('Page.stopScreencast').then(() => undefined, () => undefined);
 }
 

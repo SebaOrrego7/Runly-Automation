@@ -6,6 +6,7 @@ import { esExistente, proyecto } from '../proyecto.js';
 import { activarAprender, codigoConNotas, panelAprender } from '../aprender.js';
 import { cifraDeTokens, dolares, gastoDeLaCorrida } from '../consumo.js';
 import { abrirControl } from '../controlNavegador.js';
+import { activarDivisores } from '../divisores.js';
 import { crearOficina } from '../oficina.js';
 import { abrirPasosVistos } from '../pasosVistos.js';
 import { escuchar } from '../vivo.js';
@@ -278,6 +279,7 @@ export async function vistaAutomatizar(contenedor, requerimiento, parametros = n
     }
     boton.disabled = false;
   });
+  activarDivisores(contenedor.querySelector('.automatizar'));
   const barra = contenedor.querySelector('#barra-auto');
   const codigo = contenedor.querySelector('#codigo-vivo');
   const nombreArchivo = contenedor.querySelector('#archivo-vivo');

@@ -6,6 +6,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import * as readline from 'node:readline';
 import { test } from 'node:test';
+import { PAGINA_DE_CONTROLES } from './paginaDeControles';
 
 test('recorre varios pasos en una llamada, da los localizadores, acepta la confirmación y no muestra las claves', async () => {
   const servidor = http.createServer((_pedido, res) => {
@@ -135,6 +136,42 @@ test('espera a que termine de cargar antes de mostrar la pantalla y explica las 
     assert.match(texto, /ventana nativa "¿Seguro\?" aceptada.*page\.once\('dialog'/);
     assert.match(texto, /Pedido listo/);
     assert.match(texto, /esperé a que terminara/);
+  } finally {
+    proceso.stdin.end();
+    servidor.close();
+  }
+});
+
+test('usa los campos que solo tienen un texto al lado, espera las listas dependientes y dice las opciones que hay', async () => {
+  const servidor = http.createServer((_pedido, res) => {
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    res.end(PAGINA_DE_CONTROLES);
+  });
+  await new Promise<void>((listo) => servidor.listen(0, '127.0.0.1', listo));
+  const proceso = spawn(process.execPath, [path.resolve('scripts', 'explorar-mcp.cjs')]);
+  const respuestas = readline.createInterface({ input: proceso.stdout });
+  const recorrer = (pasos: object[]) => new Promise<string>((listo) => {
+    respuestas.once('line', (linea) => listo(JSON.parse(linea).result.content[0].text));
+    proceso.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'recorrer', arguments: { pasos } } })}\n`);
+  });
+  try {
+    const pantalla = await recorrer([{ accion: 'ir', valor: `http://127.0.0.1:${(servidor.address() as { port: number }).port}/` }]);
+    assert.match(pantalla, /Sin nombre:.*"Mes:"/);
+    const hecho = await recorrer([
+      { accion: 'elegir', en: 'Mes', valor: 'febrero' },
+      { accion: 'elegir', en: 'Tipo de Sala:', valor: 'Grande' },
+      { accion: 'elegir', en: 'Región', valor: 'Sur Austral' },
+      { accion: 'elegir', en: 'Perfil', valor: 'Administrador' },
+      { accion: 'ver' },
+    ]);
+    assert.doesNotMatch(hecho, /FALLÓ/);
+    assert.match(hecho, /elegir Mes → getByText\(.*Mes.*\)\.locator\('\.\.'\)\.locator\('select'\)/);
+    assert.match(hecho, /option "Febrero" \[selected\]/);
+    assert.match(hecho, /option "Grande" \[selected\]/);
+    assert.match(hecho, /option "Sur Austral" \[selected\]/);
+    assert.match(hecho, /Administrador/);
+    assert.match(await recorrer([{ accion: 'elegir', en: 'de Sala', valor: 'Grande' }]), /elegir de Sala → getByText\('Tipo de Sala:'/);
+    assert.match(await recorrer([{ accion: 'elegir', en: 'Mes', valor: 'Brumario' }]), /FALLÓ.*Opciones: ---, Enero, Febrero/);
   } finally {
     proceso.stdin.end();
     servidor.close();

@@ -77,24 +77,69 @@ async function prefijoDeMarco(marco) {
   return prefijo;
 }
 
-async function buscar(actual, { en, fila }, roles) {
+const CAMPOS = {
+  escribir: ['input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=file]):not([type=submit]):not([type=button]), textarea, [contenteditable="true"]'],
+  elegir: ['select', 'input[list], [role=combobox], [aria-haspopup], [tabindex]'],
+  marcar: ['input[type=checkbox], input[type=radio], [role=checkbox], [role=switch]'],
+  subir: ['input[type=file]', 'button'],
+};
+CAMPOS.desmarcar = CAMPOS.marcar;
+
+async function juntoAlTexto(base, en, selectores) {
+  const nombre = en.trim().replace(/\s*[:*]+$/, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  let textos = base.getByText(new RegExp(`^\\s*${nombre}\\s*[:*]*\\s*$`, 'i'));
+  if (!await textos.count().catch(() => 0)) textos = base.getByText(new RegExp(`(^|\\s)${nombre}\\s*[:*]*\\s*$`, 'i'));
+  const cantidad = Math.min(await textos.count().catch(() => 0), 5);
+  for (let numero = 0; numero < cantidad; numero++) {
+    const texto = textos.nth(numero);
+    if (!await texto.isVisible()) continue;
+    const visible = (await texto.innerText()).trim();
+    const iguales = await base.getByText(visible, { exact: true }).count();
+    const origen = `getByText(${comillas(visible)}, { exact: true })${iguales > 1 ? `.nth(${numero})` : ''}`;
+    let ancestro = texto;
+    for (let nivel = 1; nivel <= 3; nivel++) {
+      ancestro = ancestro.locator('..');
+      if (await ancestro.evaluate((elemento) => elemento === document.body || elemento === document.documentElement)) break;
+      for (const selector of selectores) {
+        const campos = ancestro.locator(selector);
+        const hay = await campos.count();
+        if (!hay) continue;
+        const siguiente = hay > 1 ? await campos.evaluateAll((lista, desde) => lista.findIndex((campo) => desde.compareDocumentPosition(campo) & 4), await texto.elementHandle()) : 0;
+        const cual = Math.max(0, siguiente);
+        return { elemento: campos.nth(cual), codigo: `${origen}${".locator('..')".repeat(nivel)}.locator(${comillas(selector)})${hay > 1 ? `.nth(${cual})` : ''}` };
+      }
+    }
+  }
+  return null;
+}
+
+async function buscar(actual, { en, fila, accion }, roles) {
   const css = en.startsWith('css=') ? en.slice(4) : /^[#.[]/.test(en) ? en : null;
   for (const marco of actual.frames()) {
     const base = fila ? marco.locator('tr, li, [role=row], [role=listitem], article').filter({ hasText: fila }).last() : marco;
     const antes = fila ? `locator('tr, li, [role=row], [role=listitem], article').filter({ hasText: ${comillas(fila)} }).` : '';
-    const opciones = [
+    const exactas = [
       ...(css ? [[base.locator(css), `locator(${comillas(css)})`]] : []),
       ...roles.map((rol) => [base.getByRole(rol, { name: en, exact: true }), `getByRole('${rol}', { name: ${comillas(en)}, exact: true })`]),
       [base.getByLabel(en, { exact: true }), `getByLabel(${comillas(en)}, { exact: true })`],
       [base.getByPlaceholder(en), `getByPlaceholder(${comillas(en)})`],
+    ];
+    const parecidas = [
       ...roles.map((rol) => [base.getByRole(rol, { name: en }), `getByRole('${rol}', { name: ${comillas(en)} })`]),
       [base.getByLabel(en), `getByLabel(${comillas(en)})`],
-      [base.getByText(en), `getByText(${comillas(en)})`],
+      ...(CAMPOS[accion] ? [] : [[base.getByText(en), `getByText(${comillas(en)})`]]),
     ];
-    for (const [localizador, codigo] of opciones) {
-      const cuantos = await localizador.count().catch(() => 0);
-      if (cuantos) return { elemento: localizador.first(), codigo: `${await prefijoDeMarco(marco)}${antes}${codigo}${cuantos > 1 ? '.first()' : ''}` };
-    }
+    const primera = async (opciones) => {
+      for (const [localizador, codigo] of opciones) {
+        const cuantos = await localizador.count().catch(() => 0);
+        if (cuantos) return { elemento: localizador.first(), codigo: `${antes}${codigo}${cuantos > 1 ? '.first()' : ''}` };
+      }
+      return null;
+    };
+    const hallado = await primera(exactas)
+      ?? (CAMPOS[accion] && !css ? await juntoAlTexto(base, en, CAMPOS[accion]).then((junto) => junto && { ...junto, codigo: `${antes}${junto.codigo}` }).catch(() => null) : null)
+      ?? await primera(parecidas);
+    if (hallado) return { ...hallado, codigo: `${await prefijoDeMarco(marco)}${hallado.codigo}` };
   }
   return null;
 }
@@ -109,11 +154,69 @@ async function esperarElemento(actual, paso, roles) {
   }
 }
 
+const parecido = (texto) => String(texto).normalize('NFD').replace(/\p{M}/gu, '').replace(/\s+/g, ' ').trim().replace(/\s*[:.]+$/, '').toLowerCase();
+
+async function elegirOpcion(actual, elemento, valor) {
+  const limite = Date.now() + 8000;
+  const clase = await elemento.evaluate((campo) => (campo.tagName === 'SELECT' ? 'lista' : campo.tagName === 'INPUT' && campo.list ? 'sugerencias' : 'propia'));
+  if (clase === 'sugerencias') {
+    await elemento.fill(valor, { timeout: 8000 });
+    return '';
+  }
+  if (clase === 'lista') {
+    const buscada = parecido(valor);
+    for (;;) {
+      const opciones = await elemento.evaluate((lista) => [...lista.options].map((opcion) => opcion.text.replace(/\s+/g, ' ').trim()));
+      let indice = opciones.indexOf(valor);
+      if (indice < 0) indice = opciones.findIndex((opcion) => parecido(opcion) === buscada);
+      const parciales = buscada ? opciones.flatMap((opcion, numero) => (parecido(opcion).includes(buscada) ? [numero] : [])) : [];
+      if (indice < 0 && parciales.length === 1) [indice] = parciales;
+      if (indice >= 0) {
+        await elemento.selectOption({ index: indice }, { timeout: 8000 });
+        return opciones[indice] === valor ? '' : ` · opción "${opciones[indice]}"`;
+      }
+      if (Date.now() > limite) throw new Error(`No está la opción "${valor}". Opciones: ${opciones.slice(0, 30).join(', ')}`);
+      await actual.waitForTimeout(250);
+    }
+  }
+  const marco = await (await elemento.elementHandle()).ownerFrame();
+  await elemento.click({ timeout: 8000 });
+  for (;;) {
+    for (const [localizador, codigo] of [
+      [marco.getByRole('option', { name: valor }), `getByRole('option', { name: ${comillas(valor)} })`],
+      [marco.getByRole('menuitem', { name: valor }), `getByRole('menuitem', { name: ${comillas(valor)} })`],
+      [marco.getByText(valor, { exact: true }), `getByText(${comillas(valor)}, { exact: true })`],
+    ]) {
+      const visibles = localizador.locator('visible=true');
+      if (await visibles.count()) {
+        await visibles.first().click({ timeout: 8000 });
+        return ` · clic para abrir y luego ${codigo}`;
+      }
+    }
+    if (Date.now() > limite) {
+      const hay = await marco.locator('[role=option], [role=menuitem], li').locator('visible=true').allInnerTexts();
+      throw new Error(`No apareció la opción "${valor}"${hay.length ? `. Opciones: ${hay.slice(0, 30).join(', ')}` : ''}`);
+    }
+    await actual.waitForTimeout(250);
+  }
+}
+
 function sinNombre() {
-  const vacio = (elemento) => !(elemento.innerText || '').trim() && !elemento.getAttribute('aria-label') && !elemento.getAttribute('title')
+  const alLado = (campo) => {
+    for (let actual = campo, nivel = 0; actual && nivel < 3; actual = actual.parentElement, nivel++) {
+      for (let previo = actual.previousSibling; previo; previo = previo.previousSibling) {
+        const texto = (previo.textContent || '').replace(/\s+/g, ' ').trim();
+        if (texto) return previo.nodeType === 1 && previo.matches('select, input, textarea, :has(select, input, textarea)') ? '' : texto.slice(0, 60);
+      }
+    }
+    return '';
+  };
+  const vacio = (elemento) => !(elemento.tagName !== 'SELECT' && (elemento.innerText || '').trim()) && !elemento.getAttribute('aria-label') && !elemento.getAttribute('title')
     && !elemento.getAttribute('placeholder') && !(elemento.labels && elemento.labels.length) && !['submit', 'button', 'hidden'].includes(elemento.getAttribute('type'))
     && !elemento.querySelector('img[alt]:not([alt=""])');
-  return [...document.querySelectorAll('button, a[href], input, select, textarea, [role=button], [onclick]')].filter(vacio).slice(0, 8).map((elemento) => {
+  return [...document.querySelectorAll('button, a[href], input, select, textarea, [role=button], [onclick]')].filter(vacio).slice(0, 12).map((elemento) => {
+    const texto = elemento.matches('input, select, textarea') ? alLado(elemento) : '';
+    if (texto) return `${elemento.tagName === 'SELECT' ? 'lista' : /^(checkbox|radio)$/.test(elemento.type) ? 'casilla' : 'campo'} junto a "${texto}"`;
     if (elemento.id) return `#${elemento.id}`;
     for (const atributo of ['data-testid', 'name', 'class']) {
       const valor = elemento.getAttribute(atributo);
@@ -198,8 +301,11 @@ async function recorrer(pasos) {
         if (!roles) throw new Error(`Acción desconocida: ${paso.accion}`);
         const hallado = await esperarElemento(actual, paso, roles);
         codigo = hallado.codigo;
-        if (paso.accion === 'escribir') await hallado.elemento.fill(valor, { timeout: 8000 });
-        else if (paso.accion === 'elegir') await hallado.elemento.selectOption({ label: valor }, { timeout: 8000 });
+        if (paso.accion === 'escribir') {
+          const fecha = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/.exec(valor);
+          const esFecha = fecha && await hallado.elemento.evaluate((campo) => campo.type === 'date');
+          await hallado.elemento.fill(esFecha ? `${fecha[3]}-${fecha[2].padStart(2, '0')}-${fecha[1].padStart(2, '0')}` : valor, { timeout: 8000 });
+        } else if (paso.accion === 'elegir') mensaje += await elegirOpcion(actual, hallado.elemento, valor);
         else if (paso.accion === 'marcar') await hallado.elemento.check({ timeout: 8000 });
         else if (paso.accion === 'desmarcar') await hallado.elemento.uncheck({ timeout: 8000 });
         else if (paso.accion === 'doble') await hallado.elemento.dblclick({ timeout: 8000 });
@@ -241,7 +347,7 @@ async function recorrer(pasos) {
 
 const HERRAMIENTA = {
   name: 'recorrer',
-  description: 'Hace en el sistema varios pasos seguidos y devuelve el localizador Playwright de cada elemento y la pantalla final. Manda en una sola llamada todos los pasos que puedas, de uno o varios casos; agrega {accion:"ver"} donde necesites mirar. en = nombre visible, etiqueta o selector CSS. Para una clave configurada, pon su NOMBRE como valor.',
+  description: 'Hace en el sistema varios pasos seguidos y devuelve el localizador Playwright de cada elemento y la pantalla final. Manda en una sola llamada todos los pasos que puedas, de uno o varios casos; agrega {accion:"ver"} donde necesites mirar. en = nombre visible, etiqueta, texto al lado del campo o selector CSS. Para una clave configurada, pon su NOMBRE como valor.',
   inputSchema: {
     type: 'object',
     properties: {

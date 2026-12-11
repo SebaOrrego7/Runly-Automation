@@ -112,7 +112,7 @@ const ROLES = {
   button: 'el botón', textbox: 'el campo', link: 'el enlace', combobox: 'la lista', checkbox: 'la casilla', radio: 'la opción',
   heading: 'el título', cell: 'la celda', row: 'la fila', tab: 'la pestaña', option: 'la opción', menuitem: 'la opción del menú', dialog: 'la ventana',
 };
-const ETIQUETAS_GLOSA = { dado: 'Paso', gherkin: 'Idioma', acciones: 'Acción', localizador: 'Localizador', validar: 'Verificación', esquema: 'Ejemplos', etiqueta: 'Tags', fixture: 'Page', when: 'Step', variable: 'Variable' };
+const ETIQUETAS_GLOSA = { dado: 'Paso', gherkin: 'Idioma', acciones: 'Acción', localizador: 'Localizador', validar: 'Verificación', esquema: 'Ejemplos', etiqueta: 'Tags', fixture: 'Page', when: 'Step', variable: 'Variable', evidencia: 'Texto', tipo: 'Tipo', herencia: 'Herencia' };
 const RESERVADAS = /^(if|for|while|switch|catch|function|return)$/;
 
 function objetivo(linea) {
@@ -152,6 +152,28 @@ function glosaGherkin(linea) {
   return { id: 'dado', texto: dato === undefined ? tipo : `${tipo} (dato: "${dato}")` };
 }
 
+const MOMENTOS = { paso: 'Paso que se anota', ok: 'Se anota si sale bien', falla: 'Se anota si falla', descripcion: 'Describe la acción' };
+
+function glosaDeTextos(linea) {
+  const grupo = /^export const (\w+)\s*=\s*\{/.exec(linea);
+  if (grupo) return `Reúne los textos de ${grupo[1]}`;
+  const armado = /^(\w+)\s*:\s*\(([^)]*)\)[^=]*=>/.exec(linea);
+  if (armado) {
+    const frase = /=>\s*(['"`])((?:\\.|(?!\1).)*)\1/.exec(linea)?.[2];
+    if (frase !== undefined) return `${MOMENTOS[armado[1]] ?? `"${armado[1]}"`}: "${frase}"`;
+    const datos = armado[2].split(',').map((parametro) => parametro.split(':')[0].trim()).filter(Boolean);
+    return `Textos de "${armado[1]}"${datos.length ? `, armados con ${datos.join(', ')}` : ''}`;
+  }
+  const bloque = /^(\w+)\s*:\s*\{(.*)$/.exec(linea);
+  if (bloque) {
+    const primero = /(['"`])((?:\\.|(?!\1).)*)\1/.exec(bloque[2])?.[2];
+    return `Textos de "${bloque[1]}"${primero ? `: "${primero}"` : ''}`;
+  }
+  const entrada = /^(\w+)\s*:\s*(['"`])((?:\\.|(?!\2).)*)\2,?$/.exec(linea);
+  if (entrada) return MOMENTOS[entrada[1]] ? `${MOMENTOS[entrada[1]]}: "${entrada[3]}"` : `"${entrada[1]}" es "${entrada[3]}"`;
+  return null;
+}
+
 function glosaTs(linea) {
   if (!linea || /^[})\];,]+$/.test(linea) || linea.startsWith('//') || linea.startsWith('*') || linea.startsWith('/*')) return null;
   const importado = /^import\s+(?:type\s+)?\{\s*([^}]*)\}\s*from\s*['"]([^'"]+)['"]/.exec(linea);
@@ -159,6 +181,13 @@ function glosaTs(linea) {
   if (linea.startsWith('import')) return { id: 'import', texto: 'Trae código de otro archivo' };
   const step = /\b(Given|When|Then)\(\s*['"]([^'"]+)['"]/.exec(linea);
   if (step) return { id: 'when', texto: `Une el paso "${step[2]}" con su código` };
+  const presentada = /^(\w+)\s*:\s*async\s*\(\{[^}]*\},\s*use\)/.exec(linea);
+  if (presentada) return { id: 'fixture', texto: `Crea ${presentada[1]} para quien la pida` };
+  const entregada = /^await use\(new (\w+)\(/.exec(linea);
+  if (entregada) return { id: 'fixture', texto: `Entrega ${entregada[1]} a la prueba` };
+  const declarado = /^(\w+)\s*:\s*([A-Z]\w*);$/.exec(linea);
+  if (declarado) return { id: 'tipo', texto: `${declarado[1]} es de tipo ${declarado[2]}` };
+  if (/^super\(/.test(linea)) return { id: 'herencia', texto: 'Prepara lo que hereda de la clase base' };
   const herencia = /class\s+(\w+)\s+extends\s+(\w+)/.exec(linea);
   if (herencia) return { id: 'herencia', texto: `La pantalla ${herencia[1]}; hereda las acciones de ${herencia[2]}` };
   const clase = /class\s+(\w+)/.exec(linea);
@@ -189,6 +218,9 @@ function glosaTs(linea) {
   if (/^if\s*\(/.test(linea)) return { id: 'condicion', texto: 'Decide según una condición' };
   if (/^for\s*\(/.test(linea)) return { id: 'ciclo', texto: 'Repite para cada elemento' };
   if (guardado) return { id: 'variable', texto: `Guarda "${guardado[1]}" para usarlo después` };
+  const propia = /^await this\.(\w+)\(/.exec(linea);
+  if (propia) return { id: 'acciones', texto: `Usa la acción "${propia[1]}"` };
+  if (/^await expect\b/.test(linea)) return { id: 'validar', texto: 'Revisa lo que debe verse; si no, falla' };
   if (/^await\b/.test(linea)) return { id: 'await', texto: 'Espera a que esto termine antes de seguir' };
   return null;
 }
@@ -196,7 +228,9 @@ function glosaTs(linea) {
 export function glosaDeLinea(linea, ruta) {
   const limpia = linea.trim();
   if (!limpia) return null;
-  return ruta.endsWith('.feature') ? glosaGherkin(limpia) : glosaTs(limpia);
+  if (ruta.endsWith('.feature')) return glosaGherkin(limpia);
+  const textos = /Mensajes\.[cm]?[jt]s$/.test(ruta) ? glosaDeTextos(limpia) : null;
+  return textos ? { id: 'evidencia', texto: textos } : glosaTs(limpia);
 }
 
 const conFormato = (texto) => esc(texto)

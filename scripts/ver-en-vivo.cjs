@@ -22,7 +22,7 @@ async function mirar(contexto, pagina) {
     guardar(Buffer.from(data, 'base64'));
     sesion.send('Page.screencastFrameAck', { sessionId }).catch(() => undefined);
   });
-  await sesion.send('Page.startScreencast', { format: 'jpeg', quality: 60, maxWidth: 1280, maxHeight: 720 });
+  await sesion.send('Page.startScreencast', { format: 'jpeg', quality: 88, maxWidth: 1920, maxHeight: 1440 });
 }
 
 function seguir(contexto) {

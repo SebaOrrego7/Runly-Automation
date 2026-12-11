@@ -19,7 +19,7 @@ import { escenariosEnDisco } from './escenarios';
 import { cargarCatalogo } from './catalogo';
 import { anotarResultado, capturaDelFallo, creados, carpetaDelReporte, instruccionExistente, lineaDePrueba, perfilExistente, separarPropios, sinPruebas } from './existente';
 import { recordarEvidencia } from './historialEvidencia';
-import { abrirNavegadorDeClaude, limpiarEnVivo, paginaEnVivo, type NavegadorDeClaude } from './enVivo';
+import { abrirNavegadorDeClaude, limpiarEnVivo, paginaEnVivo, type NavegadorDeClaude, soltarControl } from './enVivo';
 import { SECRETOS } from './claude';
 import { consultarCuota } from './cuota';
 import { reparar } from './reparar';
@@ -1217,6 +1217,7 @@ export function registrarAutomatizacion(enrutador: Enrutador): void {
   enrutador.ruta('POST', '/api/navegador/cerrar', async ({ req }, res) => {
     const { seguir } = await leerJson<{ seguir?: boolean }>(req);
     if (seguir && actual?.enCurso) pausar(false);
+    await soltarControl();
     await cerrarNavegadorPropio();
     responderJson(res, 200, { ok: true });
   });

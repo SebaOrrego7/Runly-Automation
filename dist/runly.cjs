@@ -394,21 +394,21 @@ function conClaude(argumentos) {
 function masRecienteInstalada(carpeta2, actual3) {
   return fs3.readdirSync(carpeta2).filter((version) => fs3.existsSync(path4.join(carpeta2, version, "dist", "runly.cjs"))).reduce((mayor, version) => esMasNueva(version, mayor) ? version : mayor, actual3);
 }
-function actualizarAhora(guion, ejecutar2 = conClaude) {
-  if (!ejecutar2(["plugin", "marketplace", "update", "runly"]) || !ejecutar2(["plugin", "update", "runly@runly"])) {
+function actualizarAhora(guion, ejecutar3 = conClaude) {
+  if (!ejecutar3(["plugin", "marketplace", "update", "runly"]) || !ejecutar3(["plugin", "update", "runly@runly"])) {
     return "No se pudo actualizar desde aqu\xED. Escribe en Claude Code: /plugin marketplace update runly y luego /plugin update runly@runly.";
   }
   const instalado = INSTALADO.exec(guion);
   return instalado ? `Runly qued\xF3 en la versi\xF3n ${masRecienteInstalada(instalado[1], instalado[2])}.` : "Runly qued\xF3 actualizado.";
 }
-async function buscarVersionNueva(guion, publicada = versionPublicada, ejecutar2 = conClaude) {
+async function buscarVersionNueva(guion, publicada = versionPublicada, ejecutar3 = conClaude) {
   const instalado = INSTALADO.exec(guion);
   if (!instalado) return null;
   const [, carpeta2, actual3] = instalado;
   const remota = await publicada();
   if (esMasNueva(remota, masRecienteInstalada(carpeta2, actual3))) {
     console.log(`Actualizando Runly a la versi\xF3n ${remota}\u2026`);
-    if (!ejecutar2(["plugin", "marketplace", "update", "runly"]) || !ejecutar2(["plugin", "update", "runly@runly"])) {
+    if (!ejecutar3(["plugin", "marketplace", "update", "runly"]) || !ejecutar3(["plugin", "update", "runly@runly"])) {
       console.log("No se pudo actualizar. Sigo con la versi\xF3n instalada.");
     }
   }
@@ -1546,7 +1546,7 @@ async function transmitir(pagina, alCuadro) {
     alCuadro(Buffer.from(data, "base64"));
     sesion.send("Page.screencastFrameAck", { sessionId }).catch(() => void 0);
   });
-  await sesion.send("Page.startScreencast", { format: "jpeg", quality: 60, maxWidth: 1280, maxHeight: 720 });
+  await sesion.send("Page.startScreencast", { format: "jpeg", quality: 88, maxWidth: 1920, maxHeight: 1440 });
   return () => sesion.send("Page.stopScreencast").then(() => void 0, () => void 0);
 }
 
@@ -3748,8 +3748,48 @@ var clientes2 = /* @__PURE__ */ new Set();
 var ultimo = null;
 var fechaDelArchivo = 0;
 var paginaActiva = null;
-var TECLAS = /^(Enter|Tab|Backspace|Delete|Escape|Arrow(Up|Down|Left|Right)|Home|End|PageUp|PageDown)$/;
+var TECLAS = /^(?:(?:Control\+)?(?:Shift\+)?(?:Enter|Tab|Backspace|Delete|Escape|Arrow(?:Up|Down|Left|Right)|Home|End|PageUp|PageDown)|Control\+[acxyz]|F[1-9]|F1[01])$/;
+var CON_SELECTOR = ["date", "time", "datetime-local", "month", "week", "color"];
+var SIGUE_AHI = 10 * 6e4;
+var ESPERA_DE_DIALOGO = 45e3;
 var paginaEnVivo = () => paginaActiva;
+var pendiente = null;
+var dialogo = null;
+var alAbrirDialogo = null;
+var ultimoGesto = 0;
+var descarga = "";
+var conElegidor = /* @__PURE__ */ new WeakSet();
+var medidas2 = /* @__PURE__ */ new Map();
+async function darForma(pagina, ancho, alto) {
+  if (!(ancho > 0 && alto > 0)) throw new ErrorDeUsuario("Ese tama\xF1o no es v\xE1lido.");
+  const width = Math.round(Math.max(1100, Math.min(1920, ancho)));
+  const height = Math.round(Math.max(500, Math.min(1440, width * alto / ancho)));
+  const original = pagina.viewportSize();
+  if (original && !medidas2.has(pagina)) medidas2.set(pagina, original);
+  await pagina.setViewportSize({ width, height });
+}
+function vigilarDialogos(contexto) {
+  contexto.on("dialog", (abierto) => {
+    dialogo = abierto;
+    alAbrirDialogo?.();
+    setTimeout(() => {
+      if (Date.now() - ultimoGesto > SIGUE_AHI) void abierto.dismiss().catch(() => void 0);
+    }, ESPERA_DE_DIALOGO).unref();
+  });
+}
+async function dialogoPendiente(pagina) {
+  const abierto = dialogo;
+  if (!abierto) return null;
+  const bloqueada = await Promise.race([
+    (abierto.page() ?? pagina).evaluate(() => false).catch(() => false),
+    new Promise((resolver) => setTimeout(() => resolver(true), 300))
+  ]);
+  if (!bloqueada) {
+    if (dialogo === abierto) dialogo = null;
+    return null;
+  }
+  return { tipo: "dialogo", clase: abierto.type(), mensaje: abierto.message(), valor: abierto.defaultValue() };
+}
 async function llevarElRaton(pagina, x, y) {
   if (!(x >= 0 && x <= 1 && y >= 0 && y <= 1)) throw new ErrorDeUsuario("Ese punto queda fuera de la pantalla.");
   const vista = pagina.viewportSize() ?? { width: 1440, height: 1080 };
@@ -3757,15 +3797,146 @@ async function llevarElRaton(pagina, x, y) {
   await pagina.mouse.move(...punto);
   return punto;
 }
+async function elementoEn(pagina, x, y) {
+  let marco = pagina.mainFrame();
+  let punto = [x, y];
+  for (let nivel = 0; nivel < 5; nivel++) {
+    const elemento = (await marco.evaluateHandle(([px, py]) => {
+      let hallado = document.elementFromPoint(px, py);
+      while (hallado?.shadowRoot) {
+        const interior = hallado.shadowRoot.elementFromPoint(px, py);
+        if (!interior || interior === hallado) break;
+        hallado = interior;
+      }
+      return hallado;
+    }, punto)).asElement();
+    if (!elemento) return null;
+    const hijo = await elemento.contentFrame();
+    if (!hijo) return elemento;
+    const caja = await elemento.boundingBox();
+    if (!caja) return null;
+    marco = hijo;
+    punto = [x - caja.x, y - caja.y];
+  }
+  return null;
+}
+async function controlEn(pagina, x, y) {
+  const tocado = await elementoEn(pagina, x, y);
+  const elemento = tocado && (await tocado.evaluateHandle((nodo) => nodo.closest("select, input") ?? nodo.closest("label")?.control ?? null)).asElement();
+  if (!elemento) return null;
+  const control = await elemento.evaluate((campo, conSelector) => {
+    if (campo.disabled) return null;
+    if (campo instanceof HTMLSelectElement) {
+      return { tipo: "lista", multiple: campo.multiple, opciones: Array.from(campo.options, (opcion, indice) => {
+        const grupo = opcion.parentElement instanceof HTMLOptGroupElement ? opcion.parentElement : null;
+        return { texto: opcion.text.trim(), indice, elegida: opcion.selected, activa: !opcion.disabled && !grupo?.disabled, grupo: grupo?.label ?? "" };
+      }) };
+    }
+    if (!(campo instanceof HTMLInputElement)) return null;
+    if (campo.type === "file") return { tipo: "archivo", multiple: campo.multiple, acepta: campo.accept };
+    if (conSelector.includes(campo.type) && !campo.readOnly) return { tipo: "valor", entrada: campo.type, valor: campo.value };
+    if (!campo.list?.options.length) return null;
+    return { tipo: "lista", multiple: false, sugerencias: true, opciones: Array.from(campo.list.options, (opcion, indice) => ({ texto: opcion.value, indice, elegida: opcion.value === campo.value, activa: true, grupo: "" })) };
+  }, CON_SELECTOR);
+  return control ? { elemento, control } : null;
+}
+async function pulsar(pagina, punto, veces, boton) {
+  await pagina.mouse.move(...punto);
+  await pagina.mouse.down({ clickCount: veces, button: boton });
+  await pagina.mouse.up({ clickCount: veces, button: boton });
+}
+async function clic(pagina, gesto) {
+  const punto = await llevarElRaton(pagina, gesto.x, gesto.y);
+  pendiente = null;
+  const boton = gesto.boton === "right" ? "right" : "left";
+  const veces = Math.max(1, Math.min(3, Number(gesto.veces) || 1));
+  const hallado = boton === "left" ? await controlEn(pagina, ...punto) : null;
+  if (hallado) {
+    const sugerencias = hallado.control.tipo === "lista" && hallado.control.sugerencias;
+    pendiente = { elemento: hallado.elemento, sugerencias };
+    if (sugerencias) await pulsar(pagina, punto, veces, boton);
+    else await hallado.elemento.focus();
+    return hallado.control;
+  }
+  if (!conElegidor.has(pagina)) {
+    conElegidor.add(pagina);
+    pagina.on("filechooser", (elegidor2) => {
+      pendiente = { elegidor: elegidor2 };
+    });
+    await pagina.evaluate(() => 0);
+  }
+  await pulsar(pagina, punto, veces, boton);
+  await new Promise((resolver) => setTimeout(resolver, 150));
+  const elegidor = pendiente?.elegidor;
+  return elegidor ? { tipo: "archivo", multiple: elegidor.isMultiple(), acepta: "" } : null;
+}
+async function soltarControl() {
+  ultimoGesto = 0;
+  pendiente = null;
+  const abierto = dialogo;
+  dialogo = null;
+  await abierto?.dismiss().catch(() => void 0);
+  for (const [pagina, medida] of medidas2) await pagina.setViewportSize(medida).catch(() => void 0);
+  medidas2.clear();
+}
 async function aplicarGesto(pagina, gesto) {
-  if (gesto.tipo === "clic") {
-    const punto = await llevarElRaton(pagina, gesto.x, gesto.y);
-    await pagina.mouse.click(...punto);
+  ultimoGesto = Date.now();
+  if (gesto.tipo === "dialogo") {
+    const abierto = dialogo;
+    dialogo = null;
+    if (gesto.aceptar) await abierto?.accept(gesto.texto).catch(() => void 0);
+    else await abierto?.dismiss().catch(() => void 0);
+    await (abierto?.page() ?? pagina).evaluate(() => 0).catch(() => void 0);
+    return null;
+  }
+  const esperando = await dialogoPendiente(pagina);
+  if (esperando) return esperando;
+  const conDialogo = new Promise((resolver) => {
+    alAbrirDialogo = () => resolver(null);
+  });
+  const hecho = ejecutar2(pagina, gesto);
+  hecho.catch(() => void 0);
+  try {
+    return await Promise.race([hecho, conDialogo]) ?? await dialogoPendiente(pagina);
+  } finally {
+    alAbrirDialogo = null;
+  }
+}
+async function ejecutar2(pagina, gesto) {
+  if (gesto.tipo === "clic") return clic(pagina, gesto);
+  if (gesto.tipo === "elegir" || gesto.tipo === "valor" || gesto.tipo === "archivo") {
+    const actual3 = pendiente;
+    pendiente = null;
+    if (!actual3) throw new ErrorDeUsuario("Vuelve a tocar el campo.");
+    if (gesto.tipo === "archivo") {
+      const archivos3 = [...actual3.archivos ?? [], { name: path29.basename(gesto.nombre), mimeType: "application/octet-stream", buffer: gesto.contenido }];
+      if (gesto.faltan) pendiente = { ...actual3, archivos: archivos3 };
+      else if (actual3.elegidor) await actual3.elegidor.setFiles(archivos3);
+      else await actual3.elemento?.setInputFiles(archivos3);
+    } else if (gesto.tipo === "valor") {
+      await actual3.elemento?.fill(String(gesto.valor));
+    } else if (actual3.sugerencias) {
+      const texto2 = await actual3.elemento?.evaluate((campo, indice) => campo.list?.options[indice]?.value ?? "", Number(gesto.indices[0]));
+      await actual3.elemento?.fill(texto2 ?? "");
+    } else {
+      await actual3.elemento?.selectOption(gesto.indices.map((indice) => ({ index: Number(indice) })));
+    }
+  } else if (gesto.tipo === "mover") {
+    await llevarElRaton(pagina, gesto.x, gesto.y);
+  } else if (gesto.tipo === "arrastrar") {
+    const fin = await llevarElRaton(pagina, gesto.x2, gesto.y2);
+    await llevarElRaton(pagina, gesto.x, gesto.y);
+    await pagina.mouse.down();
+    await pagina.mouse.move(...fin, { steps: 12 });
+    await pagina.mouse.up();
   } else if (gesto.tipo === "rueda") {
     await llevarElRaton(pagina, gesto.x, gesto.y);
-    await pagina.mouse.wheel(0, Math.max(-2e3, Math.min(2e3, Number(gesto.dy) || 0)));
+    const acotar = (valor) => Math.max(-2e3, Math.min(2e3, Number(valor) || 0));
+    await pagina.mouse.wheel(acotar(gesto.dx ?? 0), acotar(gesto.dy));
   } else if (gesto.tipo === "texto") {
-    await pagina.keyboard.insertText(String(gesto.texto).slice(0, 5e3));
+    const texto2 = String(gesto.texto).slice(0, 5e3);
+    if (texto2.length <= 60) await pagina.keyboard.type(texto2);
+    else await pagina.keyboard.insertText(texto2);
   } else if (gesto.tipo === "tecla") {
     if (!TECLAS.test(gesto.tecla)) throw new ErrorDeUsuario("Esa tecla no se puede enviar.");
     await pagina.keyboard.press(gesto.tecla);
@@ -3774,7 +3945,14 @@ async function aplicarGesto(pagina, gesto) {
     await pagina.goto(gesto.url, { timeout: 2e4, waitUntil: "domcontentloaded" });
   } else if (gesto.tipo === "atras") {
     await pagina.goBack({ timeout: 2e4, waitUntil: "domcontentloaded" });
+  } else if (gesto.tipo === "adelante") {
+    await pagina.goForward({ timeout: 2e4, waitUntil: "domcontentloaded" });
+  } else if (gesto.tipo === "tamano") {
+    await darForma(pagina, Number(gesto.ancho), Number(gesto.alto));
+  } else if (gesto.tipo === "recargar") {
+    await pagina.reload({ timeout: 2e4, waitUntil: "domcontentloaded" });
   }
+  return null;
 }
 function enviar(cliente, cuadro) {
   cliente.write(`Content-Type: image/jpeg\r
@@ -3826,7 +4004,6 @@ function puertoLibre() {
     });
   });
 }
-var ESPERA_DE_DIALOGO = 45e3;
 async function abrirNavegadorDeClaude(modo, url) {
   const puerto = await puertoLibre();
   const opciones = opcionesDeLanzamiento(false, modo);
@@ -3847,11 +4024,22 @@ async function abrirNavegadorDeClaude(modo, url) {
       if (otra) void seguir(otra);
     });
   };
-  contexto.on("dialog", (dialogo) => {
-    setTimeout(() => void dialogo.dismiss().catch(() => void 0), ESPERA_DE_DIALOGO).unref();
+  vigilarDialogos(contexto);
+  const guardarDescargas = (pagina) => {
+    pagina.on("download", (archivo2) => {
+      if (Date.now() - ultimoGesto > SIGUE_AHI) return;
+      const nombre = path29.basename(archivo2.suggestedFilename());
+      void archivo2.saveAs(path29.join(RAIZ, "target", "runly", "descargas", nombre)).then(() => {
+        descarga = `target/runly/descargas/${nombre}`;
+      }, () => void 0);
+    });
+  };
+  contexto.on("page", (pagina) => {
+    guardarDescargas(pagina);
+    void seguir(pagina);
   });
-  contexto.on("page", (pagina) => void seguir(pagina));
   const primera = contexto.pages()[0] ?? await contexto.newPage();
+  for (const abierta of contexto.pages()) guardarDescargas(abierta);
   await seguir(primera);
   return {
     endpoint: `http://127.0.0.1:${puerto}`,
@@ -3881,11 +4069,30 @@ async function abrirNavegadorDeClaude(modo, url) {
 }
 function registrarEnVivo(enrutador) {
   setInterval(leerArchivo, 120).unref();
-  enrutador.ruta("POST", "/api/navegador/gesto", async ({ req }, res) => {
+  const abierta = () => {
     const pagina = paginaEnVivo();
     if (!pagina || pagina.isClosed()) throw new ErrorDeUsuario("El navegador no est\xE1 abierto.", 409);
-    await aplicarGesto(pagina, await leerJson(req));
-    responderJson(res, 200, { ok: true });
+    return pagina;
+  };
+  enrutador.ruta("POST", "/api/navegador/gesto", async ({ req }, res) => {
+    const pagina = abierta();
+    const gesto = await leerJson(req);
+    if (gesto.tipo === "archivo") throw new ErrorDeUsuario("Ese gesto no es v\xE1lido.");
+    responderJson(res, 200, { control: await aplicarGesto(pagina, gesto) });
+  });
+  enrutador.ruta("POST", "/api/navegador/archivo", async ({ req }, res) => {
+    const pagina = abierta();
+    const crudo = req.headers["x-nombre-archivo"];
+    const nombre = decodeURIComponent((Array.isArray(crudo) ? crudo[0] : crudo) ?? "archivo");
+    await aplicarGesto(pagina, { tipo: "archivo", nombre, contenido: await leerCuerpo(req), faltan: Number(req.headers["x-faltan"]) || 0 });
+    responderJson(res, 200, { control: null });
+  });
+  enrutador.ruta("GET", "/api/navegador/estado", async (_pedido, res) => {
+    const pagina = abierta();
+    ultimoGesto = Date.now();
+    const bajada = descarga;
+    descarga = "";
+    responderJson(res, 200, { control: await dialogoPendiente(pagina), url: pagina.url(), descarga: bajada });
   });
   enrutador.ruta("GET", "/api/vivo", ({ req }, res) => {
     res.writeHead(200, { "Content-Type": `multipart/x-mixed-replace; boundary=${LIMITE2}`, "Cache-Control": "no-store", Connection: "keep-alive" });
@@ -5110,6 +5317,7 @@ function registrarAutomatizacion(enrutador) {
   enrutador.ruta("POST", "/api/navegador/cerrar", async ({ req }, res) => {
     const { seguir } = await leerJson(req);
     if (seguir && actual2?.enCurso) pausar(false);
+    await soltarControl();
     await cerrarNavegadorPropio();
     responderJson(res, 200, { ok: true });
   });
@@ -5838,8 +6046,8 @@ function registrarProyecto(enrutador) {
     responderJson(res, 200, estadoDelProyecto());
   });
   enrutador.ruta("POST", "/api/proyecto/nuevo", async (_pedido, res) => {
-    const pendiente = leerPerfil(RAIZ)?.tipo === "plantilla" && !fs36.existsSync(path37.join(RAIZ, "node_modules"));
-    if (!pendiente && detectarProyecto(RAIZ).situacion !== "nuevo") throw new ErrorDeUsuario("Esta carpeta ya tiene un proyecto.", 409);
+    const pendiente2 = leerPerfil(RAIZ)?.tipo === "plantilla" && !fs36.existsSync(path37.join(RAIZ, "node_modules"));
+    if (!pendiente2 && detectarProyecto(RAIZ).situacion !== "nuevo") throw new ErrorDeUsuario("Esta carpeta ya tiene un proyecto.", 409);
     await unaVez(() => {
       exigirRequisitos();
       return crearProyecto(RAIZ);

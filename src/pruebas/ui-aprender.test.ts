@@ -74,3 +74,23 @@ test('glosaDeLinea explica cada línea de Gherkin', async () => {
   assert.deepEqual(glosaDeLinea('    Cuando creo una nómina de "250000"', feature), { id: 'dado', texto: 'Lo que hace el usuario (dato: "250000")' });
   assert.deepEqual(glosaDeLinea('    Entonces veo la nómina creada', feature), { id: 'dado', texto: 'Lo que se revisa al final' });
 });
+
+test('glosaDeLinea explica los archivos de textos, la presentación de pages y las acciones propias', async () => {
+  const { glosaDeLinea } = await import('../ui/web/aprender.js');
+  const mensajes = 'src/pages/R1/nominas/NominasMensajes.ts';
+  assert.deepEqual(glosaDeLinea('export const NominasMensajes = {', mensajes), { id: 'evidencia', texto: 'Reúne los textos de NominasMensajes' });
+  assert.deepEqual(glosaDeLinea("  crear: { paso: 'Crear nómina', ok: 'Creada', falla: 'No se creó' },", mensajes), { id: 'evidencia', texto: 'Textos de "crear": "Crear nómina"' });
+  assert.deepEqual(glosaDeLinea("    falla: 'No se creó la nómina',", mensajes), { id: 'evidencia', texto: 'Se anota si falla: "No se creó la nómina"' });
+  assert.deepEqual(glosaDeLinea('  creada: (monto: string): MensajeValidacion => ({', mensajes), { id: 'evidencia', texto: 'Textos de "creada", armados con monto' });
+  assert.deepEqual(glosaDeLinea('    paso: (nombre: string) => `Abrir ${nombre}`,', mensajes), { id: 'evidencia', texto: 'Paso que se anota: "Abrir ${nombre}"' });
+  assert.deepEqual(glosaDeLinea('    descripcion: (nombre: string) => `Clic en ${nombre}`,', mensajes), { id: 'evidencia', texto: 'Describe la acción: "Clic en ${nombre}"' });
+  assert.deepEqual(glosaDeLinea("  titulo: 'Nóminas',", mensajes), { id: 'evidencia', texto: '"titulo" es "Nóminas"' });
+  const fixtures = 'src/support/fixtures.ts';
+  assert.deepEqual(glosaDeLinea('  nominasPage: async ({ page }, use) => {', fixtures), { id: 'fixture', texto: 'Crea nominasPage para quien la pida' });
+  assert.deepEqual(glosaDeLinea('    await use(new NominasPage(page));', fixtures), { id: 'fixture', texto: 'Entrega NominasPage a la prueba' });
+  assert.deepEqual(glosaDeLinea('  nominasPage: NominasPage;', fixtures), { id: 'tipo', texto: 'nominasPage es de tipo NominasPage' });
+  const page = 'src/pages/R1/nominas/NominasPage.ts';
+  assert.deepEqual(glosaDeLinea('    await this.abrirMenu();', page), { id: 'acciones', texto: 'Usa la acción "abrirMenu"' });
+  assert.deepEqual(glosaDeLinea('    super(page);', page), { id: 'herencia', texto: 'Prepara lo que hereda de la clase base' });
+  assert.equal(glosaDeLinea("  titulo: 'Nóminas',", page), null);
+});
