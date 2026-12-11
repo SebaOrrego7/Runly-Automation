@@ -35,6 +35,13 @@ test('recorre varios pasos en una llamada, da los localizadores, acepta la confi
     assert.match(texto, /ventana nativa "¿Borrar\?" aceptada/);
     assert.match(texto, /Borrado <secret>qa\.clave<\/secret>/);
     assert.doesNotMatch(texto, /Secreta\.123/);
+    for (const [numero, valor] of ['<secret>qa.clave</secret>', "get('qa.clave')", 'QA_CLAVE'].entries()) {
+      const otra = await pedir(10 + numero, 'tools/call', { name: 'recorrer', arguments: { pasos: [{ accion: 'escribir', en: 'Clave', valor }, { accion: 'clic', en: 'Eliminar', fila: 'Mouse', confirmar: 'aceptar' }] } });
+      assert.match(otra.content[0].text, /Borrado <secret>qa\.clave<\/secret>/);
+      assert.doesNotMatch(otra.content[0].text, /Borrado (<secret>|get\(|QA_)(?!qa\.clave<)/);
+    }
+    const sinValor = await pedir(20, 'tools/call', { name: 'recorrer', arguments: { pasos: [{ accion: 'escribir', en: 'Clave', valor: 'rol.clave' }] } });
+    assert.match(sinValor.content[0].text, /FALLÓ.*"rol\.clave" no tiene valor configurado\. Con valor: qa\.clave/);
     const rechazado = await pedir(3, 'tools/call', { name: 'recorrer', arguments: { pasos: [{ accion: 'ir', valor: 'file:///C:/' }] } });
     assert.match(rechazado.content[0].text, /Solo direcciones http/);
   } finally {

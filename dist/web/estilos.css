@@ -1036,10 +1036,7 @@ html { transition: background-color 250ms ease; }
 .detalle-oficina h2 { margin: 0 0 6px; font-size: 0.95rem; }
 .detalle-oficina p { margin: 0 0 8px; }
 .detalle-oficina ul, .detalle-oficina ol { margin: 0 0 8px; padding-inline-start: 20px; }
-.objetos-oficina summary, .bitacora-auto summary { cursor: pointer; color: var(--texto-suave); font-size: 0.82rem; }
-.objetos-oficina div { display: flex; flex-wrap: wrap; gap: 6px; margin-block-start: 8px; }
-.chip-oficina { padding: 4px 10px; border: 1px solid var(--borde-fuerte); border-radius: 999px; background: var(--superficie-alta); color: var(--texto); font: inherit; font-size: 0.78rem; cursor: pointer; }
-.chip-oficina:hover { border-color: var(--acento-borde); }
+.bitacora-auto summary { cursor: pointer; color: var(--texto-suave); font-size: 0.82rem; }
 .bitacora-auto ol { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-block-size: 150px; overflow: auto; font-size: 0.8rem; }
 .bitacora-auto time { margin-inline-end: 8px; color: var(--texto-tenue); font-family: var(--fuente-mono); font-size: 0.72rem; }
 .etiqueta-aprendiendo { align-self: center; display: inline-flex; align-items: center; gap: 5px; margin-inline: 6px; padding: 3px 10px; border-radius: 999px; background: var(--acento-fondo); color: var(--acento-texto); font-size: 0.74rem; }
@@ -1366,7 +1363,7 @@ a.opcion-menu { text-decoration: none; color: inherit; }
   .automatizar:not(.plan) .avance-auto { flex: 1 1 220px; }
   .automatizar:not(.plan) .consumo-auto { flex: 0 1 640px; flex-wrap: nowrap; gap: 0 20px; padding: 6px 14px; }
   .automatizar:not(.plan) .corrida-auto { flex: 0 0 auto; white-space: nowrap; }
-  .automatizar:not(.plan) .corrida-detalle, .automatizar:not(.plan) .corrida-auto .cuota-barra, .automatizar:not(.plan) .cuota-fila small { display: none; }
+  .automatizar:not(.plan) .corrida-extra, .automatizar:not(.plan) .corrida-auto .cuota-barra, .automatizar:not(.plan) .cuota-fila small { display: none; }
   .automatizar:not(.plan) .corrida-cifra { font-size: 1.05rem; }
   .automatizar:not(.plan) .cuota-auto { flex: 1 1 0; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 18px; }
   .automatizar:not(.plan) .cuota-fila { gap: 2px 8px; font-size: 0.75rem; align-content: center; }
@@ -1530,7 +1527,7 @@ a.opcion-menu { text-decoration: none; color: inherit; }
 .topes button { padding: 1px 8px; border: 1px solid var(--borde); border-radius: 99px; background: transparent; color: var(--texto-suave); font: inherit; cursor: pointer; }
 .topes button[aria-pressed="true"] { border-color: var(--acento-borde); background: var(--acento-fondo); color: var(--texto-fuerte); }
 :root { --zoom: 1; }
-@media (min-width: 961px) { :root { --zoom: 0.9; zoom: 0.9; } }
+@media (min-width: 961px) { :root { --zoom: 0.84; zoom: 0.84; } }
 .documentos-plan { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; text-align: start; }
 .documentos-plan li { display: flex; align-items: center; gap: 8px; color: var(--texto-suave); font-size: var(--texto-chico); overflow-wrap: anywhere; }
 .documentos-plan svg { flex: none; inline-size: 14px; block-size: 14px; }
@@ -1691,7 +1688,7 @@ a.opcion-menu { text-decoration: none; color: inherit; }
 :root[data-tema="terminal"] :is(h1, h2, h3) { color: #4fd6ff; letter-spacing: 0; }
 :root[data-tema="terminal"] :is(h1, h2)::before { content: '> '; color: #ff7ae0; }
 :root[data-tema="terminal"] #titulo-recientes::before { content: none; }
-:root[data-tema="terminal"] :is(.pasos-guia ol, .boton, .conexion-barra, .menu, .tarjeta, .aviso, .recorrido, .pasos-guia a, .pasos-guia .paso-numero, .segmentado, .segmentado button, .muestra, .zona-carga, .zona-icono, .boton-icono, .rc-sello, .rc-ficha, .chip-oficina, .barra-auto, .barra-auto span, .campo, input, select, textarea, .dialogo-confirmar, .dialogo-casos, .dialogo-asistente) { border-radius: 3px; }
+:root[data-tema="terminal"] :is(.pasos-guia ol, .boton, .conexion-barra, .menu, .tarjeta, .aviso, .recorrido, .pasos-guia a, .pasos-guia .paso-numero, .segmentado, .segmentado button, .muestra, .zona-carga, .zona-icono, .boton-icono, .rc-sello, .rc-ficha, .barra-auto, .barra-auto span, .campo, input, select, textarea, .dialogo-confirmar, .dialogo-casos, .dialogo-asistente) { border-radius: 3px; }
 :root[data-tema="terminal"] .boton:not(.boton-primario):not(.boton-fantasma):hover { border-color: var(--acento); color: var(--acento-texto); }
 :root[data-tema="terminal"] .codigo { color: #ff7ae0; }
 :root[data-tema="terminal"] .marca-nombre::after { content: '_'; color: var(--acento); animation: cursor-terminal 1.1s steps(1) infinite; }
@@ -1915,3 +1912,10 @@ a.opcion-menu { text-decoration: none; color: inherit; }
   .automatizar.plan .zona-principal:has(> .zona-codigo:not([hidden])) > .divisor-codigo { display: grid; grid-area: 1 / 2 / 5 / 3; }
 }
 .pestanas-codigo, .barra-mini { flex-wrap: wrap; }
+.automatizar:not(.plan) .barra-corrida { block-size: 10px; margin-block: 3px; }
+.automatizar:not(.plan) .corrida-detalle { font-size: 0.72rem; line-height: 1.2; }
+@media (min-width: 961px) {
+  :root { --margen-lado: clamp(32px, 4.5vw, 110px); }
+  #vista, .marco > .barra-superior { padding-inline: var(--margen-lado); }
+  .autoria { inset-inline-end: var(--margen-lado); }
+}

@@ -9,6 +9,7 @@ import { explicarCodigoHttp, explicarFalloDeCarga } from '../../../plantilla/src
 import { perfilExistente } from './existente';
 import { recordarEvidencia } from './historialEvidencia';
 import { type Enrutador, ErrorDeUsuario, leerJson, responderJson } from './rutas';
+import { variablesDelProyecto } from './secretos';
 
 export class EjecucionEnCurso extends Error {
   constructor() {
@@ -37,7 +38,7 @@ export function ejecutar(argumentos: string[], comando: string[] = COMANDO_PRUEB
   if (actual) throw new EjecucionEnCurso();
   const [programa, ...base] = comando;
   const proceso = spawn(programa, [...base, ...argumentos], {
-    cwd: RAIZ, env: { ...process.env, FORCE_COLOR: '0', ...entorno }, windowsHide: true, shell: consola, detached: consola && process.platform !== 'win32',
+    cwd: RAIZ, env: { ...variablesDelProyecto(RAIZ), ...process.env, FORCE_COLOR: '0', ...entorno }, windowsHide: true, shell: consola, detached: consola && process.platform !== 'win32',
   });
   const ejecucion: Ejecucion = { proceso, argumentos, inicio: new Date().toISOString() };
   actual = ejecucion;

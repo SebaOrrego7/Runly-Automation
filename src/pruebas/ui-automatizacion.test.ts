@@ -3,7 +3,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { after, before, test } from 'node:test';
-import { automatizar, estadoDeAutomatizacion, narrar, pasoFallido, pasosDelEscenario, pausar, preguntaDelTexto, responder } from '../ui/servidor/automatizacion';
+import { automatizar, estadoDeAutomatizacion, indicar, narrar, pasoFallido, pasosDelEscenario, pausar, preguntaDelTexto, responder } from '../ui/servidor/automatizacion';
 import { excelDePrueba } from './excelDePrueba';
 
 process.env.RUNLY_GASTO = `${process.env.TEMP ?? '/tmp'}/runly-gasto-pruebas.json`;
@@ -338,4 +338,69 @@ process.stdin.on('data', (parte) => entrada += parte).on('end', () => {
     fs.rmSync(features, { recursive: true, force: true });
     fs.rmSync(path.resolve('target', 'ui', 'automatizacion.json'), { force: true });
   }
+});
+
+function claudeLento(nombre: string, seCuelga: boolean): { comando: string[]; llamadas: () => Array<{ sesion: string; entrada: string }> } {
+  const archivo = path.join(temporal, `${nombre}.js`);
+  const anotadas = path.join(temporal, `${nombre}.txt`);
+  fs.writeFileSync(archivo, `
+const fs = require('fs');
+let entrada = '';
+process.stdin.on('data', (parte) => entrada += parte).on('end', () => {
+  const reanuda = process.argv.indexOf('--resume');
+  fs.appendFileSync(${JSON.stringify(anotadas)}, JSON.stringify({ sesion: reanuda > 0 ? process.argv[reanuda + 1] : '', entrada }) + '\\n');
+  console.log(JSON.stringify({ type: 'system', subtype: 'init', session_id: 'sesion-lenta' }));
+  if (${seCuelga} && reanuda < 0) return setTimeout(() => {}, 60000);
+  console.log(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, total_cost_usd: 0.01, session_id: 'sesion-lenta', result: 'Listo', usage: { input_tokens: 1, output_tokens: 1 } }));
+});`);
+  const llamadas = () => (fs.existsSync(anotadas) ? fs.readFileSync(anotadas, 'utf8').trim().split('\n').map((linea) => JSON.parse(linea)) : []);
+  return { comando: [process.execPath, archivo], llamadas };
+}
+
+async function hasta(condicion: () => boolean): Promise<void> {
+  for (let espera = 0; espera < 400 && !condicion(); espera++) await new Promise((resolver) => setTimeout(resolver, 50));
+  assert.ok(condicion());
+}
+
+test('una indicación interrumpe a Claude al instante y retoma la misma conversación sin gastar un intento', async () => {
+  fs.writeFileSync(registro, '');
+  const claude = claudeLento('lento', true);
+  const trabajo = automatizar({ requerimiento: REQUERIMIENTO, modulo: 'inicio', casos: ['CP001'], comandoAsistente: claude.comando, comandoPruebas: [process.execPath, pruebasFalsas], comprobarConexion: conexionOk });
+  await hasta(() => claude.llamadas().length === 1);
+  await new Promise((resolver) => setTimeout(resolver, 300));
+  const antes = Date.now();
+  const entorno = path.resolve('.env.runlyprueba');
+  fs.writeFileSync(entorno, 'PRUEBA_CLAVE=Secreta.999\n');
+
+  indicar('El botón es el de arriba');
+  const estado = await trabajo.finally(() => fs.rmSync(entorno, { force: true }));
+
+  assert.match(claude.llamadas()[1].entrada, /configuradas estas claves: PRUEBA_CLAVE/);
+  assert.doesNotMatch(claude.llamadas()[1].entrada, /Secreta\.999/);
+
+  assert.ok(Date.now() - antes < 20_000);
+  assert.equal(claude.llamadas()[1].sesion, 'sesion-lenta');
+  assert.match(claude.llamadas()[1].entrada, /interrumpió[\s\S]*Indicación del usuario: El botón es el de arriba/);
+  assert.deepEqual([estado.casos[0].estado, estado.casos[0].intentos], ['listo', 1]);
+});
+
+test('una indicación mientras se prueba detiene la prueba y vuelve a Claude antes de darla por buena', async () => {
+  const claude = claudeLento('rapido', false);
+  const marca = path.join(temporal, 'prueba-colgada');
+  const pruebasLentas = path.join(temporal, 'pruebas-lentas.js');
+  fs.writeFileSync(pruebasLentas, `
+const fs = require('fs');
+if (!fs.existsSync(${JSON.stringify(marca)})) {
+  fs.writeFileSync(${JSON.stringify(marca)}, '1');
+  setTimeout(() => {}, 60000);
+} else console.log('1 passed');`);
+  const trabajo = automatizar({ requerimiento: REQUERIMIENTO, modulo: 'inicio', casos: ['CP001'], comandoAsistente: claude.comando, comandoPruebas: [process.execPath, pruebasLentas], comprobarConexion: conexionOk });
+  await hasta(() => fs.existsSync(marca));
+
+  indicar('Está entrando con el rol equivocado');
+  const estado = await trabajo;
+
+  assert.equal(claude.llamadas().length, 2);
+  assert.match(claude.llamadas()[1].entrada, /Indicación del usuario: Está entrando con el rol equivocado/);
+  assert.equal(estado.casos[0].estado, 'listo');
 });

@@ -441,8 +441,7 @@ export function crearOficina(raiz, { alTocar, clave = 'runly-monedas' }) {
     </div>
     <div class="juegos-oficina" role="group" aria-label="Juega con Runly">${ACCIONES.map((accion) => `<button type="button" data-juego="${accion.id}">${accion.nombre}</button>`).join('')}<button type="button" data-arcade>Jugar en la tele</button><small>o haz clic en el piso para que vaya</small></div>
     <section class="detalle-oficina" aria-live="polite" hidden></section>
-    <div class="escenarios" role="group" aria-label="Escenario">${ESCENARIOS.map((lugar) => `<button type="button" data-escenario="${lugar.id}">${lugar.nombre}</button>`).join('')}</div>
-    <details class="objetos-oficina"><summary>Qué puedes tocar</summary><div role="group" aria-label="Elementos del escenario"></div></details>`;
+    <div class="escenarios" role="group" aria-label="Escenario">${ESCENARIOS.map((lugar) => `<button type="button" data-escenario="${lugar.id}">${lugar.nombre}</button>`).join('')}</div>`;
   const lienzo = raiz.querySelector('canvas');
   const globo = raiz.querySelector('.globo-oficina');
   const estado = raiz.querySelector('.estado-oficina');
@@ -476,7 +475,6 @@ export function crearOficina(raiz, { alTocar, clave = 'runly-monedas' }) {
   function pintarEscenario() {
     raiz.querySelector('.nombre-escenario').textContent = escena.titulo;
     for (const boton of raiz.querySelectorAll('[data-escenario]')) boton.setAttribute('aria-pressed', String(boton.dataset.escenario === escena.id));
-    raiz.querySelector('.objetos-oficina > div').innerHTML = objetos.map((objeto, indice) => `<button type="button" class="chip-oficina" data-objeto="${indice}">${objeto.nombre}</button>`).join('');
   }
   pintarEscenario();
   let cuadroPedido = 0;
@@ -659,8 +657,6 @@ export function crearOficina(raiz, { alTocar, clave = 'runly-monedas' }) {
     const juego = ACCIONES.find((accion) => accion.id === evento.target.closest('[data-juego]')?.dataset.juego);
     if (juego) ir({ ...lugarAlAzar(), ...juego.sitio, ...juego });
     if (evento.target.closest('[data-arcade]')) jugar();
-    const boton = evento.target.closest('[data-objeto]');
-    if (boton) tocar(objetos[Number(boton.dataset.objeto)]);
     const lugar = ESCENARIOS.find((item) => item.id === evento.target.closest('[data-escenario]')?.dataset.escenario);
     if (lugar && lugar !== escena) {
       escena = lugar;

@@ -3,7 +3,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { test } from 'node:test';
-import { clavesDeFilas, clavesEnTexto, escribirSecretos, guardarClaves, ocultarClaves } from '../ui/servidor/secretos';
+import { agregarClavesNuevas, clavesDeFilas, clavesEnTexto, escribirSecretos, guardarClaves, ocultarClaves, variablesDelProyecto } from '../ui/servidor/secretos';
 
 const carpeta = (): string => fs.mkdtempSync(path.join(os.tmpdir(), 'claves-'));
 const LOCAL = ['src', 'resources', 'config.local.properties'];
@@ -55,4 +55,29 @@ test('la elección de navegador no se trata como una clave', () => {
 
   assert.deepEqual(escribirSecretos(raiz).nombres, ['qa.usuario']);
   fs.rmSync(raiz, { recursive: true, force: true });
+});
+
+test('si Claude anota una clave con el nombre de otra, queda guardada la clave y no el nombre', () => {
+  const raiz = carpeta();
+  fs.mkdirSync(path.join(raiz, 'src', 'resources'), { recursive: true });
+  fs.mkdirSync(path.join(raiz, 'target', 'runly'), { recursive: true });
+  fs.writeFileSync(path.join(raiz, ...LOCAL), 'qa.clave2=Real.456\nrol.clave=\n');
+  fs.writeFileSync(path.join(raiz, 'target', 'runly', 'claves-nuevas.properties'), 'rol.clave=qa.clave2\notro.clave=<secret>qa.clave2</secret>\n');
+
+  agregarClavesNuevas(raiz);
+
+  const guardado = fs.readFileSync(path.join(raiz, ...LOCAL), 'utf-8');
+  assert.match(guardado, /^rol\.clave=Real\.456$/m);
+  assert.match(guardado, /^otro\.clave=Real\.456$/m);
+});
+
+test('conoce las claves de config.properties y entrega las de .env a la prueba', () => {
+  const raiz = carpeta();
+  fs.mkdirSync(path.join(raiz, 'src', 'resources'), { recursive: true });
+  fs.writeFileSync(path.join(raiz, 'src', 'resources', 'config.properties'), 'app.url=https://qa.ejemplo.cl\nqa.usuario=ana.perez\n');
+  fs.writeFileSync(path.join(raiz, '.env'), 'QA_CLAVE=Vieja.111\nqa.token="Abc.222"\n');
+  fs.writeFileSync(path.join(raiz, '.env.local'), "QA_CLAVE='Nueva.333'\n");
+
+  assert.deepEqual(escribirSecretos(raiz).nombres.sort(), ['QA_CLAVE', 'qa.token', 'qa.usuario']);
+  assert.deepEqual(variablesDelProyecto(raiz), { QA_CLAVE: 'Nueva.333', 'qa.token': 'Abc.222', QA_TOKEN: 'Abc.222' });
 });

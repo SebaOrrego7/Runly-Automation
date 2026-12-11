@@ -1,5 +1,13 @@
 # Cambios
 
+## v0.2.20
+
+- Lo gastado en la corrida se ve como porcentaje de tu sesión en una barra, con los tokens abajo en chico. Se actualiza mientras Claude trabaja, no solo al final.
+- "Dile algo a Claude" actúa al instante: lo interrumpe y retoma con tu indicación, también mientras se está probando.
+- Se quita la lista "Qué puedes tocar" de la animación.
+- La página tiene margen a los lados y todo se ve un poco más chico.
+- Claves: se actualizan antes de cada turno, las de `.env` llegan a la prueba, una clave copiada a otro nombre guarda el valor y, si falta, Claude lo dice en vez de escribir el nombre.
+
 ## v0.2.19
 
 - En "Usar navegador" funcionan las listas, fechas, horas, colores, sugerencias, archivos, ventanas de confirmación, pasar el mouse, doble clic, clic derecho, arrastrar, atajos y descargas.

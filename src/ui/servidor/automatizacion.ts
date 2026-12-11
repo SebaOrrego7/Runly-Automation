@@ -174,6 +174,7 @@ let actual: Automatizacion | null = null;
 let acceso: { ruta: string; nombres: string[] } | null = null;
 let notas: string[] = [];
 let detenido = false;
+let interrumpida = false;
 let proceso: ChildProcess | null = null;
 let respuestas: Array<{ id: string; texto: string | null; pregunta: string }> = [];
 let pasosDelExcel = new Map<string, string>();
@@ -416,6 +417,23 @@ function totalDeTokens(uso: Record<string, number | undefined>): number {
   return (uso.input_tokens ?? 0) + (uso.output_tokens ?? 0) + (uso.cache_creation_input_tokens ?? 0) + (uso.cache_read_input_tokens ?? 0);
 }
 
+const CADA_CUANTO_SE_MIDE = 20_000;
+
+function anotarSesion(sesion: string | null | undefined): void {
+  if (sesion && actual) actual.sesiones = [...new Set([...(actual.sesiones ?? []), sesion])];
+}
+
+async function medirParte(recien = false): Promise<void> {
+  const corrida = actual;
+  if (!corrida) return;
+  const cuota = await consultarCuota(recien);
+  if (!cuota || actual !== corrida) return;
+  corrida.cuota = cuota;
+  const fraccion = corrida.cuotaInicial ? partePropia(Date.parse(corrida.inicio), new Set(corrida.sesiones)) : null;
+  if (fraccion !== null) corrida.parte = parteDeLaCuenta(corrida.cuotaInicial!, cuota, fraccion);
+  guardar();
+}
+
 function correr(comando: string[], argumentos: string[], entrada: string, caso: CasoAutomatizado): Promise<Respuesta> {
   return new Promise((resolver) => {
     const [programa, ...base] = comando;
@@ -434,7 +452,10 @@ function correr(comando: string[], argumentos: string[], entrada: string, caso: 
         } catch {
           continue;
         }
-        if (evento.type === 'system' && evento.subtype === 'init') respuesta.sesion = evento.session_id ?? respuesta.sesion;
+        if (evento.type === 'system' && evento.subtype === 'init') {
+          respuesta.sesion = evento.session_id ?? respuesta.sesion;
+          anotarSesion(respuesta.sesion);
+        }
         if (evento.type === 'assistant') {
           if (actual && evento.message?.id && evento.message.usage) {
             porMensaje.set(evento.message.id, totalDeTokens(evento.message.usage));
@@ -656,6 +677,23 @@ function pedidoDeCorreccion(caso: CasoAutomatizado, resultado: { salida: string;
   ].join('\n\n');
 }
 
+function pedidoDelUsuario(caso: CasoAutomatizado): string {
+  return [
+    'El usuario te interrumpió para corregirte. Haz primero lo que dice y después sigue con lo pendiente. No ejecutes las pruebas.',
+    ...(sesiones.has(caso.id) ? [] : contextoDelCaso(caso)),
+    REGLA_PREGUNTA,
+    ...notasPendientes(),
+  ].join('\n\n');
+}
+
+function conClavesAlDia(entrada: string): string {
+  if (!acceso) return entrada;
+  const antes = new Set(acceso.nombres);
+  acceso = escribirSecretos(RAIZ);
+  const nuevas = acceso.nombres.filter((nombre) => !antes.has(nombre));
+  return nuevas.length ? `${entrada}\n\nAhora también están configuradas estas claves: ${nuevas.join(', ')}. Úsalas por su nombre.` : entrada;
+}
+
 async function trabajarCaso(caso: CasoAutomatizado, entradaInicial: string, opciones: Opciones, comando: string[], lote: string[] = []): Promise<string | void> {
   let entrada = entradaInicial;
   let porEscribir = lote;
@@ -674,7 +712,18 @@ async function trabajarCaso(caso: CasoAutomatizado, entradaInicial: string, opci
       copias.set(caso.id, tomarCopia(RAIZ));
     }
     const copia = perfil ? copias.get(caso.id)! : null;
+    entrada = conClavesAlDia(entrada);
+    const midiendo = opciones.comandoAsistente ? undefined : setInterval(() => void medirParte(), CADA_CUANTO_SE_MIDE);
     const respuesta = await correr(comando, [...argumentosDeClaude(caso.modelo), ...(sesion ? ['--resume', sesion] : [])], entrada, caso);
+    clearInterval(midiendo);
+    if (interrumpida && !detenido) {
+      interrumpida = false;
+      anotarSesion(respuesta.sesion);
+      if (respuesta.sesion) sesiones.set(caso.id, respuesta.sesion);
+      entrada = respuesta.sesion ? pedidoDelUsuario(caso) : [entrada, ...notasPendientes()].join('\n\n');
+      caso.intentos -= 1;
+      continue;
+    }
     const restaurados = copia ? restaurarPerdidas(RAIZ, copia, separarPropios(caso.archivos, (ruta) => copia.has(ruta))) : [];
     if (restaurados.length) {
       caso.archivos = caso.archivos.filter((ruta) => !restaurados.includes(ruta));
@@ -683,13 +732,8 @@ async function trabajarCaso(caso: CasoAutomatizado, entradaInicial: string, opci
     }
     anotarDespues(opciones.requerimiento, caso.id);
     if (!opciones.comandoAsistente) {
-      const alTerminar = await consultarCuota(true);
-      if (alTerminar && actual) actual.cuota = alTerminar;
-      if (respuesta.sesion && actual) actual.sesiones = [...new Set([...(actual.sesiones ?? []), respuesta.sesion])];
-      if (alTerminar && actual?.cuotaInicial) {
-        const fraccion = partePropia(Date.parse(actual.inicio), new Set(actual.sesiones));
-        if (fraccion !== null) actual.parte = parteDeLaCuenta(actual.cuotaInicial, alTerminar, fraccion);
-      }
+      anotarSesion(respuesta.sesion);
+      await medirParte(true);
     }
     if (respuesta.sobran?.length) {
       const { borrados } = descartarTrabajo(opciones.requerimiento, caso.id, respuesta.sobran);
@@ -748,8 +792,14 @@ async function trabajarCaso(caso: CasoAutomatizado, entradaInicial: string, opci
     caso.estado = 'ejecutando';
     contar(`Ejecutando ${caso.id} en el navegador`);
     let resultado = await probar(caso.id, opciones.comandoPruebas);
-    if (!resultado.paso && !detenido && !opciones.comandoPruebas && await reparar(resultado.salida, RAIZ, contar)) resultado = await probar(caso.id);
+    if (!resultado.paso && !detenido && !notas.length && !opciones.comandoPruebas && await reparar(resultado.salida, RAIZ, contar)) resultado = await probar(caso.id);
     if (detenido) break;
+    if (notas.length) {
+      interrumpida = false;
+      entrada = pedidoDelUsuario(caso);
+      caso.intentos -= 1;
+      continue;
+    }
     if (perfil) anotarResultado(opciones.requerimiento, caso.id, resultado.paso ? 'pasó' : 'falló', caso.archivos, { motivo: resultado.paso ? undefined : motivoDeLaFalla(resultado.salida) });
     if (!resultado.paso && SIN_CONEXION.test(resultado.salida)) {
       devolverALaCola(caso);
@@ -812,6 +862,7 @@ export async function automatizar(opciones: Opciones): Promise<Automatizacion> {
   if (elegidos.length === 0) throw new ErrorDeUsuario('No hay casos por automatizar: los de este Excel ya están automatizados.');
   if (!opciones.comandoAsistente) exigirRequisitos();
   detenido = false;
+  interrumpida = false;
   notas = [];
   respuestas = [];
   sesiones.clear();
@@ -1110,14 +1161,31 @@ export function responder(id: string, texto: string | null): void {
   avisarRespuesta?.();
 }
 
+function cortar(pid: number | undefined): void {
+  if (!pid) return;
+  if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(pid), '/T', '/F'], { windowsHide: true });
+  else process.kill(pid, 'SIGTERM');
+}
+
 export function detenerAutomatizacion(): void {
   if (!actual?.enCurso) return;
   detenido = true;
   avisarRespuesta?.();
-  const pid = proceso?.pid ?? ejecucionEnCurso()?.proceso.pid;
-  if (!pid) return;
-  if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(pid), '/T', '/F'], { windowsHide: true });
-  else process.kill(pid, 'SIGTERM');
+  cortar(proceso?.pid ?? ejecucionEnCurso()?.proceso.pid);
+}
+
+export function indicar(texto: string): void {
+  if (!actual?.enCurso) throw new ErrorDeUsuario('No hay una automatización en curso.');
+  notas.push(texto.trim().slice(0, 1000));
+  const probando = actual.casos.some((caso) => caso.estado === 'ejecutando');
+  const pid = proceso?.pid ?? (probando ? ejecucionEnCurso()?.proceso.pid : undefined);
+  if (!pid || detenido) {
+    contar('Indicación recibida: la uso en el siguiente paso');
+    return;
+  }
+  interrumpida = true;
+  contar('Paro lo que estaba haciendo y sigo con tu indicación');
+  cortar(pid);
 }
 
 export function registrarAutomatizacion(enrutador: Enrutador): void {
@@ -1166,10 +1234,8 @@ export function registrarAutomatizacion(enrutador: Enrutador): void {
 
   enrutador.ruta('POST', '/api/automatizacion/nota', async ({ req }, res) => {
     const { texto } = await leerJson<{ texto?: string }>(req);
-    if (!actual?.enCurso) throw new ErrorDeUsuario('No hay una automatización en curso.');
     if (!texto?.trim()) throw new ErrorDeUsuario('Escribe la indicación.');
-    notas.push(texto.trim().slice(0, 1000));
-    contar('Indicación recibida: la uso en el siguiente paso');
+    indicar(texto);
     responderJson(res, 200, { ok: true });
   });
 

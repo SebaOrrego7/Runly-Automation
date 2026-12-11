@@ -38,6 +38,17 @@ if (archivo && fs.existsSync(archivo)) {
     if (par && par[3]) secretos.set(par[1], par[3]);
   }
 }
+const comoVariable = (nombre) => nombre.toUpperCase().replace(/[.-]/g, '_');
+function valorDe(accion, crudo = '') {
+  const pedido = /^<secret>(.*)<\/secret>$/.exec(crudo)?.[1] ?? /^get\(['"](.*)['"]\)$/.exec(crudo)?.[1] ?? crudo;
+  if (secretos.has(pedido)) return secretos.get(pedido);
+  if (accion !== 'escribir') return crudo;
+  const pareceNombre = /^[a-z][\w-]*\.(usuario|clave|password|token)\d*$/i.test(pedido) || /^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*_(USUARIO|CLAVE|PASSWORD|TOKEN)(_\d+)?$/.test(pedido);
+  const igual = pareceNombre ? [...secretos.keys()].find((nombre) => comoVariable(nombre) === comoVariable(pedido)) : undefined;
+  if (igual) return secretos.get(igual);
+  if (pareceNombre) throw new Error(`"${pedido}" no tiene valor configurado. Con valor: ${[...secretos.keys()].join(', ') || 'ninguna'}. No escribas el nombre como si fuera la clave`);
+  return crudo;
+}
 const oculto = (texto) => [...secretos].reduce((limpio, [nombre, valor]) => limpio.split(valor).join(`<secret>${nombre}</secret>`), texto);
 
 let pagina = null;
@@ -260,7 +271,6 @@ async function recorrer(pasos) {
       continue;
     }
     const actual = await paginaActual();
-    const valor = secretos.get(paso.valor) ?? paso.valor ?? '';
     let mensaje = '';
     const alDialogo = (dialogo) => {
       const aceptar = paso.confirmar === 'aceptar';
@@ -274,6 +284,7 @@ async function recorrer(pasos) {
     actual.on('dialog', alDialogo);
     actual.on('download', alDescargar);
     try {
+      const valor = valorDe(paso.accion, paso.valor);
       let codigo = '';
       if (paso.accion === 'ir') {
         if (!/^https?:\/\//i.test(valor)) throw new Error('Solo direcciones http o https.');

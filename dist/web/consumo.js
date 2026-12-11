@@ -9,10 +9,15 @@ const aproximado = (costo) => (costo < 0.01 ? '< US$0,01' : `≈ ${dolares(costo
 
 export const porcentaje = (parte) => (parte < 1 ? '< 1 %' : `≈ ${Math.round(parte)} %`);
 
-export function gastoDeLaCorrida({ costo = 0, tokens = 0, parte }) {
+export function gastoDeLaCorrida({ costo = 0, tokens = 0, parte, cuota, enCurso }) {
   const sesion = parte?.five_hour;
   const semana = parte?.seven_day;
-  const cifras = [semana === undefined ? '' : `${porcentaje(semana)} de tu semana`, costo ? aproximado(costo) : '', `${cifraDeTokens(tokens)} tokens`];
-  if (sesion === undefined) return { grande: costo ? aproximado(costo) : `${cifraDeTokens(tokens)} tokens`, de: '', ancho: null, detalle: costo ? `${cifraDeTokens(tokens)} tokens` : '' };
-  return { grande: porcentaje(sesion), de: 'de tu sesión', ancho: Math.min(100, sesion), detalle: cifras.filter(Boolean).join(' · ') };
+  const cuantos = `${cifraDeTokens(tokens)} tokens`;
+  const dinero = costo ? aproximado(costo) : '';
+  if (sesion !== undefined) {
+    const detalle = [semana === undefined ? '' : `${porcentaje(semana)} de tu semana`, dinero].filter(Boolean).join(' · ');
+    return { grande: porcentaje(sesion), de: 'de tu sesión', ancho: Math.min(100, sesion), tokens: cuantos, detalle };
+  }
+  if (enCurso && cuota?.five_hour) return { grande: tokens ? '… %' : '0 %', de: tokens ? 'midiendo tu sesión' : 'de tu sesión', ancho: 0, tokens: cuantos, detalle: dinero };
+  return { grande: dinero || cuantos, de: '', ancho: null, tokens: dinero ? cuantos : '', detalle: '' };
 }

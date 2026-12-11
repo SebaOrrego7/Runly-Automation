@@ -89,3 +89,4 @@ coverage/
 
 # Credenciales locales en cualquier carpeta (también dentro de plantilla y dist)
 **/config.local.properties
+graphify-out/

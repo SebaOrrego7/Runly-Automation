@@ -80,12 +80,11 @@ function gasto(automatizacion) {
 }
 
 function resumenCorrida(automatizacion) {
-  const { grande, de, ancho, detalle } = gastoDeLaCorrida(automatizacion);
-  const gastado = automatizacion.costo || automatizacion.tokens;
+  const { grande, de, ancho, tokens, detalle } = gastoDeLaCorrida(automatizacion);
   return `<span class="corrida-titulo">${icono('coins')}Gastado en ${automatizacion.enCurso ? 'esta' : 'la última'} corrida</span>
     <span class="corrida-cuanto"><strong class="corrida-cifra">${grande}</strong>${de ? `<span>${de}</span>` : ''}</span>
-    ${ancho === null ? '' : `<span class="barra-corrida" role="meter" aria-label="Gastado en la corrida" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(ancho)}"><i style="inline-size:${gastado ? Math.max(2, ancho) : 0}%"></i></span>`}
-    <span class="corrida-detalle">${detalle}</span>`;
+    ${ancho === null ? '' : `<span class="barra-corrida" role="meter" aria-label="Gastado en la corrida" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(ancho)}"><i style="inline-size:${ancho ? Math.max(2, ancho) : 0}%"></i></span>`}
+    <span class="corrida-detalle">${tokens}${detalle ? `<span class="corrida-extra"> · ${detalle}</span>` : ''}</span>`;
 }
 
 function barraDeCuota(nombre, [clave, { usado, reinicia }], parte) {

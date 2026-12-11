@@ -5,6 +5,8 @@ const OMITIDAS = new Set(['node_modules', '.git', 'target', 'dist', 'test-result
 const CON_SECRETOS = /\.local\.properties$|^\.env(\..+)?$/;
 const LOCAL = ['src', 'resources', 'config.local.properties'];
 const NUEVAS = ['target', 'runly', 'claves-nuevas.properties'];
+const COMPARTIDAS = ['src', 'resources', 'config.properties'];
+const DE_ACCESO = /usuario|user|clave|contrase|password|secret|token/i;
 const NO_SON_ACCESO = new Set(['navegador.canal']);
 const NOMBRA_CLAVE = /(?:clave|contraseña|password)\b[^:=\n]{0,20}?(?:[:=]|\bes\b)[ \t]*(\S+)/gi;
 const DE_RECHAZO = /equivocad|incorrect|err[oó]ne|inv[aá]lid|\bmala\b/i;
@@ -34,13 +36,29 @@ export function carpetaPrivada(raiz: string, ...partes: string[]): string {
 
 function guardadas(raiz: string): Map<string, string> {
   const claves = new Map<string, string>();
-  for (const archivo of archivos(raiz)) {
+  const compartidas = path.join(raiz, ...COMPARTIDAS);
+  for (const archivo of [...archivos(raiz), ...(fs.existsSync(compartidas) ? [compartidas] : [])]) {
     for (const [clave, valor] of pares(fs.readFileSync(archivo, 'utf-8'))) {
       const limpio = valor.replace(/^(["'])(.*)\1$/, '$2');
+      if (archivo === compartidas && !DE_ACCESO.test(clave)) continue;
       if (limpio.length >= 4 && !NO_SON_ACCESO.has(clave) && !claves.has(clave)) claves.set(clave, limpio);
     }
   }
   return claves;
+}
+
+export function variablesDelProyecto(raiz: string): Record<string, string> {
+  const variables: Record<string, string> = {};
+  for (const nombre of ['.env', '.env.local']) {
+    const ruta = path.join(raiz, nombre);
+    if (!fs.existsSync(ruta)) continue;
+    for (const [clave, valor] of pares(fs.readFileSync(ruta, 'utf-8'))) {
+      const limpio = valor.replace(/^(["'`])(.*)\1$/, '$2');
+      variables[clave] = limpio;
+      if (clave.includes('.')) variables[clave.toUpperCase().replace(/\./g, '_')] = limpio;
+    }
+  }
+  return variables;
 }
 
 export function esPrivado(ruta: string): boolean {
@@ -187,7 +205,9 @@ export function agregarClavesNuevas(raiz: string, existente = false): void {
   if (existente) ignorarEnGit(raiz, '.env.local');
   const actual = fs.existsSync(destino) ? fs.readFileSync(destino, 'utf-8') : '';
   const conocidas = new Set(pares(actual).filter(([, valor]) => valor).map(([clave]) => clave));
-  const lineas = pares(fs.readFileSync(nuevas, 'utf-8')).filter(([clave]) => !conocidas.has(clave)).map(([clave, valor]) => `${clave}=${valor}\n`);
+  const sabidas = guardadas(raiz);
+  const real = (valor: string): string => sabidas.get(valor.replace(/^<secret>(.*)<\/secret>$/, '$1')) ?? valor;
+  const lineas = pares(fs.readFileSync(nuevas, 'utf-8')).filter(([clave]) => !conocidas.has(clave)).map(([clave, valor]) => `${clave}=${real(valor)}\n`);
   if (lineas.length) {
     fs.mkdirSync(path.dirname(destino), { recursive: true });
     fs.writeFileSync(destino, `${actual}${actual && !actual.endsWith('\n') ? '\n' : ''}${lineas.join('')}`);
