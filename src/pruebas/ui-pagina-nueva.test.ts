@@ -103,3 +103,26 @@ test('el mapa para Claude dice cómo se leen las claves, sin mostrar sus valores
   assert.match(mapa, /Las claves se leen con get\('qa\.usuario'\), importando get desde src\/utils\/config\.ts/);
   assert.doesNotMatch(mapa, /nombre-secreto/);
 });
+
+test('una contraseña escrita en el armador va a .env.local y no al código', () => {
+  const caso = { ...borrador({ feature: 'ingreso', steps: 'ingreso', pagina: 'Ingreso' }), id: 'CP009', pasos: [
+    { palabra: 'Given', texto: 'Escribo la contraseña', acciones: [{ clase: '', metodo: '', argumentos: [], tipo: 'escribir', elemento: 'campo:Clave', valor: "Secreta#1 de'prueba" }] },
+  ] };
+
+  const antes = generarCaso(raiz, PERFIL, caso);
+  assert.doesNotMatch(antes.map((archivo) => archivo.texto).join('\n'), /Secreta/);
+  assert.match(antes.map((archivo) => archivo.texto).join('\n'), /process\.loadEnvFile\('\.env\.local'\)[\s\S]*process\.env\.QA_CLAVE/);
+  assert.equal(fs.existsSync(path.join(raiz, '.env.local')), false);
+
+  guardarCaso(raiz, PERFIL, caso);
+  guardarCaso(raiz, PERFIL, caso);
+
+  assert.equal(fs.readFileSync(path.join(raiz, '.env.local'), 'utf-8'), 'QA_CLAVE="Secreta#1 de\'prueba"\n');
+  assert.match(fs.readFileSync(path.join(raiz, '.gitignore'), 'utf-8'), /^\.env\.local$/m);
+});
+
+test('la prueba armada sin Gherkin lleva las etiquetas del caso y del plan', () => {
+  const [spec] = generarCaso(raiz, { ...PERFIL, gherkin: false }, { ...borrador({ feature: 'sin-gherkin', steps: 'sinGherkin', pagina: 'SinGherkin' }), id: 'CP010' });
+
+  assert.match(spec.texto, /test\('CP010 Reservar una sala @CP010 @plan'/);
+});

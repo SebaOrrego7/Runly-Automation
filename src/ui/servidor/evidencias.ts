@@ -1,6 +1,8 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { RAIZ, rutaRelativa } from './archivos';
+import { cargarCatalogo } from './catalogo';
+import { escenariosEnDisco } from './escenarios';
 import { type Enrutador, responderJson } from './rutas';
 
 const CARPETA_PDF = path.join(RAIZ, 'target', 'evidencias-pdf');
@@ -13,6 +15,14 @@ function archivosCon(carpeta: string, condicion: (nombre: string) => boolean): s
     if (entrada.isDirectory()) return archivosCon(ruta, condicion);
     return condicion(entrada.name) ? [ruta] : [];
   });
+}
+
+const sinSignos = (texto: string): string => texto.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '');
+
+export function nombreDeTraza(carpeta: string, titulos: string[]): string {
+  const limpia = sinSignos(carpeta);
+  const titulo = titulos.filter((candidato) => limpia.includes(sinSignos(candidato))).sort((a, b) => b.length - a.length)[0];
+  return titulo ?? carpeta.replace(/^.*?--?[0-9a-f]{5}-/, '').replace(/-/g, ' ');
 }
 
 function describir(ruta: string) {
@@ -28,9 +38,10 @@ export function registrarEvidencias(enrutador: Enrutador): void {
   enrutador.ruta('GET', '/api/evidencias', (_pedido, res) => {
     const pdfs = archivosCon(CARPETA_PDF, (nombre) => nombre.endsWith('.pdf')).map(describir)
       .sort((primero, segundo) => segundo.fecha.localeCompare(primero.fecha));
+    const titulos = escenariosEnDisco(cargarCatalogo()).map((escenario) => escenario.titulo);
     const trazas = archivosCon(CARPETA_TRAZAS, (nombre) => nombre === 'trace.zip').map((ruta) => ({
       ruta: rutaRelativa(ruta),
-      escenario: path.basename(path.dirname(ruta)),
+      escenario: nombreDeTraza(path.basename(path.dirname(ruta)), titulos),
       fecha: fs.statSync(ruta).mtime.toISOString(),
     }));
     responderJson(res, 200, {

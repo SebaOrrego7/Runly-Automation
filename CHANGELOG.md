@@ -1,5 +1,33 @@
 # Cambios
 
+## v0.2.15
+
+- Subir un PDF o Word vuelve a funcionar.
+- Un plan nuevo ya no muestra como suyas las pruebas de otro plan con los mismos IDs.
+- Lee Excel en inglés, sin referencias de celda o con prefijos, CSV Unicode e IDs repetidos.
+- Mientras automatiza se ven las fases y los pasos del caso en vez de una pantalla en blanco.
+- El código se puede editar y guardar desde la vista en vivo.
+- Pregunta menos por claves que ya están en la nota o en los documentos.
+- Menos botones repetidos, acciones siempre a la vista y listas alineadas.
+- Un paso sin código se explica en español.
+- Sin la tarjeta de "siguiente paso": las acciones son botones de la cabecera.
+- La vista en vivo cabe en una pantalla y al terminar muestra los archivos completos.
+- PDF y Word (.docx) con portada, resumen y capturas; HTML entrega el reporte Allure 2.
+- El informe trae veredicto, porcentaje, ambiente, duración, motivo de cada falla y espacio para firmar.
+- En proyectos existentes el informe incluye la pantalla al terminar.
+- "Mi formato" muestra las capturas y la evidencia de cada caso se conserva entre ejecuciones.
+- Pasos genéricos incluidos (abrir, escribir, clic, elegir, comprobar): menos código nuevo y menos tokens.
+- Claude recibe un mapa de pasos y páginas, y deja de recorrer todo el proyecto.
+- A mano: las contraseñas van a `.env.local`, no al código, y las pruebas sin Gherkin ya se ejecutan.
+- Sin asistente, en un proyecto existente ya se puede pasar a los casos.
+- "Abrir otra carpeta" abre proyectos que ya existen.
+- Un TypeScript con error de sintaxis avisa antes de guardarse.
+- Un documento dañado o vacío no borra los casos; los documentos de apoyo se pueden quitar.
+- Lo que Runly guarda en `target/` se ignora solo en git.
+- `runly --help` y `--version` ya no abren el servidor.
+- Se sugiere el módulo y las preferencias valen para todas las ventanas.
+- Arreglos en la vista en vivo, nombres de trazas, pantallas angostas y textos.
+
 ## v0.2.14
 
 - Claude lee los Word y Excel de apoyo aunque estén en carpetas, puede subir archivos y aceptar confirmaciones.

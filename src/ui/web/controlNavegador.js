@@ -5,7 +5,7 @@ const TECLAS = new Set(['Enter', 'Tab', 'Backspace', 'Delete', 'Escape', 'ArrowU
 
 export async function abrirControl() {
   if (document.querySelector('.control-navegador')) return;
-  const { pausado } = await api('POST', '/api/navegador/abrir');
+  const { pausado, url } = await api('POST', '/api/navegador/abrir');
   const dialogo = document.createElement('dialog');
   dialogo.className = 'control-navegador';
   dialogo.setAttribute('aria-label', 'Usar el navegador de Claude');
@@ -16,6 +16,7 @@ export async function abrirControl() {
     </header>
     <div class="control-pantalla"><img src="/api/vivo?control" alt="Navegador de Claude" draggable="false"><textarea aria-label="Lo que escribas va al navegador" autocomplete="off" spellcheck="false"></textarea></div>
     <p>Haz clic y escribe como en cualquier navegador. Lo que haces aquí va directo al navegador y no gasta tokens.${pausado ? ' Claude está en pausa.' : ' Si inicias sesión, Claude la encontrará abierta.'}</p>`;
+  dialogo.querySelector('input[name="url"]').value = url ?? '';
   const imagen = dialogo.querySelector('img');
   const teclado = dialogo.querySelector('textarea');
   let cola = Promise.resolve();

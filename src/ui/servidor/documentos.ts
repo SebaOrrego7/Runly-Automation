@@ -79,15 +79,29 @@ export function guardarDocumento(requerimiento: string, nombre: string, contenid
   return [limpio];
 }
 
+const sinDerivados = (nombres: string[]): string[] => nombres.filter((nombre) => !(nombre.endsWith('.txt') && nombres.includes(nombre.slice(0, -4))));
+
+export function quitarDocumento(carpeta: string, nombre: string): void {
+  const ruta = path.resolve(carpeta, nombre);
+  if (!ruta.startsWith(path.resolve(carpeta) + path.sep) || !fs.existsSync(ruta) || !fs.statSync(ruta).isFile()) throw new ErrorDeUsuario('Ese documento ya no está.', 404);
+  fs.rmSync(ruta);
+  fs.rmSync(`${ruta}.txt`, { force: true });
+}
+
 export function registrarDocumentos(enrutador: Enrutador): void {
   enrutador.ruta('GET', '/api/requerimientos/:req/documentos', ({ parametros }, res) => {
-    responderJson(res, 200, { documentos: listarDocumentos(parametros.req) });
+    responderJson(res, 200, { documentos: sinDerivados(listarDocumentos(parametros.req)) });
+  });
+
+  enrutador.ruta('DELETE', '/api/requerimientos/:req/documentos', ({ parametros, url }, res) => {
+    quitarDocumento(carpetaDeDocumentos(parametros.req), url.searchParams.get('nombre') ?? '');
+    responderJson(res, 200, { documentos: sinDerivados(listarDocumentos(parametros.req)) });
   });
 
   enrutador.ruta('POST', '/api/requerimientos/:req/documentos', async ({ parametros, req }, res) => {
     const crudo = req.headers['x-nombre-archivo'];
     const nombre = decodeURIComponent((Array.isArray(crudo) ? crudo[0] : crudo) ?? 'documentos.zip');
     const agregados = guardarDocumento(parametros.req, nombre, await leerCuerpo(req, LIMITE_ZIP));
-    responderJson(res, 200, { agregados: agregados.length, documentos: listarDocumentos(parametros.req) });
+    responderJson(res, 200, { agregados: agregados.length, documentos: sinDerivados(listarDocumentos(parametros.req)) });
   });
 }

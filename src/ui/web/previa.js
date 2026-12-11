@@ -5,7 +5,7 @@ import { icono, pintarIconos } from './iconos.js';
 
 export function campoPrevia() {
   return `<div class="previa-columnas" aria-live="polite">
-    <p class="sin-casos" hidden>${icono('triangle-alert')}No salen casos. Elige arriba la columna de <strong>Nombre</strong> o de <strong>Pasos</strong> (el ID es opcional).</p>
+    <p class="sin-casos" hidden>${icono('triangle-alert')}<span></span></p>
     <details class="previa-casos" open><summary></summary><ul></ul></details>
     <button class="enlace-boton" type="button" data-leer-claude>${icono('sparkles')}¿La tabla es muy distinta? Que la lea Claude</button>
   </div>`;
@@ -25,6 +25,9 @@ export function activarPrevia(contenedor, requerimiento, alLeer) {
       if (mio !== pedido) return;
       contenedor.querySelector('#titulo-confirmacion').textContent = total ? `Encontramos ${total} ${total === 1 ? 'caso' : 'casos'}` : 'Todavía no encuentro casos';
       caja.querySelector('.sin-casos').hidden = total > 0;
+      caja.querySelector('.sin-casos span').innerHTML = columnas.nombre || columnas.pasos
+        ? 'No hay filas con casos debajo de los encabezados. Revisa la hoja o indica la fila del primer caso.'
+        : 'No salen casos. Elige arriba la columna de <strong>Nombre</strong> o de <strong>Pasos</strong> (el ID es opcional).';
       const lista = caja.querySelector('.previa-casos');
       lista.hidden = !total;
       lista.querySelector('summary').textContent = total > casos.length ? `Así quedan (primeros ${casos.length} de ${total})` : 'Así quedan';

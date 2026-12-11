@@ -63,3 +63,15 @@ test('un proyecto de Runly ya creado se puede volver a elegir', () => {
   assert.equal(problemaDeDestino(carpeta, casa), '');
   fs.rmSync(casa, { recursive: true, force: true });
 });
+
+test('al abrir otro proyecto acepta carpetas con cosas, pero no las personales', () => {
+  const casa = fs.mkdtempSync(path.join(os.tmpdir(), 'casa-'));
+  const proyecto = path.join(casa, 'Documents', 'mi-repo');
+  fs.mkdirSync(proyecto, { recursive: true });
+  fs.writeFileSync(path.join(proyecto, 'package.json'), '{}');
+
+  assert.match(listarCarpetas(proyecto, casa).problema, /Ya tiene cosas/);
+  assert.equal(listarCarpetas(proyecto, casa, true).problema, '');
+  assert.match(listarCarpetas(casa, casa, true).problema, /carpeta personal/);
+  fs.rmSync(casa, { recursive: true, force: true });
+});

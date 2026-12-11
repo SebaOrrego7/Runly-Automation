@@ -55,6 +55,10 @@ export async function vistaAyudante(contenedor, requerimiento, id) {
 
   const rotulo = (nombre) => (nombre === 'element' ? 'Elemento' : `${nombre[0].toUpperCase()}${nombre.slice(1)}`);
 
+  const esSecreto = (nombre) => /clave|contrase|password|passwd|secret|token/i.test(nombre ?? '');
+  const oculto = (nombre, valor) => (esSecreto(nombre) && !String(valor ?? '').startsWith('config:') ? 'type="password"' : '');
+  const nota = (nombre) => (esSecreto(nombre) ? '<small class="texto-suave">Se guarda en .env.local, no en el código.</small>' : '');
+
   function campoArgumento(parametro, valor, paso, accion, indice) {
     if (AUTOMATICOS.has(parametro.nombre)) return '';
     const datos = `data-paso="${paso}" data-accion="${accion}" data-argumento="${indice}"`;
@@ -65,7 +69,7 @@ export async function vistaAyudante(contenedor, requerimiento, id) {
         <input ${datos} data-parte="valor" value="${esc(resto.join(':'))}" aria-label="Nombre o selector de ${esc(parametro.nombre)}" autocomplete="off"></span>`;
     }
     return `<label class="argumento"><span>${esc(rotulo(parametro.nombre))}${parametro.opcional ? ' (opcional)' : ''}</span>
-      <input ${datos} value="${esc(valor)}" list="claves-config" autocomplete="off"></label>`;
+      <input ${datos} value="${esc(valor)}" ${oculto(parametro.nombre, valor)} list="claves-config" autocomplete="off">${nota(parametro.nombre)}</label>`;
   }
 
   const visibles = (accion) => (accion.tipo ? [accion.tipo] : (metodoDe(accion)?.parametros ?? []).filter((parametro) => !AUTOMATICOS.has(parametro.nombre)));
@@ -105,7 +109,7 @@ export async function vistaAyudante(contenedor, requerimiento, id) {
     return `${simple.elemento ? `<span class="argumento argumento-elemento"><span>¿Sobre qué?</span>
         <select ${datos} data-simple-parte="tipo" aria-label="Cómo encontrarlo">${opciones(BUSCADORES, tipo)}</select>
         <input ${datos} data-simple-parte="valor" value="${esc(resto.join(':'))}" placeholder="Como se ve en pantalla" aria-label="Nombre del elemento" autocomplete="off"></span>` : ''}
-      ${simple.valor ? `<label class="argumento"><span>${simple.valor}</span><input ${datos} data-dato value="${esc(accion.valor ?? '')}" list="claves-config" autocomplete="off"></label>` : ''}`;
+      ${simple.valor ? `<label class="argumento"><span>${simple.valor}</span><input ${datos} data-dato value="${esc(accion.valor ?? '')}" ${oculto(accion.elemento, accion.valor)} list="claves-config" autocomplete="off">${nota(accion.elemento)}</label>` : ''}`;
   }
 
   function filaDatos(paso, indice) {

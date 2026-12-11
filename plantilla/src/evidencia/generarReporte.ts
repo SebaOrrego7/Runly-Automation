@@ -7,6 +7,24 @@ const RAIZ = process.cwd();
 const PAQUETES = path.join(RAIZ, 'node_modules');
 const ANALITICA = /<script async src="https:\/\/www\.googletagmanager\.com\/.*?gtag\('config'.*?<\/script>/s;
 
+// Agrupa Allure por requerimiento y módulo en vez de la ruta del spec generado.
+export function agruparPorRequerimiento(directorio: string): void {
+  for (const nombre of fs.readdirSync(directorio).filter((archivo) => archivo.endsWith('-result.json'))) {
+    const ruta = path.join(directorio, nombre);
+    const resultado = JSON.parse(fs.readFileSync(ruta, 'utf-8')) as { labels?: Array<{ name: string; value: string }> };
+    const suite = resultado.labels?.find((etiqueta) => etiqueta.name === 'suite');
+    const partes = /features[\\/](.+)\.feature\.spec\.js$/.exec(suite?.value ?? '')?.[1].split(/[\\/]/);
+    if (!partes || !resultado.labels) continue;
+    const feature = partes.pop()!;
+    resultado.labels = [
+      ...resultado.labels.filter((etiqueta) => !['parentSuite', 'suite', 'subSuite'].includes(etiqueta.name)),
+      ...[['parentSuite', partes[0]], ['suite', partes.slice(1).join(' / ')], ['subSuite', feature]]
+        .filter(([, valor]) => valor).map(([name, value]) => ({ name, value: value! })),
+    ];
+    fs.writeFileSync(ruta, JSON.stringify(resultado));
+  }
+}
+
 // Los avisos van por stderr: con la extensión de VS Code la salida estándar es solo para sus mensajes.
 // Reporte Allure con la vista de Allure 2 (un solo HTML): es Node puro, no necesita Java.
 function generarAllure(): boolean {
@@ -33,6 +51,7 @@ export function generarReporte(): void {
     console.error('No hay resultados de Allure para generar el reporte.');
     return;
   }
+  agruparPorRequerimiento(path.join(RAIZ, DIR_RESULTADOS_ALLURE));
   if (!generarAllure()) console.error('No se pudo generar el reporte Allure.');
 }
 

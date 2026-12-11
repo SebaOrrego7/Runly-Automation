@@ -7,6 +7,7 @@ import { RAIZ, resolverRutaSegura } from './archivos';
 import { CARPETA_FEATURES } from './escenarios';
 import { explicarCodigoHttp, explicarFalloDeCarga } from '../../../plantilla/src/utilidades/conexion';
 import { perfilExistente } from './existente';
+import { recordarEvidencia } from './historialEvidencia';
 import { type Enrutador, ErrorDeUsuario, leerJson, responderJson } from './rutas';
 
 export class EjecucionEnCurso extends Error {
@@ -49,6 +50,7 @@ export function ejecutar(argumentos: string[], comando: string[] = COMANDO_PRUEB
     if (actual !== ejecucion) return;
     actual = null;
     avisos.emit('evento', { tipo: 'proceso', estado: 'fin', codigo });
+    recordarEvidencia(RAIZ);
     avisos.emit('fin', codigo);
   };
   proceso.on('close', terminar);

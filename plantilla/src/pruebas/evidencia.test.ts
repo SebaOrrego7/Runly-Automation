@@ -5,6 +5,7 @@ import * as path from 'node:path';
 import { test } from 'node:test';
 import type { TestCase, TestResult } from '@playwright/test/reporter';
 import { directorioEvidencia, guardarEvidencia, leerEvidencia } from '../evidencia/evidenciaEscenario';
+import { agruparPorRequerimiento } from '../evidencia/generarReporte';
 import type { ResultadoEscenario } from '../evidencia/pdfFeatureReport';
 import ReporterPdf from '../evidencia/reporterPdf';
 import { nombreDelEscenario } from '../evidencia/rutaFeature';
@@ -70,4 +71,15 @@ test('los ejemplos de un esquema llevan el nombre del esquema', () => {
     'Iniciar sesión');
   assert.equal(nombreDelEscenario({ title: 'Example #2', titlePath: ['carga.feature.spec.js', 'carga', 'Cargar <formato>', 'Example #2'] }),
     'Cargar <formato> - Example #2');
+});
+
+test('Allure agrupa por requerimiento y módulo', () => {
+  const carpeta = fs.mkdtempSync(path.join(os.tmpdir(), 'allure-grupos-'));
+  fs.writeFileSync(path.join(carpeta, 'a-result.json'), JSON.stringify({ labels: [{ name: 'tag', value: 'CP1' }, { name: 'suite', value: 'src\\features\\R1\\salas\\crear.feature.spec.js' }, { name: 'subSuite', value: 'Crear' }] }));
+
+  agruparPorRequerimiento(carpeta);
+
+  const { labels } = JSON.parse(fs.readFileSync(path.join(carpeta, 'a-result.json'), 'utf-8'));
+  assert.deepEqual(labels, [{ name: 'tag', value: 'CP1' }, { name: 'parentSuite', value: 'R1' }, { name: 'suite', value: 'salas' }, { name: 'subSuite', value: 'crear' }]);
+  fs.rmSync(carpeta, { recursive: true, force: true });
 });

@@ -74,6 +74,47 @@ function ignorarEnGit(raiz: string, nombre: string): void {
   if (!texto.split(/\r?\n/).includes(nombre)) fs.writeFileSync(ruta, `${texto}${texto && !texto.endsWith('\n') ? '\n' : ''}${nombre}\n`);
 }
 
+export function ocultarDeGit(raiz: string): void {
+  for (const nombre of ['ui', 'runly']) {
+    const carpeta = path.join(raiz, 'target', nombre);
+    fs.mkdirSync(carpeta, { recursive: true });
+    if (!fs.existsSync(path.join(carpeta, '.gitignore'))) fs.writeFileSync(path.join(carpeta, '.gitignore'), '*\n');
+  }
+}
+
+export const ES_SECRETO = /clave|contrase|password|passwd|secret|token/i;
+
+function entreComillas(valor: string): string {
+  const comilla = ["'", '"', '`'].find((otra) => !valor.includes(otra)) ?? "'";
+  return `${comilla}${valor}${comilla}`;
+}
+
+function entornoGuardado(raiz: string): Map<string, string> {
+  const ruta = path.join(raiz, '.env.local');
+  return new Map(fs.existsSync(ruta) ? pares(fs.readFileSync(ruta, 'utf-8')).map(([clave, valor]) => [clave, valor.replace(/^(["'`])(.*)\1$/, '$2')]) : []);
+}
+
+export function variableDeEntorno(raiz: string, pendientes: Map<string, string>): (valor: string) => string {
+  const guardadas = entornoGuardado(raiz);
+  return (valor) => {
+    for (let numero = 1; ; numero++) {
+      const nombre = numero === 1 ? 'QA_CLAVE' : `QA_CLAVE_${numero}`;
+      const actual = guardadas.get(nombre) ?? pendientes.get(nombre);
+      if (actual === undefined) pendientes.set(nombre, valor);
+      if (actual === undefined || actual === valor) return nombre;
+    }
+  };
+}
+
+export function guardarEnEntorno(raiz: string, nuevas: Map<string, string>): void {
+  if (nuevas.size === 0) return;
+  ignorarEnGit(raiz, '.env.local');
+  const destino = path.join(raiz, '.env.local');
+  const actual = fs.existsSync(destino) ? fs.readFileSync(destino, 'utf-8') : '';
+  const lineas = [...nuevas].map(([nombre, valor]) => `${nombre}=${entreComillas(valor)}\n`).join('');
+  fs.writeFileSync(destino, `${actual}${actual && !actual.endsWith('\n') ? '\n' : ''}${lineas}`);
+}
+
 export function agregarClavesNuevas(raiz: string, existente = false): void {
   const nuevas = path.join(raiz, ...NUEVAS);
   if (!fs.existsSync(nuevas)) return;

@@ -174,7 +174,7 @@ export async function crearPlan(requerimiento, parametros) {
 
     const lanzar = seccion.querySelector('#automatizar-pendientes');
     lanzar.hidden = enCurso || !pendientes;
-    if (!lanzar.disabled) lanzar.innerHTML = `${icono('sparkles')}Automatizar ${pendientes}`;
+    if (!lanzar.disabled) lanzar.innerHTML = `Automatizar ${pendientes}`;
 
     const panel = seccion.querySelector('#detalle-plan');
     const motivo = !enCurso && corrida?.estado === 'fallo' ? corrida.motivo ?? '' : '';
@@ -218,7 +218,7 @@ export async function crearPlan(requerimiento, parametros) {
       boton.setAttribute('aria-label', abierto ? 'Achicar el consumo' : 'Ver sesión y semana');
       boton.title = boton.getAttribute('aria-label');
     };
-    desplegar(localStorage.getItem('runly-consumo-abierto') !== 'no');
+    desplegar(localStorage.getItem('runly-consumo-abierto') === 'si' || (localStorage.getItem('runly-consumo-abierto') !== 'no' && innerHeight >= 860));
     consumo.querySelector('.abrir-consumo').addEventListener('click', () => {
       const abierto = !consumo.classList.contains('abierto');
       localStorage.setItem('runly-consumo-abierto', abierto ? 'si' : 'no');

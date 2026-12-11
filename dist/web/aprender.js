@@ -199,6 +199,11 @@ export function glosaDeLinea(linea, ruta) {
   return ruta.endsWith('.feature') ? glosaGherkin(limpia) : glosaTs(limpia);
 }
 
+const conFormato = (texto) => esc(texto)
+  .replace(/`([^`\n]+)`/g, '<code>$1</code>')
+  .replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>')
+  .replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s).,;:!?]|$)/g, '$1<em>$2</em>');
+
 export function codigoConNotas(lineas, htmlLineas, ruta, escribiendo) {
   const ultima = lineas.length - 1;
   const filas = lineas.map((linea, indice) => {
@@ -210,6 +215,8 @@ export function codigoConNotas(lineas, htmlLineas, ruta, escribiendo) {
 }
 
 function explicarCapa(ruta) {
+  if (/(^|\/)support\//.test(ruta)) return { capa: 'page', texto: 'Presenta cada page a los steps. Solo se toca cuando aparece una pantalla nueva.' };
+  if (/Mensajes\.[cm]?[jt]s$/.test(ruta)) return { capa: 'page', texto: 'Guarda los textos que quedan escritos en la evidencia.' };
   if (ruta.endsWith('.feature')) return { capa: 'feature', texto: 'Describe el caso en palabras, igual que el Excel. No tiene código: cualquiera del equipo lo puede leer y revisar.' };
   if (/(^|\/)steps\/|\.steps\./.test(ruta)) return { capa: 'steps', texto: 'Conecta cada frase del feature con una acción de la page. Solo delega: no busca botones ni tiene lógica.' };
   return { capa: 'page', texto: 'Sabe dónde está cada cosa de la pantalla y cómo usarla. Si mañana cambia un botón, solo se arregla aquí.' };
@@ -266,7 +273,7 @@ export function activarAprender(raiz, archivoActual) {
     await conCarga(evento.submitter, 'Preguntando…', async () => {
       try {
         const { respuesta } = await api('POST', '/api/aprender', { pregunta, concepto: CONCEPTOS[actual]?.titulo ?? '', ruta: archivoActual()?.ruta ?? '' });
-        responder(`<p class="pregunta-hecha">${esc(pregunta)}</p><p class="texto-respuesta">${esc(respuesta)}</p>`);
+        responder(`<p class="pregunta-hecha">${esc(pregunta)}</p><p class="texto-respuesta">${conFormato(respuesta)}</p>`);
         entrada.value = '';
       } catch (error) {
         responder(`<p class="falla">${esc(error.message)}</p>`);

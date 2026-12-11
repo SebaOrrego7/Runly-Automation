@@ -78,10 +78,10 @@ function normalizar(texto: string): string {
 
 const REGLAS: Record<Campo, Array<[RegExp, number]>> = {
   id: [[/\bid\b/, 5], [/^(n°|nº|no\.?|nro\.?|numero|codigo|cod\.?)\s*(de\s*)?(caso|cp)\b/, 4], [/^(codigo|cod\.?|n°|nº|nro\.?)$/, 4], [/^caso$/, 2]],
-  nombre: [[/nombre|titulo/, 4], [/descripcion/, 3], [/^caso( de)? prueba$/, 2], [/escenario/, 1]],
-  pasos: [[/\bpasos\b|paso a paso|procedimiento|acciones|^accion$/, 5], [/\bpaso\b/, 1]],
-  esperado: [[/esperado/, 5], [/resultado/, 2]],
-  datos: [[/datos de (entrada|prueba)|^datos$/, 5]],
+  nombre: [[/nombre|titulo|\btitle\b|^name$|test( case)? name/, 4], [/descripcion|description|summary/, 3], [/^caso( de)? prueba$/, 2], [/escenario|scenario|^test case$/, 1]],
+  pasos: [[/\bpasos\b|paso a paso|procedimiento|acciones|^accion$|\bsteps\b|^actions?$/, 5], [/\bpaso\b|\bstep\b/, 1]],
+  esperado: [[/esperado|expected|se espera/, 5], [/resultado|\bresult\b/, 2]],
+  datos: [[/datos de (entrada|prueba)|^datos$|(test|input) data|^data$/, 5]],
 };
 const EXCLUIDOS = /critic|fecha|tester|observacion|evento|categor|prioridad|estado|proyecto|firma|requisito/;
 
@@ -142,6 +142,12 @@ export interface CasosDeLaHoja {
   casos: CasoExcel[];
 }
 
+function sinRepetir(id: string, casos: Array<{ id: string }>): string {
+  let libre = id;
+  for (let vez = 2; casos.some((caso) => caso.id === libre); vez++) libre = `${id}-${vez}`;
+  return libre;
+}
+
 export function casosDesdeHoja(filas: Fila[], guardadas: Columnas = {}): CasosDeLaHoja {
   let indiceEncabezado = -1;
   let mejorPuntaje = 0;
@@ -175,8 +181,10 @@ export function casosDesdeHoja(filas: Fila[], guardadas: Columnas = {}): CasosDe
     const esTotal = fila.celdas.some(([, texto]) => /^(sub)?totale?s?\b/.test(normalizar(texto)));
     if (esTotal) break;
     const empieza = sinId ? Boolean(valorDe(fila, columnas.nombre || columnas.pasos)) : /\d/.test(id) && id.length <= 40;
-    if (empieza) {
-      casos.push({ id: idDeCaso(sinId ? String(casos.length + 1) : id), nombre: valorDe(fila, columnas.nombre) || (sinId ? valorDe(fila, columnas.pasos).split('\n')[0].slice(0, 80) : ''), pasos: '', esperado: '', listaPasos: [], listaEsperados: [], listaDatos: [] });
+    const previo = casos.at(-1);
+    const sigue = !sinId && previo && previo.id === idDeCaso(id) && [previo.nombre, ''].includes(valorDe(fila, columnas.nombre));
+    if (empieza && !sigue) {
+      casos.push({ id: sinRepetir(idDeCaso(sinId ? String(casos.length + 1) : id), casos), nombre: valorDe(fila, columnas.nombre) || (sinId ? valorDe(fila, columnas.pasos).split('\n')[0].slice(0, 80) : ''), pasos: '', esperado: '', listaPasos: [], listaEsperados: [], listaDatos: [] });
     }
     const actual = casos.at(-1);
     if (!actual) continue;

@@ -1,6 +1,8 @@
 import { excelDelRequerimiento, textoDeHojas } from './planilla';
 import { agregarClavesNuevas, carpetaPrivada, clavesEnElCodigo, escribirSecretos, esPrivado, instruccionDeAcceso } from './secretos';
 import { entornoEnVivo } from './mcp';
+import { guardarEdicion, leerParaEditar } from './editor';
+import { mapaDeLaBase } from './mapa';
 import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
@@ -15,6 +17,7 @@ import { listarDocumentos, prepararDocumentos } from './documentos';
 import { escenariosEnDisco } from './escenarios';
 import { cargarCatalogo } from './catalogo';
 import { anotarResultado, capturaDelFallo, creados, carpetaDelReporte, instruccionExistente, lineaDePrueba, perfilExistente, separarPropios, sinPruebas } from './existente';
+import { recordarEvidencia } from './historialEvidencia';
 import { abrirNavegadorDeClaude, limpiarEnVivo, paginaEnVivo, type NavegadorDeClaude } from './enVivo';
 import { SECRETOS } from './claude';
 import { consultarCuota } from './cuota';
@@ -117,6 +120,7 @@ export interface Automatizacion {
   gastoMes?: number;
   pausa?: string;
   pantalla?: { imagen: string; titulo: string };
+  conPagina?: boolean;
   codigo?: Array<{ ruta: string; texto: string }>;
 }
 
@@ -211,6 +215,8 @@ export function estadoDeAutomatizacion(): Automatizacion | null {
 
 function guardar(): void {
   if (!actual) return;
+  const url = paginaEnVivo()?.url();
+  actual.conPagina = Boolean(url && url !== 'about:blank');
   fs.mkdirSync(path.dirname(ARCHIVO), { recursive: true });
   fs.writeFileSync(ARCHIVO, JSON.stringify(actual, null, 2));
   avisos.emit('evento', { tipo: 'automatizacion', automatizacion: actual });
@@ -272,10 +278,11 @@ function instruccion(caso: DatosCaso, rutaFeature: string, modulo: string, reque
     `Resultado esperado:\n${caso.esperado || '(sin resultado)'}`,
     ...(caso.datos ? [
       `Datos de entrada (úsalos, no los preguntes):\n${caso.datos}`,
-      'Si los datos traen usuario y clave, úsalos para entrar y escríbelos como clave=valor en target/runly/claves-nuevas.properties (qa.usuario y qa.clave, o nombres con el mismo prefijo): Runly los agrega a config.local.properties. En el código léelos con get(); nunca los pongas en el código ni en el .feature. Los demás datos (RUT, montos, archivos) van en el escenario.',
     ] : []),
+    'Si el usuario y la clave están en los datos, los pasos, el Excel, los documentos o las indicaciones del usuario, no preguntes: úsalos para entrar y escríbelos como clave=valor en target/runly/claves-nuevas.properties (qa.usuario y qa.clave, o nombres con el mismo prefijo): Runly los agrega a config.local.properties. En el código léelos con get(); nunca los pongas en el código ni en el .feature. Los demás datos (RUT, montos, archivos) van en el escenario.',
     `Steps en src/steps/${requerimiento}/${modulo}/ y página en src/pages/${requerimiento}/${modulo}/, registrada en src/support/fixtures.ts. Reutiliza los pasos y páginas que ya existen.`,
     'Antes de escribir, recorre el caso en el sistema con el MCP de Playwright (browser_navigate, browser_snapshot, browser_click, browser_type, browser_file_upload) siguiendo los pasos y datos del Excel, y anota el rol y el texto real de cada elemento. Usa browser_snapshot para mirar (no capturas). Después escribe feature, steps y page de una vez con esos localizadores. URL en app.url de src/resources/config.properties. El usuario y la clave nunca se copian al código. Si al recorrer creas, cambias o borras datos, déjalos como estaban antes de terminar, y haz que la prueba pueda ejecutarse más de una vez.',
+    ...mapaDeLaBase(RAIZ),
     ...documentosDelRequerimiento(requerimiento),
     ...instruccionDeReglas(),
     'Al terminar corre `npx bddgen` para comprobar que no falte ningún paso. No ejecutes las pruebas: las ejecuta el Automatizador. Termina con una línea corta de lo que hiciste.',
@@ -746,19 +753,24 @@ export async function cerrarNavegadorPropio(): Promise<void> {
   await navegador?.cerrar();
 }
 
-async function abrirParaUsar(): Promise<{ pausado: boolean }> {
+const direccionActual = (): string => {
+  const url = paginaEnVivo()?.url() ?? '';
+  return url === 'about:blank' ? '' : url;
+};
+
+async function abrirParaUsar(): Promise<{ pausado: boolean; url: string }> {
   if (actual?.enCurso) {
     if (!paginaEnVivo()) throw new ErrorDeUsuario('El navegador todavía se está abriendo. Intenta de nuevo.', 409);
-    if (actual.pausa) return { pausado: false };
+    if (actual.pausa) return { pausado: false, url: direccionActual() };
     pausar(true);
-    return { pausado: true };
+    return { pausado: true, url: direccionActual() };
   }
   if (!navegadorPropio) {
     limpiarEnVivo();
     navegadorPropio = await abrirNavegadorDeClaude('sin-ventana', perfilExistente()?.url);
     await navegadorPropio.revisar();
   }
-  return { pausado: false };
+  return { pausado: false, url: direccionActual() };
 }
 
 async function prepararNavegador(): Promise<NavegadorDeClaude | null> {
@@ -885,10 +897,12 @@ async function recorrer(opciones: Opciones, elegidos: ReturnType<typeof casosCon
       mostrarArchivosDelCaso(caso.id, [...datos.escenarios.map((escenario) => `src/features/${escenario.rutaFeature}`), ...((datos as { archivos?: string[] }).archivos ?? [])]);
       const conAcceso = [pedido, ...instruccionDeAcceso(acceso?.nombres ?? [], planEnTexto(opciones.requerimiento))].join('\n\n');
       const motivo = await trabajarCaso(caso, conAcceso, opciones, comando);
+      recordarEvidencia(RAIZ);
       if (motivo) {
         pausarPor(motivo, caso, cola, probarPrimero);
         continue;
       }
+      mostrarArchivosDelCaso(caso.id, [...caso.archivos].sort((uno, otro) => Number(uno.endsWith('.feature')) - Number(otro.endsWith('.feature'))));
       if (caso.estado === 'fallo' && alFallar === 'pausar' && cola.length > 0) {
         actual.pausa = `${caso.id} falló: ${caso.motivo ?? 'revisa el motivo'}. ¿Sigo con los demás?`;
         contar('En pausa');
@@ -971,6 +985,27 @@ export function registrarAutomatizacion(enrutador: Enrutador): void {
     responderJson(res, 200, { automatizacion: estadoDeAutomatizacion() });
   });
 
+  const tocadas = (): string[] => {
+    const estado = estadoDeAutomatizacion();
+    return [...(estado?.archivos ?? []), ...(estado?.codigo ?? [])].map(({ ruta }) => ruta);
+  };
+
+  enrutador.ruta('GET', '/api/automatizacion/archivo', ({ req }, res) => {
+    const ruta = new URL(req.url ?? '/', 'http://local').searchParams.get('ruta') ?? '';
+    responderJson(res, 200, leerParaEditar(RAIZ, ruta, tocadas()));
+  });
+
+  enrutador.ruta('PUT', '/api/automatizacion/archivo', async ({ req }, res) => {
+    const { ruta, texto, huella, forzar } = await leerJson<{ ruta?: string; texto?: string; huella?: string; forzar?: boolean }>(req);
+    if (!ruta || typeof texto !== 'string' || !huella) throw new ErrorDeUsuario('Falta el archivo.');
+    if (proceso) throw new ErrorDeUsuario('Claude todavía está escribiendo. Guarda en unos segundos.', 409);
+    const guardado = guardarEdicion(RAIZ, ruta, tocadas(), texto, huella, forzar === true);
+    const enVista = actual?.codigo?.find((archivo) => archivo.ruta === ruta);
+    if (enVista) enVista.texto = texto.slice(0, 4000);
+    guardar();
+    responderJson(res, 200, guardado);
+  });
+
   enrutador.ruta('POST', '/api/automatizacion/nota', async ({ req }, res) => {
     const { texto } = await leerJson<{ texto?: string }>(req);
     if (!actual?.enCurso) throw new ErrorDeUsuario('No hay una automatización en curso.');
@@ -1010,6 +1045,7 @@ export function registrarAutomatizacion(enrutador: Enrutador): void {
     const estado = estadoDeAutomatizacion();
     if (estado) {
       estado.archivos = estado.archivos.filter((tocado) => !quitados.includes(tocado.ruta));
+      estado.codigo = estado.codigo?.filter((tocado) => !quitados.includes(tocado.ruta));
       if (actual) guardar();
       else fs.writeFileSync(ARCHIVO, JSON.stringify(estado, null, 2));
     }

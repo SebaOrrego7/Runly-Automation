@@ -19,7 +19,7 @@ export function elegirCasos(casos, anterior) {
         <span><strong>${esc(caso.id)}</strong> ${esc(caso.nombre || 'Sin nombre')}${caso.esperado?.trim() ? '' : ' <span class="pendiente">(sin resultado esperado)</span>'}</span></label></li>`).join('')}</ul>
       <p id="costo-estimado" aria-live="polite"></p>
       <div class="acciones">
-        <button class="boton boton-primario boton-grande" type="submit" value="ir">${icono('sparkles')}Automatizar</button>
+        <button class="boton boton-primario boton-grande" type="submit" value="ir">Automatizar</button>
         <button class="boton" type="submit" value="">Cancelar</button>
       </div>
     </form>`;

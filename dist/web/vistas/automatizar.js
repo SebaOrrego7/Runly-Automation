@@ -1,5 +1,6 @@
 import { api, avisar, conCarga, esc, rutaArchivo, spinner } from '../api.js';
 import { resaltarGherkin } from '../gherkin.js';
+import { abrirEditor } from '../editorCodigo.js';
 import { icono, pintarIconos } from '../iconos.js';
 import { esExistente, proyecto } from '../proyecto.js';
 import { activarAprender, codigoConNotas, panelAprender } from '../aprender.js';
@@ -55,11 +56,15 @@ function resaltar(ruta, texto, escribiendo = false) {
   return codigoConNotas(lineas, html, ruta, escribiendo);
 }
 
+const FASES = ['Leer el caso', 'Recorrer el sistema', 'Escribir la prueba', 'Ejecutarla'];
+
 function capaDe(ruta) {
   if (ruta.endsWith('.feature') || /\.(spec|test|e2e)\.[cm]?[jt]sx?$/.test(ruta)) return 'feature';
   if (/(^|\/)steps\/|\.steps\./.test(ruta)) return 'steps';
   return 'page';
 }
+
+const esSecundario = (ruta) => /(^|\/)support\/|Mensajes\.[cm]?[jt]s$/.test(ruta);
 
 function marca(estado) {
   if (estado === 'listo') return icono('circle-check', 'ok');
@@ -169,9 +174,9 @@ function resumen(automatizacion, conPlan) {
   const interrumpida = automatizacion.actividad === 'Se interrumpió';
   return `<div class="tarjeta resumen-auto">
     <div class="cifras-auto">
-      <span class="ok">${icono('circle-check')}<strong>${listos.length}</strong>listos</span>
+      <span class="ok">${icono('circle-check')}<strong>${listos.length}</strong>${listos.length === 1 ? 'listo' : 'listos'}</span>
       ${corregidos ? `<span>${icono('refresh-cw')}<strong>${corregidos}</strong>corregidos</span>` : ''}
-      ${fallidos.length ? `<span class="falla">${icono('circle-x')}<strong>${fallidos.length}</strong>fallaron</span>` : ''}
+      ${fallidos.length ? `<span class="falla">${icono('circle-x')}<strong>${fallidos.length}</strong>${fallidos.length === 1 ? 'falló' : 'fallaron'}</span>` : ''}
     </div>
     <div class="acciones">
       ${pendientes.length ? `<button class="boton" type="button" id="continuar-auto">${icono(interrumpida ? 'play' : 'refresh-cw')}${interrumpida ? 'Continuar' : 'Reintentar'}</button>` : ''}
@@ -198,9 +203,9 @@ export async function vistaAutomatizar(contenedor, requerimiento, parametros = n
     return null;
   }
 
-  contenedor.innerHTML = `${plan ? '' : pestanasPlan(requerimiento, 'corrida', automatizacion.enCurso)}<section class="automatizar" aria-labelledby="titulo-auto">
+  contenedor.innerHTML = `<section class="automatizar" aria-labelledby="titulo-auto">
     <header class="tope-auto">
-      <a class="boton-icono boton-control" href="${plan ? '#/' : `#/req/${encodeURIComponent(requerimiento)}?ver=casos`}" aria-label="Volver" title="Volver">${icono('arrow-left')}</a>
+      ${plan ? `<a class="boton-icono boton-control" href="#/" aria-label="Volver" title="Volver">${icono('arrow-left')}</a>` : pestanasPlan(requerimiento, 'corrida', automatizacion.enCurso)}
       <div class="avance-auto">
         <div class="cabecera-auto"><h1 id="titulo-auto"></h1><span class="contador" id="contador"></span></div>
         <div class="barra-auto" id="barra-auto" role="progressbar" aria-valuemin="0"><span></span></div>
@@ -221,7 +226,10 @@ export async function vistaAutomatizar(contenedor, requerimiento, parametros = n
         <div class="vista-mini" data-titulo="Navegador" title="Clic para agrandar">
           <img id="imagen-mini" alt="" hidden>
           <div class="esqueleto-mini" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
-          <span class="cargando-mini" role="status"><span class="anillo-mini">${icono('globe')}</span><span class="texto-cargando" id="texto-cargando">Preparando el navegador…</span></span>
+          <div class="cargando-mini" role="status">
+            <ol class="fases-mini" id="fases-mini">${FASES.map((fase) => `<li><i></i>${fase}</li>`).join('')}</ol>
+            <p class="texto-cargando"><span id="texto-cargando">Preparando el navegador…</span><time id="reloj-fase"></time></p>
+          </div>
         </div>
       </div>
     </div>
@@ -230,9 +238,10 @@ export async function vistaAutomatizar(contenedor, requerimiento, parametros = n
         <div class="pestanas-codigo" role="tablist">
           ${AGENTES.slice(0, 3).map((agente) => `<button type="button" role="tab" class="pestana-codigo" data-capa="${agente.id}" aria-selected="false">${icono(agente.icono)}${agente.nombre}</button>`).join('')}
           <span class="archivo-vivo" id="archivo-vivo"></span>
+          <button type="button" class="boton boton-editar" id="editar-codigo" hidden>${icono('pencil')}Editar</button>
           <span class="etiqueta-aprendiendo">${icono('graduation-cap')}Aprendiendo</span>
         </div>
-        <div class="codigo-vivo" id="codigo-vivo"><span class="codigo-vacio">${icono('file-code')}Aquí aparece el código, con una nota en cada línea que explica qué hace</span></div>
+        <div class="codigo-vivo" id="codigo-vivo"><div class="codigo-vacio" id="caso-en-espera">El código aparece aquí en cuanto Claude lo escriba.</div></div>
         ${panelAprender()}
       </div>
     </div>
@@ -309,7 +318,8 @@ export async function vistaAutomatizar(contenedor, requerimiento, parametros = n
     if (titulo) contenedor.querySelector('#paso-mini').textContent = titulo;
   }
   if (ultimaPantalla) mostrarPantalla(ultimaPantalla, automatizacion.pantalla.titulo);
-  for (const { ruta, texto } of automatizacion.codigo ?? []) {
+  const principalAlFinal = [...automatizacion.codigo ?? []].sort((a, b) => esSecundario(b.ruta) - esSecundario(a.ruta));
+  for (const { ruta, texto } of principalAlFinal) {
     codigoPorCapa.set(capaDe(ruta), { ruta, texto });
     contenedor.querySelector(`.pestana-codigo[data-capa="${capaDe(ruta)}"]`).classList.add('con-codigo');
   }
@@ -335,6 +345,7 @@ export async function vistaAutomatizar(contenedor, requerimiento, parametros = n
     for (const pestana of contenedor.querySelectorAll('.pestana-codigo')) pestana.setAttribute('aria-selected', String(pestana.dataset.capa === capa));
     const guardado = codigoPorCapa.get(capa);
     nombreArchivo.textContent = guardado?.ruta.split('/').at(-1) ?? '';
+    contenedor.querySelector('#editar-codigo').hidden = !guardado;
     if (guardado) codigo.innerHTML = resaltar(guardado.ruta, guardado.texto);
     aprender?.pintar();
   }
@@ -342,6 +353,12 @@ export async function vistaAutomatizar(contenedor, requerimiento, parametros = n
   function escribirCodigo(ruta, texto) {
     clearTimeout(escritura);
     const capa = capaDe(ruta);
+    const ocupada = codigoPorCapa.get(capa)?.ruta;
+    if (esSecundario(ruta) && ocupada && !esSecundario(ocupada)) {
+      recienTocado = ruta;
+      pintarArchivos();
+      return;
+    }
     ultimoEscritor = capa;
     recienTocado = ruta;
     codigoPorCapa.set(capa, { ruta, texto });
@@ -362,6 +379,37 @@ export async function vistaAutomatizar(contenedor, requerimiento, parametros = n
     };
     avanzar();
   }
+
+  let casosDelPlan = null;
+  let desde = Date.now();
+  let faseEnReloj = '';
+  async function pintarEspera() {
+    const caso = automatizacion.casos.find((item) => EN_CURSO.includes(item.estado) || item.estado === 'esperando') ?? automatizacion.casos.find((item) => item.estado === 'pendiente');
+    const escrito = Boolean(caso && automatizacion.archivos?.some((archivo) => archivo.caso === caso.id));
+    const fase = ['ejecutando', 'corrigiendo'].includes(caso?.estado) ? 3 : escrito ? 2 : automatizacion.conPagina || automatizacion.pantalla?.imagen ? 1 : 0;
+    contenedor.querySelectorAll('#fases-mini li').forEach((item, indice) => {
+      item.dataset.estado = indice < fase ? 'hecha' : indice === fase ? 'ahora' : 'despues';
+    });
+    if (`${caso?.id}-${fase}` !== faseEnReloj) {
+      faseEnReloj = `${caso?.id}-${fase}`;
+      desde = Date.now();
+    }
+    const espera = contenedor.querySelector('#caso-en-espera');
+    if (!espera || !caso || espera.dataset.caso === caso.id) return;
+    espera.dataset.caso = caso.id;
+    casosDelPlan ??= api('GET', `/api/requerimientos/${encodeURIComponent(requerimiento)}/casos`).then((datos) => datos.casos).catch(() => []);
+    const datos = (await casosDelPlan).find((item) => item.id === caso.id);
+    if (!datos?.pasos || !espera.isConnected) return;
+    espera.classList.add('con-pasos');
+    espera.innerHTML = `<strong>${esc(datos.id)} · ${esc(datos.nombre)}</strong><span>Claude va a automatizar estos pasos</span>
+      <ol>${datos.pasos.split('\n').filter(Boolean).slice(0, 12).map((paso) => `<li>${esc(paso.replace(/^\d+\s*[.)-]\s*/, ''))}</li>`).join('')}</ol>
+      ${datos.esperado ? `<span>Debe verse: ${esc(datos.esperado)}</span>` : ''}`;
+  }
+  const reloj = setInterval(() => {
+    const destino = contenedor.querySelector('#reloj-fase');
+    if (!destino?.isConnected) clearInterval(reloj);
+    else destino.textContent = `${Math.round((Date.now() - desde) / 1000)} s`;
+  }, 1000);
 
   function agenteActivo() {
     const activo = automatizacion.casos.find((caso) => EN_CURSO.includes(caso.estado));
@@ -513,13 +561,15 @@ export async function vistaAutomatizar(contenedor, requerimiento, parametros = n
       pausa.dataset.texto = textoPausa;
       pausa.innerHTML = textoPausa ? avisoDePausa(textoPausa) : '';
       pintarIconos(pausa);
+      if (textoPausa) pausa.parentElement.scrollTop = 0;
     }
     const preguntas = contenedor.querySelector('#preguntas-auto');
     const abiertas = [...preguntas.querySelectorAll('[data-caso]')].map((formulario) => formulario.dataset.caso).join();
     if (abiertas !== esperando.map((caso) => caso.id).join()) {
       preguntas.innerHTML = esperando.map(tarjetaPregunta).join('');
       pintarIconos(preguntas);
-      preguntas.querySelector('input')?.focus();
+      preguntas.parentElement.scrollTop = 0;
+      preguntas.querySelector('input')?.focus({ preventScroll: true });
     }
     contenedor.querySelector('#resumen-auto').innerHTML = automatizacion.enCurso || !automatizacion.casos.length ? '' : resumen(automatizacion, Boolean(plan));
     actualizarPestanas(contenedor, automatizacion.enCurso);
@@ -542,9 +592,13 @@ export async function vistaAutomatizar(contenedor, requerimiento, parametros = n
       mostrarPantalla(ultimaPantalla, automatizacion.pantalla.titulo);
     }
     const navegando = Boolean(automatizacion.enCurso && !automatizacion.pausa);
+    const enMarcha = navegando && automatizacion.casos.find((caso) => EN_CURSO.includes(caso.estado));
+    if (enMarcha) contenedor.querySelector('#paso-mini').textContent = enMarcha.id;
     navegador.classList.toggle('trabajando', navegando);
     if (navegando && automatizacion.actividad) contenedor.querySelector('#texto-cargando').textContent = `${automatizacion.actividad}…`;
     transmitir(navegando);
+    navegador.classList.toggle('sin-pagina', !automatizacion.conPagina && !automatizacion.pantalla?.imagen);
+    void pintarEspera();
     plan?.pintar();
     if (!plan) void revisarMedias();
   }
@@ -578,8 +632,10 @@ export async function vistaAutomatizar(contenedor, requerimiento, parametros = n
     avisar(`Respuesta enviada. Claude retoma ${formulario.dataset.caso}.`, 'ok');
   });
   async function ofrecerBorrar(ids) {
-    for (const id of ids) await borrarAMedias(requerimiento, id);
+    let borrado = false;
+    for (const id of ids) borrado = await borrarAMedias(requerimiento, id) || borrado;
     if (plan) return plan.recargar();
+    if (borrado) return window.dispatchEvent(new HashChangeEvent('hashchange'));
     firmaMedias = '';
     actualizar();
   }
@@ -591,6 +647,24 @@ export async function vistaAutomatizar(contenedor, requerimiento, parametros = n
       await new Promise((resolver) => setTimeout(resolver, 500));
     }
     return false;
+  }
+
+  async function editar() {
+    const { ruta } = codigoPorCapa.get(capaVisible) ?? {};
+    if (!ruta) return;
+    const pausar = automatizacion.enCurso && !automatizacion.pausa;
+    clearTimeout(escritura);
+    try {
+      if (pausar) await api('POST', '/api/automatizacion/pausa', { pausar: true });
+      const guardado = await abrirEditor(ruta, (texto) => {
+        codigoPorCapa.set(capaDe(ruta), { ruta, texto });
+        elegirPestana(capaDe(ruta));
+      });
+      if (guardado) avisar(automatizacion.enCurso ? 'Cambio guardado' : 'Cambio guardado. Ejecuta el caso para comprobarlo.', 'ok');
+    } catch (error) {
+      avisar(error.message, 'falla');
+    }
+    if (pausar) await enviar('/api/automatizacion/pausa', { pausar: false });
   }
 
   contenedor.querySelector('.automatizar').addEventListener('click', async (evento) => {
@@ -617,6 +691,7 @@ export async function vistaAutomatizar(contenedor, requerimiento, parametros = n
       const caso = automatizacion.casos.find((item) => item.id === verPasos.dataset.pasos);
       if (caso?.pregunta?.pasos?.length) abrirPasosVistos(caso.id, caso.pregunta.pasos);
     }
+    if (evento.target.closest('#editar-codigo')) await editar();
     if (pestana && codigoPorCapa.has(pestana.dataset.capa)) {
       clearTimeout(escritura);
       elegirPestana(pestana.dataset.capa);

@@ -15,6 +15,8 @@ function sinColores(texto: string): string {
 
 function primerMensaje(error: { message?: string } | undefined): string | undefined {
   const mensaje = error?.message ? sinColores(error.message).trim() : '';
+  const sinCodigo = /Missing step(?: definition)?s?:?\s*(?:Given|When|Then|And|But|\*)?\s*(.*)/.exec(mensaje.split('\n')[0] ?? '')?.[1];
+  if (sinCodigo !== undefined) return `Falta automatizar el paso «${sinCodigo}»: pide a Claude que lo escriba o cámbialo en «Editar» por un paso disponible.`;
   return mensaje ? mensaje.split('\n')[0] : undefined;
 }
 

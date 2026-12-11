@@ -24,47 +24,22 @@ const FILTROS = [
   ['por automatizar', 'Por automatizar', 'pencil', 'pendiente'],
 ];
 
-function siguientePaso(datos, requerimiento) {
-  const enlaceReq = encodeURIComponent(requerimiento);
-  const contar = (estado) => datos.casos.filter((caso) => caso.estado === estado);
-  const sinEscenario = contar('sin escenario');
-  const faltan = contar('falta automatizar');
-  const pendientes = datos.casos.filter((caso) => ['sin ejecutar', 'falló'].includes(caso.estado));
-  let contenido;
-  if (vivo.ejecutando) {
-    contenido = [spinner(), 'Ejecutando las pruebas', 'Mira cada paso en vivo aquí abajo. Puedes seguir trabajando.', ''];
-  } else if (!datos.casos.length) {
-    contenido = [icono('file-spreadsheet'), 'El Excel no tiene casos con las columnas elegidas', 'Vuelve a subirlo y elige las columnas correctas.',
-      `<a class="boton boton-primario" href="#/">${icono('file-up')}Subir otra vez</a>`];
-  } else if (sinEscenario.length && conClaude()) {
-    contenido = [icono('sparkles'), 'Claude crea y automatiza las pruebas',
-      `${sinEscenario.length === 1 ? 'Queda 1 caso' : `Quedan ${sinEscenario.length} casos`} sin prueba. Los ves en vivo mientras los escribe.`,
-      `<div class="acciones"><a class="boton boton-fantasma" href="#/req/${enlaceReq}/editor?caso=${encodeURIComponent(sinEscenario[0].id)}">Crear a mano</a><button class="boton boton-primario boton-grande" type="button" data-automatizar>${icono('sparkles')}Automatizar con Claude</button></div>`];
-  } else if (sinEscenario.length) {
-    contenido = [icono('pencil'), `Crea la prueba de ${esc(sinEscenario[0].id)}`,
-      `${sinEscenario.length === 1 ? 'Es el último caso' : `Quedan ${sinEscenario.length} casos`} sin prueba. Se arma con lo que dice el Excel; tú solo la revisas.`,
-      `<a class="boton boton-primario boton-grande" href="#/req/${enlaceReq}/editor?caso=${encodeURIComponent(sinEscenario[0].id)}">Crear prueba${icono('arrow-right')}</a>`];
-  } else if (faltan.length && conClaude()) {
-    contenido = [icono('sparkles'), 'Claude automatiza los pasos nuevos',
-      `${faltan.length} ${faltan.length === 1 ? 'caso tiene' : 'casos tienen'} pasos marcados "Falta automatizar". Los ves en vivo mientras los escribe.`,
-      `<button class="boton boton-primario boton-grande" type="button" data-automatizar>${icono('sparkles')}Automatizar con Claude</button>`];
-  } else if (faltan.length) {
-    contenido = [icono('terminal'), 'Pide a Claude que automatice los pasos nuevos',
-      `${faltan.length} ${faltan.length === 1 ? 'caso tiene' : 'casos tienen'} pasos marcados "Falta automatizar". En Claude escribe <code>/runly:terminal</code> y él los implementa.`,
-      `<button class="boton boton-primario boton-grande" type="button" data-copiar="/runly:terminal">${icono('check')}Copiar /runly:terminal</button>`];
-  } else if (pendientes.length) {
-    contenido = [icono('play'), 'Ejecuta las pruebas',
-      `${pendientes.length} ${pendientes.length === 1 ? 'caso está listo' : 'casos están listos'} para ejecutar. Antes, confirma que la conexión esté en verde (arriba a la derecha).`,
-      `<button class="boton boton-primario boton-grande" type="button" data-ejecutar="@${esc(requerimiento)}">${icono('play')}Ejecutar todo</button>`];
-  } else {
-    contenido = [icono('circle-check', 'ok'), '¡Todos los casos pasaron!', 'La evidencia quedó en PDF y en el reporte Allure.',
-      `<a class="boton boton-primario boton-grande" href="#/evidencias">${icono('images')}Ver evidencia</a>`];
-  }
-  const [simbolo, titulo, texto, accion] = contenido;
-  return `<section class="siguiente-paso" aria-labelledby="titulo-siguiente">
-    <span class="siguiente-icono">${simbolo}</span>
-    <div><h2 id="titulo-siguiente">${titulo}</h2><p>${texto}</p></div>
-    ${accion}</section>`;
+function acciones(datos, requerimiento) {
+  if (vivo.ejecutando) return `<button class="boton boton-peligro" type="button" id="detener">${icono('square')}Detener</button>`;
+  if (!datos.casos.length) return `<a class="boton boton-primario" href="#/">${icono('file-up')}Subir otra vez</a>`;
+  const sinPrueba = datos.casos.some((caso) => caso.estado === 'sin escenario');
+  const faltan = datos.casos.some((caso) => caso.estado === 'falta automatizar');
+  const hayPruebas = datos.casos.some((caso) => caso.escenarios.length);
+  const todoPaso = datos.casos.every((caso) => caso.estado === 'pasó');
+  const sinTerminar = datos.casos.some((caso) => !['pasó', 'no automatizable', 'defecto conocido'].includes(caso.estado));
+  const automatizar = conClaude() && sinTerminar;
+  const principal = automatizar && (sinPrueba || faltan);
+  return [
+    !conClaude() && faltan ? `<button class="boton" type="button" data-copiar="/runly:terminal" title="Pégalo en Claude para escribir los pasos que faltan">${icono('terminal')}Copiar /runly:terminal</button>` : '',
+    hayPruebas ? `<button class="boton${principal || todoPaso ? '' : ' boton-primario'}" type="button" data-ejecutar="@${esc(requerimiento)}">${icono('play')}Ejecutar todo</button>` : '',
+    automatizar ? `<button class="boton${principal ? ' boton-primario' : ''}" type="button" data-automatizar>Automatizar con Claude</button>` : '',
+    todoPaso ? `<a class="boton boton-primario" href="#/evidencias">${icono('images')}Ver evidencia</a>` : '',
+  ].join('');
 }
 
 const PALABRAS = { Given: 'Dado', When: 'Cuando', Then: 'Entonces', And: 'Y', But: 'Pero' };
@@ -121,7 +96,8 @@ function arbolDePasos(escenario, ids, nivel = 0) {
   }).join('');
 }
 
-function panelVivo() {
+function panelVivo(propias, conPdf) {
+  if (!vivo.ejecutando && vivo.orden.length && !vivo.orden.some((id) => propias.has(vivo.escenarios.get(id).rutaFeature))) return '';
   if (vivo.orden.length === 0 && !vivo.ejecutando && !vivo.consola) return '';
   const sinEscenarios = vivo.orden.length === 0 && !vivo.ejecutando;
   const escenarios = vivo.orden.map((id) => vivo.escenarios.get(id));
@@ -137,14 +113,18 @@ function panelVivo() {
       <ol class="pasos">${arbolDePasos(escenario, escenario.raices)}</ol>
     </details>`;
   }).join('');
-  const errores = fallidos.map((escenario) => `<div class="tarjeta tarjeta-error" role="alert">${icono('triangle-alert')}<div>
+  const sinAutomatizar = fallidos.filter((escenario) => escenario.error?.startsWith('Falta automatizar'));
+  const pendientes = sinAutomatizar.length ? `<div class="tarjeta tarjeta-aviso" role="status">${icono('pencil')}<div>
+      <strong>${sinAutomatizar.length === 1 ? 'Falta automatizar 1 prueba' : `Faltan automatizar ${sinAutomatizar.length} pruebas`}</strong>
+      <p>Usa «Automatizar con Claude», o ábrelas con «Editar» y escribe los pasos.</p></div></div>` : '';
+  const errores = pendientes + fallidos.filter((escenario) => !sinAutomatizar.includes(escenario)).map((escenario) => `<div class="tarjeta tarjeta-error" role="alert">${icono('triangle-alert')}<div>
       <strong>${esc(escenario.titulo)} falló</strong><p>${esc(escenario.error ?? 'Revisa el paso marcado en rojo.')}</p>
-      <div class="enlaces"><a href="${rutaArchivo(rutaDelPdf(escenario))}" target="_blank">Abrir PDF</a>
+      <div class="enlaces">${conPdf.has(escenario.rutaFeature) ? `<a href="${rutaArchivo(rutaDelPdf(escenario))}" target="_blank">Abrir PDF</a>` : ''}
       <a href="/target/Reporte-Allure.html" target="_blank">Ver Allure</a><a href="#/evidencias">Ver traza</a></div></div></div>`).join('');
   const iconoTitulo = vivo.ejecutando ? spinner('chico') : vivo.resultado === 'passed' ? icono('circle-check', 'ok') : '';
   return `<section class="tarjeta panel-vivo ${celebrar ? 'celebrar' : ''} ${vivo.ejecutando ? 'en-curso' : ''}" aria-labelledby="titulo-vivo">
     <div class="panel-cabeza"><h2 id="titulo-vivo">${iconoTitulo}${titulo}</h2>
-      <span class="texto-suave">${vivo.terminados} de ${vivo.total || escenarios.length} pruebas</span></div>
+      <span class="texto-suave">${vivo.total || escenarios.length ? `${vivo.terminados} de ${vivo.total || escenarios.length} pruebas` : 'Preparando…'}</span></div>
     <progress class="avance" max="${Math.max(vivo.total, 1)}" value="${vivo.terminados}" aria-labelledby="titulo-vivo"></progress>
     ${errores}${bloques}
     <details class="consola" ${sinEscenarios ? 'open' : ''}><summary>${icono('terminal')}Salida de la consola</summary><pre>${esc(vivo.consola || 'Sin salida todavía.')}</pre></details>
@@ -162,11 +142,11 @@ function detalleCaso(caso, requerimiento, datos) {
       ${escenario.error ? `<p class="paso-error">${esc(escenario.error)}</p>` : ''}</div>
       <div class="enlaces">
         <a href="#/req/${encodeURIComponent(requerimiento)}/editor?ruta=${encodeURIComponent(`src/features/${escenario.rutaFeature}`)}">Editar</a>
-        ${escenario.fecha ? `<a href="${rutaArchivo(rutaDelPdf(escenario))}" target="_blank">PDF</a>` : ''}
+        ${escenario.fecha && escenario.pdf ? `<a href="${rutaArchivo(rutaDelPdf(escenario))}" target="_blank">PDF</a>` : ''}
       </div></li>`).join('');
   const crear = caso.escenarios.length === 0
     ? `<a class="boton" href="#/req/${encodeURIComponent(requerimiento)}/editor?caso=${encodeURIComponent(caso.id)}">${icono('plus')}Crear prueba</a>`
-    : `<button class="boton" type="button" data-ejecutar="@${esc(caso.id)}" ${vivo.ejecutando ? 'disabled' : ''}>${icono('play')}Ejecutar caso</button>`;
+    : `<button class="boton" type="button" data-ejecutar="@${esc(caso.id)}${caso.escenarios.every((escenario) => escenario.tags?.includes(`@${requerimiento}`)) ? ` and @${esc(requerimiento)}` : ''}" ${vivo.ejecutando ? 'disabled' : ''}>${icono('play')}Ejecutar caso</button>`;
   return `<section class="tarjeta detalle" aria-labelledby="titulo-caso">
     <div class="detalle-cabeza">
       <div class="detalle-titulo">
@@ -181,7 +161,7 @@ function detalleCaso(caso, requerimiento, datos) {
       <dl><dt>Pasos</dt><dd>${esc(caso.pasos || 'Sin pasos en el Excel.')}</dd>
       <dt>Resultado esperado</dt><dd>${esc(caso.esperado || 'Sin resultado esperado en el Excel.')}</dd>
       ${caso.datos ? `<dt>Datos de entrada</dt><dd>${esc(caso.datos)}</dd>` : ''}</dl>
-      <p class="texto-suave">Hoja "${esc(datos.hoja)}" de ${esc(datos.archivo)}</p></details>
+      <p class="texto-suave">${datos.hoja ? `Hoja "${esc(datos.hoja)}" de ` : 'De '}${esc(datos.archivo)}</p></details>
   </section>`;
 }
 
@@ -217,7 +197,6 @@ export async function vistaCasos(contenedor, requerimiento, parametros) {
         <span id="boton-ejecucion"></span>
       </div>
     </header>
-    <div id="siguiente"></div>
     <div class="cifras" role="radiogroup" aria-label="Filtrar casos" id="filtros"></div>
     <div class="cuerpo-casos">
       <nav class="tarjeta lista-casos" aria-label="Casos"><ul id="lista-casos"></ul></nav>
@@ -229,13 +208,10 @@ export async function vistaCasos(contenedor, requerimiento, parametros) {
       </div>
     </div>`;
 
-  let ultimoSiguiente = '';
   const pintarCifras = () => {
     contenedor.querySelector('#filtros').innerHTML = FILTROS.map(([valor, etiqueta, nombre, clase]) =>
       `<label class="cifra"><input type="radio" name="filtro" value="${valor}" ${valor === filtro ? 'checked' : ''} class="oculto-visual"><span class="cifra-etiqueta ${clase}">${icono(nombre)}${etiqueta}</span><span class="numero">${totales(valor)}</span></label>`).join('');
-    const siguiente = siguientePaso(datos, requerimiento);
-    if (siguiente !== ultimoSiguiente) contenedor.querySelector('#siguiente').innerHTML = siguiente;
-    ultimoSiguiente = siguiente;
+    pintarBoton();
   };
 
   const pintarLista = () => {
@@ -274,9 +250,12 @@ export async function vistaCasos(contenedor, requerimiento, parametros) {
   };
 
   const pintarBoton = () => {
-    contenedor.querySelector('#boton-ejecucion').innerHTML = vivo.ejecutando
-      ? `<button class="boton boton-peligro" type="button" id="detener">${icono('square')}Detener</button>`
-      : `${conClaude() && datos.casos.some((caso) => !['pasó', 'no automatizable', 'defecto conocido'].includes(caso.estado)) ? `<button class="boton" type="button" data-automatizar>${icono('sparkles')}Automatizar con Claude</button>` : ''}<button class="boton" type="button" data-ejecutar="@${esc(requerimiento)}">${icono('play')}Ejecutar todo</button>`;
+    const destino = contenedor.querySelector('#boton-ejecucion');
+    const html = acciones(datos, requerimiento);
+    if (destino.dataset.html === html) return;
+    destino.dataset.html = html;
+    destino.innerHTML = html;
+    pintarIconos(destino);
   };
 
   let pendiente = false;
@@ -287,7 +266,8 @@ export async function vistaCasos(contenedor, requerimiento, parametros) {
       pendiente = false;
       const caja = contenedor.querySelector('#vivo');
       const consolaAbierta = caja.querySelector('.consola')?.open;
-      caja.innerHTML = panelVivo();
+      const propios = datos.casos.flatMap((caso) => caso.escenarios);
+      caja.innerHTML = panelVivo(new Set(propios.map((escenario) => escenario.rutaFeature)), new Set(propios.filter((escenario) => escenario.pdf).map((escenario) => escenario.rutaFeature)));
       contenedor.querySelector('.columna-detalle').classList.toggle('ejecutando', vivo.ejecutando);
       if (consolaAbierta) caja.querySelector('.consola').open = true;
       const pre = caja.querySelector('.consola pre');
@@ -309,6 +289,7 @@ export async function vistaCasos(contenedor, requerimiento, parametros) {
       pintarCifras();
       pintarLista();
       pintarDetalle();
+      pintarVivo();
       void revisarMedias().catch(() => {});
     }, 600);
   };
@@ -380,7 +361,7 @@ export async function vistaCasos(contenedor, requerimiento, parametros) {
       try {
         await api('POST', '/api/ejecutar', { tags: ejecutar.dataset.ejecutar, headless: localStorage.getItem('sinVentana') === 'true' });
         contenedor.querySelector('#vivo').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
-        avisar(`Ejecutando ${ejecutar.dataset.ejecutar}`, 'info');
+        avisar(`Ejecutando ${ejecutar.dataset.ejecutar.split(' ')[0]}`, 'info');
       } catch (error) {
         avisar(error.message, 'falla');
         ejecutar.disabled = false;

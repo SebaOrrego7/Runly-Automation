@@ -16,10 +16,11 @@ function buscarPlanilla(): string {
 }
 
 function mostrarPlanilla(ruta: string, hojaPedida?: string): void {
+  if (/\.(docx?|pdf)$/i.test(ruta)) throw new Error('Esto no es una hoja de cálculo. Un PDF se lee con Read; de un Word, extraer word/document.xml.');
   const hojas = leerHojas(ruta);
-  const hoja = hojas.find((candidata) => (hojaPedida
-    ? candidata.nombre === hojaPedida
-    : /caso/i.test(candidata.nombre)));
+  const hoja = hojaPedida
+    ? hojas.find((candidata) => candidata.nombre === hojaPedida)
+    : hojas.find((candidata) => /caso|test case/i.test(candidata.nombre)) ?? (hojas.length === 1 ? hojas[0] : undefined);
   console.log(`Archivo: ${ruta}\nHojas: ${hojas.map((candidata) => candidata.nombre).join(' | ')}`);
   if (!hoja) throw new Error('No se encontró la hoja. Indicar su nombre como segundo argumento.');
   console.log(`\nHoja "${hoja.nombre}" (fila| columna=valor)`);

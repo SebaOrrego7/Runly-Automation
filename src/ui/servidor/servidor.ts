@@ -1,6 +1,7 @@
 import { lanzarEnSegundoPlano } from './lanzar';
 import { cerrarAbiertos } from './cerrar';
 import { actualizarAhora, buscarVersionNueva } from './actualizar';
+import { revisarArgumentos } from './argumentos';
 import { spawn, spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import { createServer, type Server, type ServerResponse } from 'node:http';
@@ -22,6 +23,7 @@ import { registrarFeatures } from './features';
 import { copiarPlantilla, DIR_PLANTILLA } from './plantilla';
 import { registrarProyecto } from './proyecto';
 import { registrarRequerimientos } from './requerimientos';
+import { ocultarDeGit } from './secretos';
 import { Enrutador, ErrorDeUsuario, responderError, responderJson } from './rutas';
 
 const PUERTO_PREDETERMINADO = 4321;
@@ -235,7 +237,23 @@ function abrirEnNavegador(url: string): void {
   spawn(comando, argumentos, { detached: true, stdio: 'ignore', windowsHide: true }).unref();
 }
 
-if (require.main === module && process.argv.includes('--plantilla')) {
+function versionDeRunly(): string {
+  for (const ruta of ['..', path.join('..', '..', '..')]) {
+    try {
+      return String(JSON.parse(fs.readFileSync(path.join(__dirname, ruta, 'package.json'), 'utf-8')).version);
+    } catch {
+      continue;
+    }
+  }
+  return 'desconocida';
+}
+
+const rechazo = require.main === module ? revisarArgumentos(process.argv.slice(2), versionDeRunly()) : null;
+
+if (rechazo) {
+  console.log(rechazo.texto);
+  process.exitCode = rechazo.codigo;
+} else if (require.main === module && process.argv.includes('--plantilla')) {
   const { copiados, omitidos, instalar } = copiarPlantilla(DIR_PLANTILLA, RAIZ);
   console.log(`Plantilla lista: ${copiados.length} archivos nuevos, ${omitidos.length} ya existían (no se tocaron).`);
   console.log(instalar ? 'Falta instalar: npm install' : 'Las dependencias ya estaban en package.json.');
@@ -293,7 +311,7 @@ async function arrancar(): Promise<void> {
         }).unref();
         process.exit(0);
       }));
-      fs.mkdirSync(path.dirname(ARCHIVO_SERVIDOR), { recursive: true });
+      ocultarDeGit(RAIZ);
       fs.writeFileSync(ARCHIVO_SERVIDOR, JSON.stringify({ puerto, pid: process.pid }));
       apagarSinPestanas(cerrar);
     }

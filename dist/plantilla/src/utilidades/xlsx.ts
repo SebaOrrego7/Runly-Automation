@@ -57,6 +57,8 @@ function atributo(etiqueta: string, nombre: string): string {
 }
 
 function textoDelCsv(datos: Buffer): string {
+  if (datos[0] === 0xff && datos[1] === 0xfe) return new TextDecoder('utf-16le').decode(datos);
+  if (datos[0] === 0xfe && datos[1] === 0xff) return new TextDecoder('utf-16be').decode(datos);
   try {
     return new TextDecoder('utf-8', { fatal: true }).decode(datos);
   } catch {
@@ -95,7 +97,7 @@ function filasDelCsv(texto: string): Fila[] {
 export function leerHojas(ruta: string): Hoja[] {
   if (/\.csv$/i.test(ruta)) return [{ nombre: 'Casos', leerFilas: () => filasDelCsv(textoDelCsv(fs.readFileSync(ruta))) }];
   const archivos = descomprimir(ruta);
-  const leer = (nombre: string): string => archivos.get(nombre)?.() ?? '';
+  const leer = (nombre: string): string => (archivos.get(nombre)?.() ?? '').replace(/<(\/?)[A-Za-z][\w.]*:(?=(?:sheet|sheets|sheetData|row|c|v|is|t|r|si)\b)/g, '<$1');
   const compartidos = [...leer('xl/sharedStrings.xml').matchAll(/<si>([\s\S]*?)<\/si>/g)]
     .map((coincidencia) => textoDe(coincidencia[1]));
   const destinos = new Map([...leer('xl/_rels/workbook.xml.rels').matchAll(/<Relationship [^>]*>/g)]
@@ -103,17 +105,23 @@ export function leerHojas(ruta: string): Hoja[] {
 
   const leerFilas = (destino: string): Fila[] => {
     const filas: Fila[] = [];
-    for (const fila of leer(destino).matchAll(/<row [^>]*?r="(\d+)"[^>]*?(?:\/>|>([\s\S]*?)<\/row>)/g)) {
+    let numero = 0;
+    for (const fila of leer(destino).matchAll(/<row\b([^>]*?)(?:\/>|>([\s\S]*?)<\/row>)/g)) {
+      numero = Number(atributo(fila[1], 'r')) || numero + 1;
       const celdas: Fila['celdas'] = [];
-      for (const celda of (fila[2] ?? '').matchAll(/<c r="([A-Z]+)\d+"([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
-        const [, columna, atributos, cuerpo = ''] = celda;
+      let indice = -1;
+      for (const celda of (fila[2] ?? '').matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
+        const [, atributos, cuerpo = ''] = celda;
+        const letras = /^[A-Z]+/.exec(atributo(atributos, 'r'))?.[0];
+        indice = letras ? [...letras].reduce((total, letra) => total * 26 + letra.charCodeAt(0) - 64, 0) - 1 : indice + 1;
+        const columna = letras ?? letraDeColumna(indice);
         const crudo = /<v>([\s\S]*?)<\/v>/.exec(cuerpo)?.[1] ?? '';
         let valor = decodificar(crudo);
         if (atributos.includes('t="s"')) valor = compartidos[Number(crudo)] ?? '';
         if (atributos.includes('t="inlineStr"')) valor = textoDe(cuerpo);
         if (valor.trim() !== '') celdas.push([columna, valor.trim()]);
       }
-      if (celdas.length > 0) filas.push({ numero: Number(fila[1]), celdas });
+      if (celdas.length > 0) filas.push({ numero, celdas });
     }
     return filas;
   };

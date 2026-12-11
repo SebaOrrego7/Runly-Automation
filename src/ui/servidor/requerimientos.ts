@@ -1,6 +1,7 @@
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { rutaDelPdf } from '../web/nombres.js';
 import { RAIZ, resolverRutaSegura } from './archivos';
 import { cargarCatalogo } from './catalogo';
 import { CARPETA_FEATURES, escenariosEnDisco, leerEstado } from './escenarios';
@@ -54,7 +55,7 @@ export function casosConEstado(requerimiento: string) {
   }
   const escenarios = escenariosEnDisco(cargarCatalogo());
   const estado = leerEstado();
-  const ajenos = nombresDeRequerimientos().filter((nombre) => nombre !== requerimiento).map((nombre) => `src/features/${nombre}/`);
+  const ajenos = nombresDeRequerimientos().filter((nombre) => nombre !== requerimiento).map((nombre) => `${nombre}/`);
   const casos = lectura.casos.map((caso) => {
     const propios = escenarios.filter((escenario) => !ajenos.some((carpeta) => escenario.rutaFeature.startsWith(carpeta)) && escenario.tags.some((tag) => tag.toLowerCase() === `@${caso.id}`.toLowerCase()));
     return {
@@ -63,6 +64,7 @@ export function casosConEstado(requerimiento: string) {
       escenarios: propios.map((escenario) => ({
         ...escenario,
         ...estado[claveEscenario(escenario.rutaFeature, escenario.titulo)],
+        pdf: fs.existsSync(path.join(RAIZ, rutaDelPdf(escenario))),
       })),
     };
   });

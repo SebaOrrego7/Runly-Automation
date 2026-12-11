@@ -91,7 +91,7 @@ function pintarConexion(estado) {
   const { clase, titulo } = estadoDeConexion(estado);
   caja.className = `conexion-barra ${clase}`;
   caja.title = clase
-    ? `${estado.ok ? 'Se abrió tu aplicativo' : estado.mensaje} · ${fechaCorta(estado.fecha)}. Clic para probar otra vez.`
+    ? `${estado.ok ? 'Se abrió tu aplicativo' : estado.mensaje} · ${fechaCorta(estado.fecha).replace(/\.$/, '')}. Clic para probar otra vez.`
     : 'Abre la dirección de tu aplicativo (no solo internet): si pide VPN y no la tienes, falla.';
   caja.innerHTML = `<span class="punto"></span>${esc(titulo)}`;
   clearTimeout(vencimiento);

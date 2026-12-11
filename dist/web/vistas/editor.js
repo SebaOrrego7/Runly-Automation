@@ -18,9 +18,9 @@ function plantillaFeature(nombre, modulo, requerimiento) {
   ${tags}
   Scenario: ${nombre}
 
-    Given Ingreso al portal
-    When Describe la acción
-    Then Describe lo que se debe ver
+    Given Voy a la página "/"
+    When Hago clic en "Nombre del botón"
+    Then Veo el texto "Lo que se debe ver"
 `;
 }
 
@@ -175,7 +175,7 @@ export async function vistaEditor(contenedor, requerimiento, parametros) {
           <h2>Pasos disponibles</h2>
           <label class="buscador">${icono('search')}<span class="oculto-visual">Buscar paso</span><input type="search" id="buscar-paso" placeholder="Buscar paso…"></label>
           <ul class="lista-catalogo" id="lista-catalogo"></ul>
-          <p class="texto-suave">Clic en un paso para agregarlo (en modo texto, debajo del cursor). Un paso marcado "Falta automatizar" lo implementa Claude con /runly:terminal.</p>
+          <p class="texto-suave">Clic en un paso para agregarlo y completa lo que va entre comillas. Lo que diga «Falta automatizar» lo escribe Claude.</p>
         </section>
       </aside>
     </div>
@@ -188,7 +188,7 @@ export async function vistaEditor(contenedor, requerimiento, parametros) {
     const visibles = catalogo.filter((paso) => paso.patron.toLowerCase().includes(filtro.toLowerCase()));
     contenedor.querySelector('#lista-catalogo').innerHTML = visibles.length
       ? visibles.map((paso) => `<li><button type="button" data-patron="${esc(paso.patron)}">${esc(paso.patron)}<span class="texto-suave">${esc(paso.archivo.split('/').pop())}</span></button></li>`).join('')
-      : '<li class="texto-suave">No hay pasos con ese texto.</li>';
+      : `<li class="texto-suave">${catalogo.length ? 'No hay pasos con ese texto.' : 'Todavía no hay pasos. Aparecen al automatizar.'}</li>`;
   }
 
   function pintar() {
@@ -326,14 +326,16 @@ export async function vistaEditor(contenedor, requerimiento, parametros) {
   contenedor.querySelector('#lista-catalogo').addEventListener('click', (evento) => {
     const boton = evento.target.closest('[data-patron]');
     if (!boton) return;
+    const paso = boton.dataset.patron.replace(/\{string\}/g, '""');
     if (modo === 'texto') {
-      editorTexto?.insertarPaso(boton.dataset.patron);
+      editorTexto?.insertarPaso(paso);
       return;
     }
     if (!feature) return;
     const escenario = feature.escenarios[feature.escenarios.length - 1];
-    escenario.pasos.push({ palabra: 'And', texto: boton.dataset.patron });
+    escenario.pasos.push({ palabra: 'And', texto: paso });
     pintar();
+    zona.querySelector('.paso-editable:last-child .texto-paso')?.focus();
     analizarLuego();
   });
 
@@ -343,11 +345,13 @@ export async function vistaEditor(contenedor, requerimiento, parametros) {
     boton.disabled = true;
     salida.innerHTML = `<p class="texto-suave">${spinner('chico')} Revisando con bddgen…</p>`;
     try {
-      const guardadoAntes = guardado && !cambios;
+      await analizarAhora();
       const resultado = await api('POST', '/api/features/revisar');
-      salida.innerHTML = resultado.ok
-        ? `<p class="ok">${icono('circle-check')}Todos los pasos guardados están definidos.${guardadoAntes ? '' : ' Guarda para revisar los cambios.'}</p>`
-        : `<div class="tarjeta-error-chica">${icono('triangle-alert')}<pre>${esc(resultado.salida.slice(-2000))}</pre></div>`;
+      const pendiente = cambios ? ' Guarda para ejecutar los cambios.' : '';
+      if (sinDefinir.size) salida.innerHTML = `<div class="tarjeta-error-chica">${icono('pencil')}<div>${sinDefinir.size === 1 ? 'Falta automatizar este paso:' : `Faltan automatizar ${sinDefinir.size} pasos:`}<ul>${[...sinDefinir].map((paso) => `<li>${esc(paso || '(paso vacío)')}</li>`).join('')}</ul></div></div>`;
+      else if (resultado.ok || resultado.salida.includes('Missing step definitions')) salida.innerHTML = `<p class="ok">${icono('circle-check')}Los pasos de este escenario están listos.${pendiente}</p>`;
+      else salida.innerHTML = `<div class="tarjeta-error-chica">${icono('triangle-alert')}<pre>${esc(resultado.salida.slice(-2000))}</pre></div>`;
+      pintarIconos(salida);
     } finally {
       boton.disabled = false;
     }
@@ -382,7 +386,8 @@ export async function vistaEditor(contenedor, requerimiento, parametros) {
     }
     try {
       await api('POST', '/api/ejecutar', { ruta, headless: localStorage.getItem('sinVentana') === 'true' });
-      location.hash = `#/req/${enlaceReq}`;
+      const caso = casoParametro ?? feature?.escenarios[0]?.tags.find((tag) => /\d/.test(tag) && tag !== `@${requerimiento}`)?.slice(1);
+      location.hash = `#/req/${enlaceReq}${caso ? `?caso=${encodeURIComponent(caso)}` : ''}`;
     } catch (error) {
       avisar(error.message, 'falla');
     }

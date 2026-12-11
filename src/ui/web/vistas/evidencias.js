@@ -20,7 +20,7 @@ export async function vistaEvidencias(contenedor) {
   contenedor.innerHTML = `<header class="cabecera-vista"><div><h1>Evidencias</h1>
       <p class="texto-suave">Los PDF de cada prueba y los reportes de la última ejecución.</p></div>
       <div class="barra">${reportes}</div></header>
-    ${grupos || '<div class="tarjeta vacio">Todavía no hay evidencias. Ejecuta un caso y aparecerá aquí. <a href="#/">Ir a mis requerimientos</a></div>'}
+    ${grupos || trazas || reportes ? grupos : '<div class="tarjeta vacio">Todavía no hay evidencias. Ejecuta un caso y aparecerá aquí. <a href="#/">Ir a mis requerimientos</a></div>'}
     ${trazas}`;
   return null;
 }

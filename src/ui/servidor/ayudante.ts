@@ -5,10 +5,12 @@ import { RAIZ } from './archivos';
 import { automatizacionEnCurso } from './automatizacion';
 import { avisos, detener, ejecutar, EjecucionEnCurso, ejecucionEnCurso } from './ejecucion';
 import { anotarArchivos, anotarResultado, carpetaDelReporte, creados, estadosDeCasos, idSeguro, lineaDePrueba, perfilExistente, registrarCreados, sinPruebas, type ResultadoDeCaso } from './existente';
+import { recordarEvidencia } from './historialEvidencia';
 import { reparar } from './reparar';
 import { motivoCorto, resumenDeCucumber } from './resultados';
 import { archivosDelProyecto, type Perfil } from './perfil';
 import { BUSCADORES, crearPagina, enLinea, enMayusculas, literal, palabrasDe, revisarAccion, type Base } from './paginaNueva';
+import { ES_SECRETO, guardarEnEntorno, variableDeEntorno } from './secretos';
 import { casosConEstado } from './requerimientos';
 import { type Enrutador, ErrorDeUsuario, leerJson, responderJson } from './rutas';
 import { enUso } from './trabajo';
@@ -221,7 +223,9 @@ function importar(desde: string, hacia: string): string {
 
 type Nueva = { clase: string; archivo: string; fabrica: ReturnType<typeof crearPagina> } | null;
 
-function cuerpoDelPaso(catalogo: Catalogo, paso: Paso, datos: string[], destino: string, imports: Map<string, string>, enCucumber: boolean, nueva: Nueva): string[] {
+const cabeceraDe = (imports: Map<string, string>): string[] => [...imports].sort(([a], [b]) => Number(a === 'env') - Number(b === 'env')).map(([, linea]) => linea);
+
+function cuerpoDelPaso(catalogo: Catalogo, paso: Paso, datos: string[], destino: string, imports: Map<string, string>, enCucumber: boolean, nueva: Nueva, secreta: (valor: string) => string): string[] {
   const pagina = enCucumber ? 'this.page' : 'page';
   const receptor = (clase: Pagina): string => {
     const concreta = clase.base
@@ -232,7 +236,11 @@ function cuerpoDelPaso(catalogo: Catalogo, paso: Paso, datos: string[], destino:
     imports.set(concreta.clase, `import { ${concreta.clase} } from '${importar(destino, concreta.archivo)}';`);
     return `new ${concreta.clase}(${pagina}${enCucumber ? ', this.pdfReport' : ''})`;
   };
-  const dato = (valor: string, numero: boolean): string => {
+  const dato = (valor: string, numero: boolean, nombre: string): string => {
+    if (!valor.startsWith('config:') && ES_SECRETO.test(nombre)) {
+      imports.set('env', "try {\n  process.loadEnvFile('.env.local');\n} catch {}");
+      return `process.env.${secreta(valor)} ?? ''`;
+    }
     if (valor.startsWith('config:') && catalogo.config) {
       imports.set('get', `import { get } from '${importar(destino, catalogo.config)}';`);
       return `get(${literal(valor.slice(7))})`;
@@ -254,7 +262,7 @@ function cuerpoDelPaso(catalogo: Catalogo, paso: Paso, datos: string[], destino:
   return paso.acciones.map((accion) => {
     if (accion.tipo) {
       const simple = revisarAccion(accion, una(paso.texto));
-      const valor = simple.valor ? dato(simple.valor, false) : '';
+      const valor = simple.valor ? dato(simple.valor, false, simple.elemento ?? '') : '';
       if (!nueva) return `  ${enLinea(pagina, simple, valor)};`;
       const { metodo, conValor, booleano } = nueva.fabrica.agregar(simple);
       imports.set(nueva.clase, `import { ${nueva.clase} } from '${importar(destino, nueva.archivo)}';`);
@@ -277,7 +285,7 @@ function cuerpoDelPaso(catalogo: Catalogo, paso: Paso, datos: string[], destino:
         const [tipo, ...resto] = valor.split(':');
         return Object.hasOwn(BUSCADORES, tipo) && resto.length ? `${pagina}.${BUSCADORES[tipo](resto.join(':'))}` : `${pagina}.locator(${literal(valor)})`;
       }
-      return dato(valor, parametro.tipo === 'number');
+      return dato(valor, parametro.tipo === 'number', parametro.nombre);
     });
     while (argumentos.length && argumentos.at(-1) === null) argumentos.pop();
     const llamada = `await ${receptor(clase)}.${metodo.nombre}(${argumentos.map((argumento) => argumento ?? 'undefined').join(', ')})`;
@@ -303,7 +311,8 @@ function baseDelProyecto(raiz: string, catalogo: Catalogo, perfil: Perfil): Base
   return { clase: base.clase, archivo: base.archivo, texto, metodos: base.metodos.map((metodo) => metodo.nombre) };
 }
 
-export function generarCaso(raiz: string, perfil: Perfil, borrador: Borrador): Array<{ ruta: string; texto: string }> {
+export function generarCaso(raiz: string, perfil: Perfil, borrador: Borrador, claves: Map<string, string> = new Map()): Array<{ ruta: string; texto: string }> {
+  const secreta = variableDeEntorno(raiz, claves);
   const rutas = destinos(raiz, perfil, borrador);
   const catalogo = catalogoDelProyecto(raiz, perfil, [rutas.pasos, rutas.pagina, ...Object.keys(guardadosDe(raiz, borrador.requerimiento, borrador.id))]);
   const pasos = limpiar(borrador);
@@ -316,10 +325,10 @@ export function generarCaso(raiz: string, perfil: Perfil, borrador: Borrador): A
   const nombre = una(borrador.nombre) || rutas.id;
   const imports = new Map<string, string>();
   if (!perfil.gherkin) {
-    const bloques = pasos.map((paso) => `  await test.step(${literal(paso.texto)}, async () => {\n${cuerpoDelPaso(catalogo, paso, [], rutas.spec, imports, false, nueva).map((linea) => `  ${linea}`).join('\n') || '    test.fixme();'}\n  });`);
+    const bloques = pasos.map((paso) => `  await test.step(${literal(paso.texto)}, async () => {\n${cuerpoDelPaso(catalogo, paso, [], rutas.spec, imports, false, nueva, secreta).map((linea) => `  ${linea}`).join('\n') || '    test.fixme();'}\n  });`);
     return entregar([{
       ruta: rutas.spec,
-      texto: `import { test, expect } from '@playwright/test';\n${[...imports.values()].join('\n')}\n\ntest(${literal(`${rutas.id} ${nombre} @${rutas.id}`)}, async ({ page }) => {\n${bloques.join('\n')}\n});\n`,
+      texto: `import { test, expect } from '@playwright/test';\n${cabeceraDe(imports).join('\n')}\n\ntest(${literal(`${rutas.id} ${nombre} @${rutas.id} @${rutas.plan}`)}, async ({ page }) => {\n${bloques.join('\n')}\n});\n`,
     }]);
   }
   const espanol = /^#\s*language:\s*es/m.test(leer(raiz, perfil.ejemplo));
@@ -337,19 +346,21 @@ export function generarCaso(raiz: string, perfil: Perfil, borrador: Borrador): A
     if (definidos.has(expresion)) continue;
     definidos.add(expresion);
     usadas.add(palabra);
-    const cuerpo = cuerpoDelPaso(catalogo, paso, datos, rutas.pasos, imports, true, nueva);
+    const cuerpo = cuerpoDelPaso(catalogo, paso, datos, rutas.pasos, imports, true, nueva, secreta);
     const firma = [`this: ${catalogo.mundo?.clase ?? 'any'}`, ...datos.map((_dato, indice) => `dato${indice + 1}: string`)].join(', ');
     definiciones.push(`${palabra}(${literal(expresion)}, async function (${firma}) {\n${cuerpo.length ? cuerpo.join('\n') : "  return 'pending';"}\n});`);
   }
   const archivos = [{ ruta: rutas.feature, texto: feature }];
   if (!definiciones.length) return entregar(archivos);
   if (catalogo.mundo) imports.set('mundo', `import type { ${catalogo.mundo.clase} } from '${importar(rutas.pasos, catalogo.mundo.archivo)}';`);
-  const cabecera = [`import { ${['Given', 'Then', 'When'].filter((item) => usadas.has(item)).join(', ')} } from '@cucumber/cucumber';`, ...imports.values()].join('\n');
+  const cabecera = [`import { ${['Given', 'Then', 'When'].filter((item) => usadas.has(item)).join(', ')} } from '@cucumber/cucumber';`, ...cabeceraDe(imports)].join('\n');
   return entregar([...archivos, { ruta: rutas.pasos, texto: `${cabecera}\n\n${definiciones.join('\n\n')}\n` }]);
 }
 
 export function guardarCaso(raiz: string, perfil: Perfil, borrador: Borrador): string[] {
-  const archivos = generarCaso(raiz, perfil, borrador);
+  const claves = new Map<string, string>();
+  const archivos = generarCaso(raiz, perfil, borrador, claves);
+  guardarEnEntorno(raiz, claves);
   const previos = guardadosDe(raiz, borrador.requerimiento, borrador.id);
   for (const { ruta, texto } of archivos) {
     fs.mkdirSync(path.dirname(path.join(raiz, ruta)), { recursive: true });
@@ -470,6 +481,7 @@ async function correrCaso(perfil: Perfil, requerimiento: string, caso: string, a
     captura = `${carpeta}/falla.png`;
     fs.writeFileSync(path.join(RAIZ, captura), resumen.imagen);
   }
+  recordarEvidencia(RAIZ);
   const pdfs = pdfsDesde(inicio);
   anotarResultado(requerimiento, caso, paso ? 'pasó' : 'falló', archivos, { motivo, captura, pdfs });
   const reporte = fs.existsSync(path.join(RAIZ, carpeta, 'index.html')) ? `${carpeta}/index.html` : undefined;

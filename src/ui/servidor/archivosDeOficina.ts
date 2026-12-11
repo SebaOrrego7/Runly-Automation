@@ -1,11 +1,11 @@
 import { crc32 } from 'node:zlib';
 
-function zip(archivos: Record<string, string>): Buffer {
+export function zip(archivos: Record<string, string | Buffer>): Buffer {
   const locales: Buffer[] = [];
   const centrales: Buffer[] = [];
   let posicion = 0;
   for (const [nombre, contenido] of Object.entries(archivos)) {
-    const datos = Buffer.from(contenido, 'utf-8');
+    const datos = Buffer.isBuffer(contenido) ? contenido : Buffer.from(contenido, 'utf-8');
     const nombreBytes = Buffer.from(nombre, 'utf-8');
     const suma = crc32(datos);
     const local = Buffer.alloc(30);

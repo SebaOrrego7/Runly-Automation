@@ -6,7 +6,7 @@ const SALIDAS = [
   ['pdf', 'PDF', 'file-text', 'Para enviar o firmar'],
   ['word', 'Word', 'file-text', 'Para completar a mano'],
   ['excel', 'Excel', 'file-spreadsheet', 'Resumen de resultados'],
-  ['html', 'HTML', 'external-link', 'Para abrir en el navegador'],
+  ['html', 'HTML', 'external-link', 'Reporte Allure 2 de la última ejecución'],
 ];
 const ELEGIDO = 'runly-formato-documento';
 
@@ -41,7 +41,7 @@ export async function vistaDocumentacion(contenedor, requerimiento) {
     <section aria-labelledby="titulo-reportes">
       <h2 id="titulo-reportes">Reportes de la ejecución</h2>
       <div class="doc-reportes">
-        ${datos.allure ? `<a class="boton" href="${rutaArchivo(datos.allure)}" target="_blank" rel="noopener">${icono('external-link')}Allure 2</a>` : ''}
+        ${datos.allure ? `<a class="boton" href="${rutaArchivo(datos.allure)}" target="_blank" rel="noopener">${icono('external-link')}Ver Allure</a>` : ''}
         ${esExistente() ? '' : `<a class="boton" href="#/evidencias">${icono('images')}Evidencias por ejecución</a>`}
         ${!datos.allure && !conReporte.length ? '<p class="texto-suave">Aparecen cuando ejecutes un caso.</p>' : ''}
       </div>
@@ -108,7 +108,7 @@ export async function vistaDocumentacion(contenedor, requerimiento) {
           const { ruta: documento } = await api('POST', ruta, { salida: salida.dataset.salida, propio });
           const enlace = document.createElement('a');
           enlace.href = rutaArchivo(documento);
-          enlace.download = documento.split('/').pop();
+          enlace.download = documento.endsWith('Reporte-Allure.html') ? `${requerimiento}-reporte-allure.html` : documento.split('/').pop();
           enlace.click();
           avisar(`Descargado. También quedó en ${documento}`, 'ok');
         } catch (error) {

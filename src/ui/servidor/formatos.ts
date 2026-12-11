@@ -56,6 +56,29 @@ export function casosValidados(crudo: unknown): CasoExcel[] {
   })).filter((caso) => /\d/.test(caso.id) && caso.id.length <= 40);
 }
 
+export function exigirDocumentoSano(extension: string, cuerpo: Buffer): void {
+  if (!cuerpo.length) throw new ErrorDeUsuario('El archivo está vacío.');
+  const empieza = (...bytes: number[]): boolean => bytes.every((byte, indice) => cuerpo[indice] === byte);
+  const sano = extension === '.pdf' ? cuerpo.subarray(0, 5).toString('latin1') === '%PDF-' && cuerpo.subarray(-2048).includes('%%EOF')
+    : extension === '.png' ? empieza(0x89, 0x50, 0x4e, 0x47)
+    : ['.jpg', '.jpeg'].includes(extension) ? empieza(0xff, 0xd8, 0xff)
+    : extension === '.docx' ? Boolean(textoDeDocx(cuerpo))
+    : Boolean(cuerpo.toString('utf-8').trim());
+  if (!sano) throw new ErrorDeUsuario(`El archivo está dañado o no es un ${extension}. Ábrelo, guárdalo de nuevo y vuelve a subirlo.`);
+}
+
+export async function conRespaldo<T>(archivo: string, accion: () => Promise<T>): Promise<T> {
+  const previo = fs.existsSync(archivo) ? fs.readFileSync(archivo) : null;
+  fs.rmSync(archivo, { force: true });
+  try {
+    return await accion();
+  } catch (error) {
+    if (previo) fs.writeFileSync(archivo, previo);
+    else fs.rmSync(archivo, { force: true });
+    throw error;
+  }
+}
+
 async function pedirAClaude(comando: string[], entrada: string): Promise<void> {
   const { codigo, errores } = await llamarAClaude(comando, { modelo: 'sonnet', herramientas: 'Read,Write,Glob', escribe: true, entrada, cwd: RAIZ, limite: ESPERA_MAXIMA });
   if (codigo !== 0) throw new ErrorDeUsuario(errores || 'Claude no pudo leer el documento. Revisa que tengas la sesión iniciada.', 502);
@@ -77,16 +100,16 @@ ${lista}
 async function extraerCasos(requerimiento: string, nombre: string, leer: string, comando: string[]) {
   const carpeta = carpetaDelRequerimiento(requerimiento);
   const destino = path.join(carpeta, ARCHIVO_CASOS);
-  fs.rmSync(destino, { force: true });
+  return conRespaldo(destino, () => leerConReceta(requerimiento, nombre, leer, destino, comando));
+}
+
+async function leerConReceta(requerimiento: string, nombre: string, leer: string, destino: string, comando: string[]) {
   const antes = listarFormatos();
   await pedirAClaude(comando, instrucciones(path.relative(RAIZ, leer).replace(/\\/g, '/'), requerimiento, antes));
   if (!fs.existsSync(destino)) throw new ErrorDeUsuario('Claude no encontró casos en el documento. Revisa que sean casos de prueba, o súbelo como Excel.', 422);
   const datos = JSON.parse(fs.readFileSync(destino, 'utf-8')) as { formato?: string };
   const casos = casosValidados(datos);
-  if (casos.length === 0) {
-    fs.rmSync(destino, { force: true });
-    throw new ErrorDeUsuario('No se encontraron casos de prueba en el documento.', 422);
-  }
+  if (casos.length === 0) throw new ErrorDeUsuario('No se encontraron casos de prueba en el documento.', 422);
   fs.writeFileSync(destino, JSON.stringify({ origen: nombre, formato: datos.formato ?? '', casos }, null, 2));
   const usado = listarFormatos().find((formato) => formato.id === datos.formato);
   return {
@@ -105,9 +128,11 @@ export function registrarFormatos(enrutador: Enrutador): void {
     }
     const requerimiento = String(req.headers['x-requerimiento'] ?? '').trim().toUpperCase() || requerimientoDelNombre(nombre);
     const cuerpo = await leerCuerpo(req);
+    exigirDocumentoSano(extension, cuerpo);
     const comando = comandoClaude();
     if (!comando) throw new ErrorDeUsuario('Este formato necesita a Claude y no está instalado en este equipo.', 409, { necesitaClaude: true });
     const carpeta = carpetaDelRequerimiento(requerimiento);
+    const nueva = !fs.existsSync(carpeta);
     fs.mkdirSync(carpeta, { recursive: true });
     fs.writeFileSync(path.join(carpeta, nombre), cuerpo);
     let leer = path.join(carpeta, nombre);
@@ -115,7 +140,12 @@ export function registrarFormatos(enrutador: Enrutador): void {
       leer = path.join(carpeta, `${path.parse(nombre).name}.texto.txt`);
       fs.writeFileSync(leer, textoDeDocx(cuerpo), 'utf-8');
     }
-    responderJson(res, 200, await extraerCasos(requerimiento, nombre, leer, comando));
+    try {
+      responderJson(res, 200, await extraerCasos(requerimiento, nombre, leer, comando));
+    } catch (error) {
+      if (nueva) fs.rmSync(carpeta, { recursive: true, force: true });
+      throw error;
+    }
   });
 
   enrutador.ruta('POST', '/api/requerimientos/:req/leer-con-claude', async ({ parametros }, res) => {

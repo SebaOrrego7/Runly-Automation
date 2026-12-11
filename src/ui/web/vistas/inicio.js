@@ -6,6 +6,7 @@ import { esExistente, proyecto } from '../proyecto.js';
 import { activarPrevia, campoPrevia } from '../previa.js';
 import { marcarPaso, ultimoRequerimiento } from '../pasos.js';
 import { iniciarRecorrido, recorridoVisto } from '../recorrido.js';
+import { moduloSugerido } from '../nombres.js';
 
 const CAMPOS = [
   ['id', 'ID del caso'],
@@ -35,7 +36,7 @@ function filaRequerimiento(requerimiento, oculto = false) {
     : `<span class="cifras-chicas">${cifra('circle-check', 'ok', pasaron, 'pasaron')}${cifra('circle-x', 'falla', fallaron, 'fallaron')}${cifra('pencil', 'pendiente', porAutomatizar, 'por automatizar')}</span>`;
   const avance = requerimiento.total ? Math.round((pasaron / requerimiento.total) * 100) : 0;
   return `<li class="${oculto ? 'oculto-plan' : ''}"><a class="fila-req" href="#/req/${encodeURIComponent(requerimiento.nombre)}">
-    <span class="chip chip-req">${esc(requerimiento.nombre)}</span>
+    <span class="chip chip-req" title="${esc(requerimiento.nombre)}">${esc(requerimiento.nombre)}</span>
     <span class="fila-req-texto"><strong>${esc(requerimiento.titulo || requerimiento.archivo || 'Sin Excel')}</strong>${detalle}</span>
     <span class="avance-req ${avance === 100 ? 'completo' : ''}">${pasaron} de ${requerimiento.total}</span>
     ${icono('arrow-right', 'flecha')}
@@ -94,32 +95,31 @@ function resumenDeCambios(cambios) {
 function confirmacion(resultado) {
   const documento = resultado.origen === 'documento';
   const campos = CAMPOS.map(([campo, etiqueta]) => `<label class="campo">${etiqueta}
-    <select name="${campo}">${opcionesDeColumnas(resultado.encabezados, resultado.columnas[campo])}</select></label>`).join('');
+    <select name="${campo}">${opcionesDeColumnas(resultado.encabezados ?? [], resultado.columnas?.[campo])}</select></label>`).join('');
   return `<section class="paso-centrado" aria-labelledby="titulo-confirmacion">
-    <span class="sello-ok">${icono('check', 'trazo')}</span>
     <h1 id="titulo-confirmacion">Encontramos ${resultado.total} casos</h1>
     <p class="texto-suave">${esc(resultado.archivo)} · ${documento ? formatoLeido(resultado.formato) : `hoja "${esc(resultado.hoja)}"`} · plan ${esc(resultado.requerimiento)}</p>
     <form class="tarjeta form-columnas" id="form-columnas">
       ${resumenDeCambios(resultado.cambios)}
       ${documento ? previaDeCasos(resultado) : `<p>Revisa que cada dato venga de la columna correcta. Normalmente ya está bien.</p>
       <div class="rejilla-campos">${campos}
-        <label class="campo">Fila del primer caso<input name="filaInicio" type="number" min="1" inputmode="numeric" placeholder="Se detecta sola" value="${esc(resultado.columnas.filaInicio ?? '')}"></label></div>
+        <label class="campo">Fila del primer caso<input name="filaInicio" type="number" min="1" inputmode="numeric" placeholder="Se detecta sola" value="${esc(resultado.columnas?.filaInicio ?? '')}"></label></div>
       ${campoPrevia()}`}
       <label class="campo">Dirección del sistema a probar<input name="url" type="url" list="urls-del-plan" placeholder="https://…" autocomplete="off"></label>
       <datalist id="urls-del-plan">${(resultado.urls ?? []).map((url) => `<option value="${esc(url)}">`).join('')}</datalist>
-      ${esExistente() ? '<p class="texto-suave">Claude escribirá las pruebas siguiendo la estructura de tu proyecto.</p>' : '<label class="campo">Módulo (carpeta) donde se guardan las pruebas<input name="modulo" value="general" autocomplete="off"></label>'}
+      ${esExistente() ? '<p class="texto-suave">Claude escribirá las pruebas siguiendo la estructura de tu proyecto.</p>' : `<label class="campo">Módulo (carpeta) donde se guardan las pruebas<input name="modulo" value="${esc(moduloSugerido(resultado.archivo, resultado.requerimiento))}" autocomplete="off"></label>`}
       ${!documento ? `<p class="aviso-sin-esperado" role="status" ${resultado.columnas?.esperado ? 'hidden' : ''}>${icono('triangle-alert')}No encontré una columna de resultado esperado. Sin ella una prueba puede pasar sin comprobar nada: elígela arriba o escribe abajo qué debe verse.</p>` : ''}
       ${campoDocumentos()}
       <label class="nota-plan">¿Algo que Claude deba saber? (opcional)<textarea name="nota" rows="3" placeholder="Cómo se entra, qué datos usar, qué debe verse al final"></textarea></label>
       <div class="acciones acciones-paso">
-        <a class="boton boton-volver boton-grande" href="#/">${icono('arrow-left')}Volver</a>
-        ${esExistente() ? '' : '<button class="boton" type="submit" value="revisar">Revisar uno por uno</button>'}
+        <a class="boton boton-volver" href="#/">${icono('arrow-left')}Volver</a>
+        ${esExistente() || conClaude() ? '' : '<button class="boton boton-fantasma" type="submit" value="revisar">Revisar uno por uno</button>'}
         ${esExistente()
-          ? `<button class="boton boton-primario boton-grande" type="submit" value="claude">${icono('sparkles')}Automatizar con Claude</button>`
+          ? `<button class="boton boton-primario boton-grande" type="submit" value="${conClaude() ? 'claude' : 'elegir'}">${conClaude() ? 'Automatizar con Claude' : 'Ver los casos'}</button>`
           : conClaude()
           ? `<button class="boton" type="submit" value="todos">Crear las ${resultado.total} pruebas</button>
-        <button class="boton boton-primario boton-grande" type="submit" value="claude">${icono('sparkles')}Automatizar con Claude</button>`
-          : `<button class="boton" type="submit" value="claude">${icono('sparkles')}Automatizar con Claude</button>
+        <button class="boton boton-primario boton-grande" type="submit" value="claude">Automatizar con Claude</button>`
+          : `<button class="boton" type="submit" value="claude">Automatizar con Claude</button>
         <button class="boton boton-primario boton-grande" type="submit" value="todos">Crear las ${resultado.total} pruebas${icono('arrow-right')}</button>`}
       </div>
     </form>
@@ -263,20 +263,19 @@ export async function vistaInicio(contenedor, parametros = new URLSearchParams()
         avisar(error.message, 'falla');
       }
     });
-    contenedor.querySelector('.boton-grande').focus();
     if (resultado.origen !== 'documento') activarPrevia(contenedor, resultado.requerimiento, mostrarConfirmacion);
   }
 
   function mostrarZona(error) {
-    pasoCarga.innerHTML = `${error ? `<div class="tarjeta tarjeta-error" role="alert">${icono('triangle-alert')}<div><strong>No se pudo subir el Excel</strong><p>${esc(error)}</p></div></div>` : ''}${zonaDeCarga()}`;
+    pasoCarga.innerHTML = `${error ? `<div class="tarjeta tarjeta-error" role="alert">${icono('triangle-alert')}<div><strong>No se pudo subir el archivo</strong><p>${esc(error)}</p></div></div>` : ''}${zonaDeCarga()}`;
     conectarZona();
     pintarIconos(pasoCarga);
   }
 
   async function subir(archivo) {
     const esExcel = /\.(xlsx|xlsm|csv)$/i.test(archivo.name);
-    if (!esExcel && !conClaude()) {
-      mostrarZona('Este formato lo lee Claude. Actívalo con el enlace de abajo y vuelve a soltar el archivo, o súbelo como Excel.');
+    if (!esExcel && !conClaude() && (await elegirAsistente()) !== 'claude') {
+      mostrarZona('Sin Claude solo puedo leer Excel o CSV. Guarda el plan en uno de esos formatos.');
       return;
     }
     pasoCarga.innerHTML = cargando(archivo.name, esExcel ? 'Buscando la tabla de casos y sus columnas…' : 'Claude está leyendo el documento y buscando los casos. Puede tardar un minuto.');

@@ -4,8 +4,11 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { after, test } from 'node:test';
 import { leerHoja } from './leerHoja';
+import { entradasZip } from '../../plantilla/src/utilidades/xlsx';
 import { word } from '../ui/servidor/archivosDeOficina';
-import { documentoPropio, documentoRunly, excelDelPlan, formatoGuardado, guardarFormato, pasosEjecutados, plantillaSegura, quitarFormato, type PlanDocumentado } from '../ui/servidor/documentacion';
+import { zip } from '../ui/servidor/archivosDeOficina';
+import { documentoWord } from '../ui/servidor/documentoWord';
+import { documentoPropio, documentoRunly, excelDelPlan, formatoGuardado, guardarFormato, pasosEjecutados, plantillaSegura, quitarFormato, rellenar, pantallaFinal, type PlanDocumentado } from '../ui/servidor/documentacion';
 
 const carpeta = fs.mkdtempSync(path.join(os.tmpdir(), 'documentacion-'));
 process.env.RUNLY_DATOS = path.join(carpeta, 'datos');
@@ -83,4 +86,52 @@ test('el formato Runly resume todo y detalla solo lo ejecutado, sin palabras de 
   assert.match(html, /Qué falló<\/b><br>No apareció el botón/);
   assert.equal(html.match(/class="caso/g)?.length, 1);
   assert.match(html, /CP002/);
+});
+
+test('el Word es un docx con portada, resumen y las capturas dentro', () => {
+  const entradas = entradasZip(documentoWord(PLAN));
+  const cuerpo = entradas.get('word/document.xml')!().toString('utf-8');
+  assert.match(cuerpo, /Plan &lt;ejemplo&gt;/);
+  assert.match(cuerpo, /1 de 1 casos aprobados/);
+  assert.ok(entradas.has('word/media/captura1.png'));
+});
+
+test('el informe dice el veredicto, el ambiente, los motivos y deja espacio para firmar', () => {
+  const plan: PlanDocumentado = {
+    ...PLAN,
+    ambiente: [['Dirección', 'http://sistema.test/']],
+    casos: [{ ...PLAN.casos[0], duracion: '3 s' }, { ...PLAN.casos[0], id: 'CP002', resultado: 'Falló', motivo: 'No se muestra <aviso>\ndetalle técnico' }, { ...PLAN.casos[0], id: 'CP003', resultado: 'Sin ejecutar' }],
+  };
+
+  const html = documentoRunly(plan);
+
+  assert.match(html, /Con fallos/);
+  assert.match(html, /1 de 3 casos aprobados \(33 %\)/);
+  assert.match(html, /1 caso de 3 falló y 1 sin ejecutar/);
+  assert.match(html, /http:\/\/sistema\.test\//);
+  assert.match(html, /<small>No se muestra &lt;aviso&gt;<\/small>/);
+  assert.match(html, /Revisado por/);
+  assert.ok(documentoWord(plan).length > 1000);
+});
+
+test('la plantilla propia muestra la captura aunque la marca venga dentro de una imagen', () => {
+  const caso = { ...PLAN.casos[0], pasos: [{ numero: 1, descripcion: 'Given Abro la página', resultado: 'Aprobado', captura: 'data:image/png;base64,AAA' }] };
+
+  const html = rellenar('{{#pasos}}<p>{{descripcion}}</p><div><img src="{{captura}}" alt="captura"></div><div>{{ captura }}</div>{{/pasos}}', PLAN, caso);
+
+  assert.equal(html.match(/<img src="data:image\/png;base64,AAA"/g)?.length, 2);
+  assert.doesNotMatch(html, /alt="captura"|src="<img/);
+  assert.match(html, /<p>Abro la página<\/p>/);
+});
+
+test('de un proyecto existente toma la última pantalla de la traza, solo si es de ese plan', () => {
+  const raiz = fs.mkdtempSync(path.join(os.tmpdir(), 'traza-'));
+  const carpeta = path.join(raiz, 'target', 'runly', 'resultados', 'CP001', 'ingresar-CP001-R902');
+  fs.mkdirSync(carpeta, { recursive: true });
+  fs.writeFileSync(path.join(carpeta, 'trace.zip'), zip({ 'screencast/page@a-200.jpeg': Buffer.from('ultima'), 'screencast/page@a-100.jpeg': Buffer.from('primera') }));
+
+  assert.equal(pantallaFinal(raiz, 'R902', 'CP001'), `data:image/jpeg;base64,${Buffer.from('ultima').toString('base64')}`);
+  assert.equal(pantallaFinal(raiz, 'R901', 'CP001'), '');
+  assert.equal(pantallaFinal(raiz, 'R902', 'CP002'), '');
+  fs.rmSync(raiz, { recursive: true, force: true });
 });

@@ -1,7 +1,7 @@
 import { api, avisar, esc } from './api.js';
 import { icono, pintarIconos } from './iconos.js';
 
-export function elegirCarpeta(inicial) {
+export function elegirCarpeta(inicial, { abrir: abrirProyecto = false } = {}) {
   const dialogo = document.createElement('dialog');
   dialogo.className = 'selector-carpetas';
   dialogo.setAttribute('aria-labelledby', 'titulo-carpetas');
@@ -26,7 +26,8 @@ export function elegirCarpeta(inicial) {
 
   async function abrir(ruta) {
     try {
-      datos = await api('GET', `/api/carpetas${ruta ? `?ruta=${encodeURIComponent(ruta)}` : ''}`);
+      const consulta = new URLSearchParams({ ...(ruta ? { ruta } : {}), ...(abrirProyecto ? { abrir: '1' } : {}) });
+      datos = await api('GET', `/api/carpetas${consulta.size ? `?${consulta}` : ''}`);
       pintar();
     } catch (error) {
       avisar(error.message, 'falla');
@@ -49,8 +50,8 @@ export function elegirCarpeta(inicial) {
     dialogo.addEventListener('submit', async (evento) => {
       evento.preventDefault();
       try {
-        datos = await api('POST', '/api/carpetas', { dentro: datos.ruta, nombre: evento.target.elements.nombre.value });
-        pintar();
+        const creada = await api('POST', '/api/carpetas', { dentro: datos.ruta, nombre: evento.target.elements.nombre.value });
+        await abrir(creada.ruta);
       } catch (error) {
         avisar(error.message, 'falla');
       }

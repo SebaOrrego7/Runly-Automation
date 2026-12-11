@@ -8,6 +8,7 @@ Automatización de pruebas con Playwright Test + playwright-bdd (Gherkin) en Typ
     steps/<requerimiento>/<modulo>/   pasos
     pages/<requerimiento>/<modulo>/   pantallas, mensajes y reglas
     pages/               BasePage y verificaciones
+    steps/comunes/       pasos genéricos para escribir escenarios sin programar
     support/             motor.ts (navegador, evidencia; del motor), fixtures.ts (páginas del proyecto), preparación
     evidencia/           PDF, Allure y reporters propios
     utilidades/          navegador, conexión, xlsx

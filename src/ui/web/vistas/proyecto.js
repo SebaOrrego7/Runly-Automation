@@ -56,11 +56,11 @@ export async function vistaProyecto(contenedor) {
       <div class="acciones"><button class="boton boton-grande" type="button" id="otra-carpeta">Abrir otra carpeta…</button><a class="boton boton-primario boton-grande" href="#/?nuevo=1">Subir un Excel</a></div></section>`;
     contenedor.querySelector('#otra-carpeta').addEventListener('click', async (evento) => {
       const boton = evento.currentTarget;
-      const elegida = await elegirCarpeta(datos.ruta);
+      const elegida = await elegirCarpeta(datos.ruta, { abrir: true });
       if (!elegida || elegida === datos.ruta) return;
       try {
         await conCarga(boton, 'Abriendo, puede tardar unos minutos…', async () => {
-          location.href = (await api('POST', '/api/proyecto/carpeta', { ruta: elegida })).url;
+          location.href = (await api('POST', '/api/proyecto/carpeta', { ruta: elegida, abrir: true })).url;
         });
       } catch (error) {
         avisar(error.message, 'falla');
@@ -70,6 +70,8 @@ export async function vistaProyecto(contenedor) {
     return null;
   }
   const personal = !datos.guardado && datos.situacion === 'personal';
+  const vacia = !datos.guardado && datos.situacion === 'nuevo';
+  const sinNada = personal || vacia;
   const elegida = datos.guardado?.tipo === 'plantilla' || (!datos.guardado && ['nuevo', 'personal'].includes(datos.situacion)) ? 'nuevo' : 'existe';
   const puedeSerNuevo = datos.situacion === 'nuevo' || datos.guardado?.tipo === 'plantilla';
   contenedor.innerHTML = `<section class="paso-centrado proyecto" aria-labelledby="titulo-proyecto">
@@ -88,7 +90,7 @@ export async function vistaProyecto(contenedor) {
         <p>¿Dónde guardo el proyecto?<code id="destino-proyecto"></code></p>
         <button class="boton" type="button" id="elegir-carpeta">${icono('folder-open')}Elegir carpeta…</button>
       </div>
-      ${personal ? `<div class="ficha ficha-nota" data-seccion="existe">${icono('folder-open')}<p>Esta es una carpeta personal. Para un proyecto que ya existe, abre la terminal dentro de su carpeta y escribe <code>/runly</code>.</p></div>` : datos.guardado?.tipo === 'subcarpeta' ? `<div class="ficha ficha-nota" data-seccion="existe">${icono('folder-open')}<p>Las pruebas de este proyecto están en la carpeta <code>automatizacion</code>.</p></div>` : `<div data-seccion="existe">${cuestionario(datos)}</div>`}
+      ${sinNada ? `<div class="ficha ficha-nota" data-seccion="existe">${icono('folder-open')}<p>${vacia ? 'Esta carpeta está vacía' : 'Esta es una carpeta personal'}. Para un proyecto que ya existe, abre la terminal dentro de su carpeta y escribe <code>/runly</code>.</p></div>` : datos.guardado?.tipo === 'subcarpeta' ? `<div class="ficha ficha-nota" data-seccion="existe">${icono('folder-open')}<p>Las pruebas de este proyecto están en la carpeta <code>automatizacion</code>.</p></div>` : `<div data-seccion="existe">${cuestionario(datos)}</div>`}
       <p class="error-proyecto" id="error-proyecto" role="alert" hidden></p>
       <div class="acciones-proyecto"><button class="boton boton-primario boton-grande" type="submit" id="continuar-proyecto"></button></div>
     </form>
@@ -115,7 +117,7 @@ export async function vistaProyecto(contenedor) {
     formulario.querySelector('[data-seccion="carpeta"]').hidden = !nuevo;
     formulario.querySelector('#destino-proyecto').textContent = destino || 'Todavía no eliges ninguna';
     error.hidden = true;
-    boton.disabled = (personal && !nuevo) || (nuevo && !destino);
+    boton.disabled = (sinNada && !nuevo) || (nuevo && !destino);
     boton.textContent = nuevo ? 'Crear el proyecto' : datos.guardado?.tipo === 'subcarpeta' ? 'Abrir automatizacion' : subcarpeta() ? 'Crear en automatizacion' : 'Continuar al Excel';
   }
 

@@ -227,3 +227,14 @@ test('un esquema guardado enlaza al PDF del feature completo', async () => {
   assert.equal(rutaDelPdf({ rutaFeature: 'R1/carga/cargar.feature', titulo: 'Cargar', ejemplo: 'Example #1' }), 'target/evidencias-pdf/R1/carga/cargar.feature/Cargar - Example #1.pdf');
   assert.equal(rutaDelPdf({ rutaFeature: 'login/login.feature', titulo: 'Iniciar sesión' }), 'target/evidencias-pdf/login/login.feature/Iniciar sesión.pdf');
 });
+
+test('un plan no toma como suyas las pruebas de otro plan con los mismos IDs', async () => {
+  const feature = path.resolve('src', 'features', REQUERIMIENTO, 'general', 'ajena.feature');
+  fs.mkdirSync(path.dirname(feature), { recursive: true });
+  fs.writeFileSync(feature, `Feature: Ajena\n\n  @CP001 @${REQUERIMIENTO}\n  Scenario: Ajena\n    Given algo\n`);
+  await pedir('POST', '/api/requerimientos/subir', EXCEL, { 'x-nombre-archivo': 'R9998.xlsx' });
+  const propio = await pedir('GET', `/api/requerimientos/${REQUERIMIENTO}/casos`);
+  const otro = await pedir('GET', '/api/requerimientos/R9998/casos');
+  assert.equal(propio.datos.casos[0].escenarios.length, 1);
+  assert.equal(otro.datos.casos[0].escenarios.length, 0);
+});
