@@ -1,5 +1,11 @@
 # Cambios
 
+## v0.2.18
+
+- La instalación del plugin baja de unos 254 MB a 3 MB: ya no se instalan las herramientas de desarrollo.
+- Se puede elegir Edge en Ajustes (proyectos nuevos). Si no hay Chrome, se usa Edge.
+- Las claves escritas en el Excel, los documentos o tus respuestas se guardan solo en tu equipo: Claude recibe el nombre y el escenario no las repite.
+
 ## v0.2.17
 
 - Automatizar gasta mucho menos: los casos nuevos se escriben juntos (hasta 6) y las correcciones empiezan con un contexto limpio.

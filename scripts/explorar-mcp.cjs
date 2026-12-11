@@ -52,7 +52,7 @@ async function paginaActual() {
     };
     const { chromium } = require(buscarModulo('playwright') ?? buscarModulo('@playwright/test') ?? 'playwright');
     const punto = argumento('--cdp-endpoint');
-    const navegador = punto ? await chromium.connectOverCDP(punto) : await chromium.launch({ channel: 'chrome' }).catch(() => chromium.launch());
+    const navegador = punto ? await chromium.connectOverCDP(punto) : await chromium.launch({ channel: 'chrome' }).catch(() => chromium.launch({ channel: 'msedge' })).catch(() => chromium.launch());
     const contexto = navegador.contexts()[0] ?? await navegador.newContext();
     pagina = contexto.pages().at(-1) ?? await contexto.newPage();
   }

@@ -4,6 +4,7 @@ import * as path from 'node:path';
 
 const salida = 'dist';
 fs.rmSync(salida, { recursive: true, force: true });
+if (fs.existsSync('package-lock.json')) fs.copyFileSync('package-lock.json', 'desarrollo-lock.json');
 
 await build({
   entryPoints: ['src/ui/servidor/servidor.ts'],
@@ -13,6 +14,7 @@ await build({
   format: 'cjs',
   target: 'node22',
   external: ['playwright'],
+  supported: { 'dynamic-import': false },
   legalComments: 'eof',
   banner: { js: "process.env.NODE_PATH = require('node:path').join(process.cwd(), 'node_modules'); require('node:module')._initPaths();" },
 });

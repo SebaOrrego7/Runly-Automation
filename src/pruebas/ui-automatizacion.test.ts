@@ -300,3 +300,42 @@ process.stdin.on('data', (parte) => entrada += parte).on('end', () => {
   assert.match(navegador, /explorar-mcp\.cjs/);
   assert.equal(final.casos[0].estado, 'listo');
 });
+
+test('una clave escrita en el Excel no llega a Claude ni queda en el feature', async () => {
+  const plan = 'R9996';
+  const recursos = path.resolve('src', 'resources');
+  const habiaRecursos = fs.existsSync(recursos);
+  const ignorados = fs.readFileSync(path.resolve('.gitignore'));
+  const carpeta = path.resolve('planillas', plan);
+  const features = path.resolve('src', 'features', plan);
+  const recibido = path.join(temporal, 'recibido.txt');
+  const espia = path.join(temporal, 'espia.js');
+  fs.mkdirSync(carpeta, { recursive: true });
+  fs.writeFileSync(path.join(carpeta, 'casos.xlsx'), excelDePrueba([
+    ['ID', 'Nombre', 'Pasos', 'Resultado esperado'],
+    ['CP001', 'Ingresar', '1. Entrar con usuario: ana.demo clave: Demo.Secreta-77', 'Ve el inicio'],
+  ]));
+  fs.writeFileSync(espia, `
+const fs = require('fs');
+let entrada = '';
+process.stdin.on('data', (parte) => entrada += parte).on('end', () => {
+  const planes = fs.existsSync('target/runly/plan/${plan}.txt') ? fs.readFileSync('target/runly/plan/${plan}.txt', 'utf8') : '';
+  fs.appendFileSync(${JSON.stringify(recibido)}, entrada + planes);
+  console.log(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, session_id: 's', result: 'Listo', usage: {} }));
+});`);
+  try {
+    await automatizar({ requerimiento: plan, modulo: 'inicio', alFallar: 'seguir', comandoAsistente: [process.execPath, espia], comandoPruebas: [process.execPath, '-e', 'console.log("1 passed")'], comprobarConexion: conexionOk });
+
+    const texto = fs.readFileSync(recibido, 'utf-8');
+    const escenario = fs.readdirSync(features, { recursive: true, encoding: 'utf-8' }).find((ruta) => ruta.endsWith('.feature'))!;
+    assert.ok(!texto.includes('Demo.Secreta-77') && texto.includes('clave: qa.clave'));
+    assert.ok(!fs.readFileSync(path.join(features, escenario), 'utf-8').includes('Demo.Secreta-77'));
+    assert.match(fs.readFileSync(path.join(recursos, 'config.local.properties'), 'utf-8'), /^qa\.clave=Demo\.Secreta-77$/m);
+  } finally {
+    if (!habiaRecursos) fs.rmSync(recursos, { recursive: true, force: true });
+    fs.writeFileSync(path.resolve('.gitignore'), ignorados);
+    fs.rmSync(carpeta, { recursive: true, force: true });
+    fs.rmSync(features, { recursive: true, force: true });
+    fs.rmSync(path.resolve('target', 'ui', 'automatizacion.json'), { force: true });
+  }
+});

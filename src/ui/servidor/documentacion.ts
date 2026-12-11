@@ -356,7 +356,7 @@ export function excelDelPlan(plan: PlanDocumentado): Buffer {
 
 async function pdf(html: string, destino: string): Promise<void> {
   const { chromium } = await import('playwright');
-  const navegador = await chromium.launch({ channel: 'chrome' }).catch(() => chromium.launch());
+  const navegador = await chromium.launch({ channel: 'chrome' }).catch(() => chromium.launch({ channel: 'msedge' })).catch(() => chromium.launch());
   try {
     const contexto = await navegador.newContext({ javaScriptEnabled: false });
     await contexto.route('**/*', (ruta) => ruta.abort());

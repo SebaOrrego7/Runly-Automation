@@ -147,6 +147,24 @@ document.getElementById('abrir-recorrido').addEventListener('click', () => {
   document.getElementById('menu').hidePopover();
   iniciarRecorrido();
 });
+const panelNavegador = document.getElementById('panel-navegador');
+function pintarNavegador({ disponible, elegido, instalados }) {
+  panelNavegador.hidden = !disponible;
+  panelNavegador.innerHTML = `<h3>Navegador de las pruebas</h3>
+    <div class="segmentado" role="group" aria-label="Navegador de las pruebas">${[['chrome', 'Chrome'], ['msedge', 'Edge']].map(([canal, nombre]) =>
+      `<button type="button" data-canal="${canal}" aria-pressed="${canal === elegido}"${instalados.includes(canal) ? '' : ' disabled title="No está instalado"'}>${nombre}</button>`).join('')}</div>`;
+}
+panelNavegador.addEventListener('click', async (evento) => {
+  const boton = evento.target.closest('[data-canal]');
+  if (!boton) return;
+  try {
+    pintarNavegador(await api('PUT', '/api/navegador', { canal: boton.dataset.canal }));
+    avisar(`Las pruebas se abrirán en ${boton.textContent}`);
+  } catch (error) {
+    avisar(error.message, 'falla');
+  }
+});
+document.getElementById('menu-boton').addEventListener('click', () => api('GET', '/api/navegador').then(pintarNavegador, () => undefined));
 const sinVentana = document.getElementById('sin-ventana');
 sinVentana.checked = localStorage.getItem('sinVentana') === 'true';
 sinVentana.addEventListener('change', () => localStorage.setItem('sinVentana', String(sinVentana.checked)));

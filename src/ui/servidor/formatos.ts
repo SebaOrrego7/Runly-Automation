@@ -1,9 +1,11 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { entradasZip } from '../../../plantilla/src/utilidades/xlsx';
+import { entradasZip, leerHojas } from '../../../plantilla/src/utilidades/xlsx';
 import { RAIZ } from './archivos';
 import { comandoClaude } from './asistente';
 import { llamarAClaude } from './claude';
+import { perfilExistente } from './existente';
+import { clavesDeFilas, clavesEnTexto, guardarClaves, ocultarClaves } from './secretos';
 import { ARCHIVO_CASOS, carpetaDelRequerimiento, type CasoExcel, excelDelRequerimiento, requerimientoDelNombre, textoDeHojas } from './planilla';
 import { type Enrutador, ErrorDeUsuario, leerCuerpo, responderJson } from './rutas';
 
@@ -97,6 +99,13 @@ ${lista}
 4. No modifiques nada más. Responde solo "listo".`;
 }
 
+export function copiaSinClaves(origen: string, texto: string, raiz: string = RAIZ): string {
+  const destino = path.join(path.dirname(origen), `${path.parse(origen).name}.texto.txt`);
+  guardarClaves(raiz, clavesEnTexto(texto), raiz === RAIZ && Boolean(perfilExistente()));
+  fs.writeFileSync(destino, ocultarClaves(raiz, texto), 'utf-8');
+  return destino;
+}
+
 async function extraerCasos(requerimiento: string, nombre: string, leer: string, comando: string[]) {
   const carpeta = carpetaDelRequerimiento(requerimiento);
   const destino = path.join(carpeta, ARCHIVO_CASOS);
@@ -135,11 +144,9 @@ export function registrarFormatos(enrutador: Enrutador): void {
     const nueva = !fs.existsSync(carpeta);
     fs.mkdirSync(carpeta, { recursive: true });
     fs.writeFileSync(path.join(carpeta, nombre), cuerpo);
-    let leer = path.join(carpeta, nombre);
-    if (extension === '.docx') {
-      leer = path.join(carpeta, `${path.parse(nombre).name}.texto.txt`);
-      fs.writeFileSync(leer, textoDeDocx(cuerpo), 'utf-8');
-    }
+    const original = path.join(carpeta, nombre);
+    const conImagen = ['.pdf', '.png', '.jpg', '.jpeg'].includes(extension);
+    const leer = conImagen ? original : copiaSinClaves(original, extension === '.docx' ? textoDeDocx(cuerpo) : cuerpo.toString('utf-8'));
     try {
       responderJson(res, 200, await extraerCasos(requerimiento, nombre, leer, comando));
     } catch (error) {
@@ -153,8 +160,8 @@ export function registrarFormatos(enrutador: Enrutador): void {
     if (!excel) throw new ErrorDeUsuario('No hay un Excel ni un CSV en este plan.', 404);
     const comando = comandoClaude();
     if (!comando) throw new ErrorDeUsuario('Para esto hace falta Claude y no está instalado en este equipo.', 409, { necesitaClaude: true });
-    const leer = path.join(path.dirname(excel), `${path.parse(excel).name}.texto.txt`);
-    fs.writeFileSync(leer, textoDeHojas(excel), 'utf-8');
+    guardarClaves(RAIZ, leerHojas(excel).flatMap((hoja) => clavesDeFilas(hoja.leerFilas())), Boolean(perfilExistente()));
+    const leer = copiaSinClaves(excel, textoDeHojas(excel));
     responderJson(res, 200, await extraerCasos(parametros.req, path.basename(excel), leer, comando));
   });
 }

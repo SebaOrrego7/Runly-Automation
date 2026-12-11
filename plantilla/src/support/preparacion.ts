@@ -3,7 +3,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { DIR_RESULTADOS_ALLURE, get } from '../config/config';
 import { registrarAmbiente } from '../evidencia/allureEvidencia';
-import { nombreDelCanal } from '../utilidades/navegador';
+import { nombreDelNavegador } from '../utilidades/navegador';
 
 const CARPETAS_DE_CADA_EJECUCION = [
   path.join('target', 'otros', 'evidencia'),
@@ -20,7 +20,7 @@ export default function preparacion(): void {
   }
   registrarAmbiente({
     'URL': get('app.url', ''),
-    'Navegador': nombreDelCanal() === 'chromium' ? 'Chromium' : 'Chrome',
+    'Navegador': nombreDelNavegador(),
     'Sistema': get('evidencia.sistema', ''),
     'Ejecutor': get('evidencia.ejecutor', ''),
     'Ciclo de prueba': get('evidencia.ciclo', ''),

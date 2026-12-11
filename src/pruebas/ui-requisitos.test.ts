@@ -9,7 +9,7 @@ test('un equipo completo no tiene nada pendiente', () => {
 });
 
 test('dice qué instalar y de dónde cuando falta algo', () => {
-  assert.match(loQueFalta({ ...equipo, existe: () => false })!, /Google Chrome.*google\.com\/chrome/);
+  assert.match(loQueFalta({ ...equipo, existe: () => false })!, /Google Chrome o Microsoft Edge.*google\.com\/chrome/);
   assert.match(loQueFalta({ ...equipo, node: '18.2.0' })!, /Node\.js 22.*18\.2\.0.*nodejs\.org/);
   assert.match(loQueFalta({ ...equipo, hayNpm: () => false })!, /npm/);
 });

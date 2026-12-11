@@ -3,7 +3,8 @@
 Extensión de Claude Code que automatiza pruebas a partir de un plan de pruebas. Subes el Excel, Claude escribe y
 corrige las pruebas, tú revisas los escenarios y la evidencia.
 
-Necesitas Node.js 22 o superior, Google Chrome y Claude Code.
+Necesitas Node.js 22 o superior, Google Chrome o Microsoft Edge, y Claude Code. El plugin pesa unos 3 MB; las
+dependencias de las pruebas se instalan en tu proyecto.
 
 
 ## Instalar
@@ -39,6 +40,8 @@ Si tu empresa bloquea PowerShell, los comandos `claude plugin …` se pueden esc
    el código (en un proyecto nuevo, hasta 6 casos juntos), cada prueba se ejecuta y, si falla, se corrige (hasta
    3 intentos). Si no puede seguir sin ti, te hace una pregunta corta con la captura.
 5. **Revisa la evidencia.** PDF con las capturas de cada paso y reporte Allure.
+
+Para usar Edge en un proyecto nuevo: **Ajustes → Navegador de las pruebas**. Si no hay Chrome, usa Edge solo.
 
 Mientras trabaja ves una oficina con su agente, el código que escribe con una nota al lado de cada línea, y lo que
 va gastando. Cada persona usa su propia cuenta de Claude.
@@ -78,9 +81,16 @@ Lo que Runly genera (resultados, capturas, estado) queda en `target/`, que se ig
 
 ## Tus datos
 
-Runly corre en tu equipo y solo atiende pedidos locales. Lo que automatiza con Claude (casos, documentos y código del
-proyecto) se envía con tu propia cuenta. Las claves de `*.local.properties` y `.env` no se le entregan. Usa Runly solo
-contra sistemas que tengas permiso de probar.
+Runly corre en tu equipo, solo atiende pedidos locales y no tiene un servidor propio que reciba tus datos.
+
+**Claves:** se quedan en tu equipo, en `config.local.properties` o `.env.local`, que git ignora. Claude recibe su
+nombre (`qa.clave`) y el navegador pone el valor. Si el Excel trae una columna "Clave" o un texto como
+`Clave: …`, Runly la guarda y la cambia por el nombre antes de enviar nada.
+
+**Lo demás sí viaja a Claude** con tu propia cuenta, igual que en la terminal: pasos de los casos, documentos, código
+del proyecto y lo que se ve en las pantallas que recorre. Una clave escrita en una frase sin ese formato, dentro de un
+PDF o una imagen, o en un archivo de datos que subas como documento, también la puede leer, y `/runly:terminal`
+(en el chat) lee tu Excel tal cual. Para estar seguro, déjala en `config.local.properties`. Usa Runly solo contra sistemas que tengas permiso de probar.
 
 
 ## Autoría y licencia
@@ -88,4 +98,4 @@ contra sistemas que tengas permiso de probar.
 © 2026 Sebastián Orrego. Gratis para usar; no se puede copiar, modificar ni redistribuir sin permiso (ver `LICENSE`).
 Componentes de terceros en `AVISOS-DE-TERCEROS.md`.
 
-Para desarrollar: `npm install`, `npm run pruebas-base` (pruebas) y `npm run tsc` (tipos).
+Para desarrollar: `npm run preparar`, `npm run pruebas-base` (pruebas) y `npm run tsc` (tipos).

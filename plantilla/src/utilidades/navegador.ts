@@ -12,8 +12,29 @@ export type ModoEnVivo = 'sin-ventana' | 'escondida';
 const FUERA_DE_PANTALLA = ['--window-position=-32000,-32000', '--window-size=1920,1080'];
 export const ARCHIVO_EN_VIVO = path.resolve('target', 'ui', 'vivo.jpg');
 
+const INSTALACIONES = {
+  chrome: { windows: ['Google', 'Chrome', 'Application', 'chrome.exe'], mac: 'Google Chrome.app', linux: '/opt/google/chrome/chrome' },
+  msedge: { windows: ['Microsoft', 'Edge', 'Application', 'msedge.exe'], mac: 'Microsoft Edge.app', linux: '/opt/microsoft/msedge/msedge' },
+};
+
+export function navegadorInstalado(canal: keyof typeof INSTALACIONES, plataforma: NodeJS.Platform = process.platform, entorno: NodeJS.ProcessEnv = process.env, existe: (ruta: string) => boolean = fs.existsSync): boolean {
+  const { windows, mac, linux } = INSTALACIONES[canal];
+  if (plataforma === 'darwin') return [`/Applications/${mac}`, path.join(entorno.HOME ?? '', 'Applications', mac)].some(existe);
+  if (plataforma !== 'win32') return existe(linux);
+  return [entorno.ProgramFiles, entorno['ProgramFiles(x86)'], entorno.LOCALAPPDATA].some((base) => Boolean(base) && existe(path.join(base!, ...windows)));
+}
+
+export function canalElegido(preferido: string, hay: (canal: keyof typeof INSTALACIONES) => boolean = navegadorInstalado): string {
+  return preferido === 'chrome' && !hay('chrome') && hay('msedge') ? 'msedge' : preferido;
+}
+
 export function nombreDelCanal(): string {
-  return get('navegador.canal', 'chrome');
+  return canalElegido(get('navegador.canal', 'chrome'));
+}
+
+export function nombreDelNavegador(): string {
+  const canal = nombreDelCanal();
+  return canal === 'chromium' ? 'Chromium' : canal === 'msedge' ? 'Edge' : 'Chrome';
 }
 
 export function ejecutaSinVentana(): boolean {

@@ -1,5 +1,6 @@
 import { excelDelRequerimiento, textoDeHojas } from './planilla';
-import { agregarClavesNuevas, carpetaPrivada, clavesEnElCodigo, escribirSecretos, esPrivado, instruccionDeAcceso } from './secretos';
+import { leerHojas } from '../../../plantilla/src/utilidades/xlsx';
+import { agregarClavesNuevas, carpetaPrivada, clavesDeFilas, clavesEnElCodigo, clavesEnTexto, escribirSecretos, esPrivado, guardarClaves, instruccionDeAcceso, ocultarClaves } from './secretos';
 import { entornoEnVivo } from './mcp';
 import { guardarEdicion, leerParaEditar } from './editor';
 import { mapaDeLaBase } from './mapa';
@@ -13,7 +14,7 @@ import { RAIZ, resolverRutaSegura } from './archivos';
 import { explicarFalloDeCarga } from '../../../plantilla/src/utilidades/conexion';
 import { EN_VIVO, type ModoEnVivo } from '../../../plantilla/src/utilidades/navegador';
 import { comandoClaude } from './asistente';
-import { listarDocumentos, prepararDocumentos } from './documentos';
+import { carpetaDeDocumentos, listarDocumentos, prepararDocumentos } from './documentos';
 import { escenariosEnDisco } from './escenarios';
 import { cargarCatalogo } from './catalogo';
 import { anotarResultado, capturaDelFallo, creados, carpetaDelReporte, instruccionExistente, lineaDePrueba, perfilExistente, separarPropios, sinPruebas } from './existente';
@@ -319,12 +320,41 @@ function documentosDelRequerimiento(requerimiento: string): string[] {
   prepararDocumentos(requerimiento);
   const documentos = listarDocumentos(requerimiento);
   if (documentos.length === 0) return [];
+  for (const ruta of textosDerivados(requerimiento)) {
+    const texto = fs.readFileSync(ruta, 'utf-8');
+    const limpio = ocultarClaves(RAIZ, texto);
+    if (limpio !== texto) fs.writeFileSync(ruta, limpio, 'utf-8');
+  }
   const lista = documentos.slice(0, 60).map((nombre) => `- ${nombre}`).join('\n');
   const resto = documentos.length > 60 ? `\n… y ${documentos.length - 60} más` : '';
   return [`Documentos del requerimiento en planillas/${requerimiento}/documentos/ (requerimiento, archivos de carga y más). Cada Word o Excel tiene al lado un .txt con su contenido: búscalo con Grep y léelo; no abras archivos de datos grandes. Si un paso pide subir o usar un archivo, o falta información, búscalo ahí antes de preguntar. Esa carpeta no se sube al repositorio: si la prueba usa un archivo de ahí, cópialo ${perfilExistente() ? 'donde el proyecto guarda sus datos de prueba' : `a src/resources/archivos/${requerimiento}/`} y úsalo desde esa ruta.\n${lista}${resto}`];
 }
 
+function textosDerivados(requerimiento: string): string[] {
+  const documentos = new Set(listarDocumentos(requerimiento));
+  return [...documentos].filter((nombre) => nombre.endsWith('.txt') && documentos.has(nombre.slice(0, -4)))
+    .map((nombre) => path.join(carpetaDeDocumentos(requerimiento), nombre));
+}
+
+function proteger(textos: string[], hojas: string[] = []): void {
+  const nuevas = guardarClaves(RAIZ, [...textos.flatMap(clavesEnTexto), ...hojas], Boolean(perfilExistente()));
+  if (!nuevas) return;
+  if (acceso) acceso = escribirSecretos(RAIZ);
+  contar(nuevas === 1 ? 'Guardé una clave solo en tu equipo: Claude ve su nombre' : `Guardé ${nuevas} claves solo en tu equipo: Claude ve sus nombres`);
+}
+
+function protegerPlan(requerimiento: string, casos: DatosCaso[], arreglo?: string): void {
+  prepararDocumentos(requerimiento);
+  const excel = excelDelRequerimiento(requerimiento);
+  const documentos = textosDerivados(requerimiento).map((ruta) => fs.readFileSync(ruta, 'utf-8'));
+  proteger(
+    [...(excel ? [textoDeHojas(excel)] : []), ...casos.flatMap((caso) => [caso.pasos, caso.esperado, caso.datos ?? '']), ...Object.values(leerPistas(requerimiento)), arreglo ?? '', ...documentos],
+    excel ? leerHojas(excel).flatMap((hoja) => clavesDeFilas(hoja.leerFilas())) : [],
+  );
+}
+
 function notasPendientes(): string[] {
+  proteger(notas);
   const pendientes = notas.map((nota) => `Indicación del usuario: ${nota}`);
   notas = [];
   return pendientes;
@@ -355,7 +385,7 @@ function planEnTexto(requerimiento: string): string {
   const excel = excelDelRequerimiento(requerimiento);
   if (!excel) return '';
   const destino = path.join(carpetaPrivada(RAIZ, 'plan'), `${requerimiento}.txt`);
-  fs.writeFileSync(destino, textoDeHojas(excel), 'utf-8');
+  fs.writeFileSync(destino, ocultarClaves(RAIZ, textoDeHojas(excel)), 'utf-8');
   return path.relative(RAIZ, destino).replace(/\\/g, '/');
 }
 
@@ -458,7 +488,7 @@ function correr(comando: string[], argumentos: string[], entrada: string, caso: 
       if (codigo !== 0 && !respuesta.error) respuesta.error = errores.trim() || `El asistente terminó con código ${codigo}.`;
       resolver(respuesta);
     });
-    proceso.stdin?.end(entrada);
+    proceso.stdin?.end(ocultarClaves(RAIZ, entrada));
   });
 }
 
@@ -578,7 +608,7 @@ function argumentosDeClaude(modelo: string): string[] {
   return ['-p', '--output-format', 'stream-json', '--verbose', '--model', modelo, '--permission-mode', 'acceptEdits',
     '--setting-sources', 'project', '--disable-slash-commands', '--system-prompt', instruccionDeSistema(),
     '--tools', HERRAMIENTAS.join(','), '--allowedTools', [...HERRAMIENTAS, 'mcp__runly'].join(','),
-    '--disallowedTools', [...SECRETOS, ...PROTEGIDOS, 'Yield'].join(','),
+    '--disallowedTools', [...SECRETOS, ...PROTEGIDOS, ...['csv', 'txt', 'md', 'json', 'html'].map((tipo) => `Read(planillas/*/*.${tipo})`), 'Yield'].join(','),
     '--strict-mcp-config', '--mcp-config', configuracionExplorador(puntoEnVivo, acceso?.ruta)];
 }
 
@@ -758,7 +788,7 @@ function rutaDelEscenario(datos: ReturnType<typeof casosConEstado>['casos'][numb
   const destino = resolverRutaSegura(ruta);
   if (!fs.existsSync(destino)) {
     fs.mkdirSync(path.dirname(destino), { recursive: true });
-    fs.writeFileSync(destino, texto, 'utf-8');
+    fs.writeFileSync(destino, ocultarClaves(RAIZ, texto), 'utf-8');
   }
   return ruta;
 }
@@ -824,6 +854,8 @@ export async function automatizar(opciones: Opciones): Promise<Automatizacion> {
   limpiarEnVivo();
   modoVivo = 'sin-ventana';
   if (!opciones.comandoAsistente && !opciones.comandoPruebas) await reparar('', RAIZ, contar);
+  acceso = null;
+  protegerPlan(opciones.requerimiento, elegidos, opciones.arreglo);
   acceso = escribirSecretos(RAIZ);
   const vivo = { navegador: opciones.comandoAsistente ? null : await prepararNavegador() };
   try {
@@ -945,6 +977,7 @@ async function recorrer(opciones: Opciones, elegidos: ReturnType<typeof casosCon
         guardar();
         continue;
       }
+      proteger([respondida.texto]);
       const motivo = await trabajarCaso(caso, `Respuesta del usuario a tu pregunta "${pregunta}": ${respondida.texto}\n\nSigue con el caso ${caso.id}.`, opciones, comando);
       if (motivo) pausarPor(motivo, caso, cola, probarPrimero);
       continue;

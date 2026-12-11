@@ -1,6 +1,9 @@
 # Node
 node_modules/
 
+# Con este archivo en el repositorio, Claude Code instala las dependencias de desarrollo junto al plugin
+package-lock.json
+
 # Resultados de ejecución (reportes, PDF, trazas)
 target/
 test-results/

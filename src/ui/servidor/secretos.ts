@@ -5,6 +5,12 @@ const OMITIDAS = new Set(['node_modules', '.git', 'target', 'dist', 'test-result
 const CON_SECRETOS = /\.local\.properties$|^\.env(\..+)?$/;
 const LOCAL = ['src', 'resources', 'config.local.properties'];
 const NUEVAS = ['target', 'runly', 'claves-nuevas.properties'];
+const NO_SON_ACCESO = new Set(['navegador.canal']);
+const NOMBRA_CLAVE = /(?:clave|contraseña|password)\b[^:=\n]{0,20}?(?:[:=]|\bes\b)[ \t]*(\S+)/gi;
+const DE_RECHAZO = /equivocad|incorrect|err[oó]ne|inv[aá]lid|\bmala\b/i;
+const TERMINA_AHI = /^[ \t]*($|[\r\n\t;|])/;
+const COLUMNA_CLAVE = /^(clave|contraseña|password)s?( de acceso| de ingreso| usuario)?$/i;
+const NO_ES_CLAVE = /^(in)?(correct|v[aá]lid)[ao]s?$|^(err[oó]ne|equivocad|vac[ií])[ao]s?$|^(cualquiera|ninguna|usuario|clave|contraseña|password)$/i;
 
 function pares(texto: string): Array<[string, string]> {
   return [...texto.matchAll(/^[ \t]*([A-Za-z_][\w.-]*)[ \t]*=[ \t]*(.*?)[ \t]*\r?$/gm)].map(([, clave, valor]) => [clave, valor]);
@@ -31,7 +37,7 @@ function guardadas(raiz: string): Map<string, string> {
   for (const archivo of archivos(raiz)) {
     for (const [clave, valor] of pares(fs.readFileSync(archivo, 'utf-8'))) {
       const limpio = valor.replace(/^(["'])(.*)\1$/, '$2');
-      if (limpio.length >= 4 && !claves.has(clave)) claves.set(clave, limpio);
+      if (limpio.length >= 4 && !NO_SON_ACCESO.has(clave) && !claves.has(clave)) claves.set(clave, limpio);
     }
   }
   return claves;
@@ -83,6 +89,65 @@ export function ocultarDeGit(raiz: string): void {
 }
 
 export const ES_SECRETO = /clave|contrase|password|passwd|secret|token/i;
+
+const limpiarValor = (valor: string): string => valor.replace(/[.,;|)]+$/, '').replace(/^(["'`])(.*)\1$/, '$2');
+const pareceClave = (valor: string): boolean => valor.length >= 4 && valor.length <= 64 && !/\s/.test(valor) && !NO_ES_CLAVE.test(valor);
+const conSignos = (valor: string): boolean => /[^\p{L}]/u.test(valor);
+
+export function clavesEnTexto(texto: string): string[] {
+  return [...new Set([...texto.matchAll(NOMBRA_CLAVE)].flatMap((hallada) => {
+    const [todo, crudo] = hallada;
+    const valor = limpiarValor(crudo);
+    const sola = /[;|]$/.test(crudo) || TERMINA_AHI.test(texto.slice(hallada.index + todo.length));
+    const aProposito = DE_RECHAZO.test(todo.slice(0, -crudo.length));
+    return !aProposito && pareceClave(valor) && (conSignos(valor) || sola) ? [valor] : [];
+  }))];
+}
+
+export function clavesDeFilas(filas: Array<{ celdas: Array<[string, string]> }>): string[] {
+  const columnas = new Set<string>();
+  const halladas = new Set<string>();
+  for (const { celdas } of filas) {
+    const titulos = celdas.filter(([, valor]) => COLUMNA_CLAVE.test(valor.trim()));
+    for (const [columna, valor] of celdas) if (columnas.has(columna) && pareceClave(valor)) halladas.add(valor);
+    for (const [columna] of titulos) {
+      columnas.add(columna);
+      const siguiente = celdas[celdas.findIndex(([otra]) => otra === columna) + 1]?.[1];
+      if (siguiente && pareceClave(siguiente) && conSignos(siguiente)) halladas.add(siguiente);
+    }
+  }
+  return [...halladas];
+}
+
+export function guardarClaves(raiz: string, valores: string[], existente = false): number {
+  const sabidas = guardadas(raiz);
+  const conocidos = new Set([...sabidas].filter(([nombre]) => ES_SECRETO.test(nombre)).map(([, valor]) => valor));
+  const nuevas = new Map<string, string>();
+  const nombreLibre = (): string => {
+    for (let numero = 1; ; numero++) {
+      const nombre = existente ? `QA_CLAVE${numero === 1 ? '' : `_${numero}`}` : `qa.clave${numero === 1 ? '' : numero}`;
+      if (!sabidas.has(nombre) && !nuevas.has(nombre)) return nombre;
+    }
+  };
+  for (const valor of new Set(valores)) if (!conocidos.has(valor)) nuevas.set(nombreLibre(), valor);
+  if (nuevas.size === 0) return 0;
+  if (existente) guardarEnEntorno(raiz, nuevas);
+  else {
+    ignorarEnGit(raiz, LOCAL.join('/'));
+    const destino = path.join(raiz, ...LOCAL);
+    const actual = fs.existsSync(destino) ? fs.readFileSync(destino, 'utf-8') : '';
+    fs.mkdirSync(path.dirname(destino), { recursive: true });
+    fs.writeFileSync(destino, `${actual}${actual && !actual.endsWith('\n') ? '\n' : ''}${[...nuevas].map(([nombre, valor]) => `${nombre}=${valor}\n`).join('')}`);
+  }
+  return nuevas.size;
+}
+
+export function ocultarClaves(raiz: string, texto: string): string {
+  return [...guardadas(raiz)]
+    .filter(([nombre]) => ES_SECRETO.test(nombre))
+    .sort(([, uno], [, otro]) => otro.length - uno.length)
+    .reduce((limpio, [nombre, valor]) => limpio.replace(new RegExp(`(?<![\\p{L}\\p{N}])${valor.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'gu'), () => nombre), texto);
+}
 
 function entreComillas(valor: string): string {
   const comilla = ["'", '"', '`'].find((otra) => !valor.includes(otra)) ?? "'";

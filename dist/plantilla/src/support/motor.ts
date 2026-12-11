@@ -5,7 +5,7 @@ import { directorioEvidencia, guardarEvidencia } from '../evidencia/evidenciaEsc
 import { PdfReportManager } from '../evidencia/pdfReportManager';
 import { nombreDelEscenario, rutaDelFeature } from '../evidencia/rutaFeature';
 import { explicarFalloDeCarga } from '../utilidades/conexion';
-import { EN_VIVO, guardarCuadro, nombreDelCanal, transmitir } from '../utilidades/navegador';
+import { EN_VIVO, guardarCuadro, nombreDelNavegador, transmitir } from '../utilidades/navegador';
 
 const TAGS_QUE_SE_OMITEN = ['@NoAutomatizable', '@DefectoConocido'];
 
@@ -45,7 +45,7 @@ export const test = base.extend<FixturesDelMotor>({
 
   pdfReport: [async ({ omitirEscenario, page, browser }, use, testInfo) => {
     void omitirEscenario;
-    const navegador = `${nombreDelCanal() === 'chromium' ? 'Chromium' : 'Chrome'} ${browser.version()}`;
+    const navegador = `${nombreDelNavegador()} ${browser.version()}`;
     const rutaFeature = rutaDelFeature(testInfo.file);
     const pdfReport = new PdfReportManager(page, navegador, rutaFeature, nombreDelEscenario(testInfo));
     const detenerTransmision = process.env[EN_VIVO] ? await transmitir(page, guardarCuadro) : null;

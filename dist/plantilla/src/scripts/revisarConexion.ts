@@ -25,6 +25,6 @@ async function principal(): Promise<void> {
 }
 
 principal().catch((error) => {
-  console.error(`No se pudo abrir el navegador. Revisa que Google Chrome esté instalado.\n${error}`);
+  console.error(`No se pudo abrir el navegador. Revisa que Google Chrome o Microsoft Edge estén instalados.\n${error}`);
   process.exitCode = 1;
 });

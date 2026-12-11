@@ -1003,6 +1003,9 @@ html { transition: background-color 250ms ease; }
   transition: background-color var(--dur-micro), color var(--dur-micro);
 }
 .segmentado button svg { inline-size: 18px; block-size: 18px; }
+.segmentado button:disabled { opacity: .45; cursor: not-allowed; }
+.panel-navegador { padding: 4px 8px 8px; }
+.panel-navegador h3 { margin: 0 0 8px; font-size: var(--texto-chico); font-weight: 500; color: var(--texto-suave); }
 .segmentado button[aria-pressed="true"] { background: var(--superficie-alta); color: var(--texto-fuerte); box-shadow: 0 0 0 1px var(--borde-fuerte); }
 .muestras { display: flex; flex-wrap: wrap; gap: 10px; }
 .muestra {

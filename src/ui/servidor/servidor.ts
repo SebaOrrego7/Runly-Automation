@@ -11,6 +11,7 @@ import { avisos, ejecucionEnCurso, pestanasAbiertas, registrarEjecucion } from '
 import { registrarAprender } from './aprender';
 import { registrarMonedas } from './monedas';
 import { registrarReglas } from './reglas';
+import { registrarNavegadorElegido } from './navegadorElegido';
 import { registrarDocumentacion } from './documentacion';
 import { cancelarAcceso, registrarAsistente } from './asistente';
 import { registrarAyudante } from './ayudante';
@@ -148,6 +149,7 @@ function crearEnrutador(): Enrutador {
   registrarAprender(enrutador);
   registrarMonedas(enrutador);
   registrarReglas(enrutador);
+  registrarNavegadorElegido(enrutador);
   registrarDocumentacion(enrutador);
   registrarAyudante(enrutador);
   return enrutador;
