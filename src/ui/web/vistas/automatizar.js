@@ -234,7 +234,6 @@ export async function vistaAutomatizar(contenedor, requerimiento, parametros = n
           ${AGENTES.slice(0, 3).map((agente) => `<button type="button" role="tab" class="pestana-codigo" data-capa="${agente.id}" aria-selected="false">${icono(agente.icono)}${agente.nombre}</button>`).join('')}
           <span class="archivo-vivo" id="archivo-vivo"></span>
           <button type="button" class="boton boton-editar" id="editar-codigo" hidden>${icono('pencil')}Editar</button>
-          <span class="etiqueta-aprendiendo">${icono('graduation-cap')}Aprendiendo</span>
         </div>
         <div class="codigo-vivo" id="codigo-vivo"><div class="codigo-vacio" id="caso-en-espera">El código aparece aquí en cuanto Claude lo escriba.</div></div>
         ${panelAprender()}

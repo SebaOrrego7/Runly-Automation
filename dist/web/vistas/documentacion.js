@@ -1,6 +1,7 @@
 import { api, avisar, conCarga, esc, rutaArchivo } from '../api.js';
 import { icono, pintarIconos } from '../iconos.js';
-import { esExistente } from '../proyecto.js';
+import { crearOficina } from '../oficina.js';
+import { esExistente, proyecto } from '../proyecto.js';
 
 const SALIDAS = [
   ['pdf', 'PDF', 'file-text', 'Para enviar o firmar'],
@@ -28,6 +29,7 @@ export async function vistaDocumentacion(contenedor, requerimiento) {
       <div><h1>Documentación</h1><p class="texto-suave">${esc(datos.titulo || requerimiento)}</p></div>
       <p class="doc-cifras"><span class="ok">Aprobados: ${contar('Aprobado')}</span><span class="falla">Fallidos: ${contar('Falló')}</span><span>Sin ejecutar: ${contar('Sin ejecutar')}</span></p>
     </header>
+    <section class="doc-oficina" aria-label="Runly trabajando"><div class="equipo" id="oficina-doc"></div></section>
     <section aria-labelledby="titulo-formato">
       <h2 id="titulo-formato">Con qué formato</h2>
       <div class="doc-formatos" id="doc-formatos"></div>
@@ -50,6 +52,9 @@ export async function vistaDocumentacion(contenedor, requerimiento) {
         ${caso.reporte ? `<a href="${rutaArchivo(caso.reporte)}" target="_blank" rel="noopener">Reporte</a>` : ''}</li>`).join('')}</ul>` : ''}
     </section>
   </div>`;
+
+  const oficina = crearOficina(contenedor.querySelector('#oficina-doc'), { clave: `runly-monedas:${proyecto()?.nombre ?? ''}`, alTocar: () => null });
+  oficina.mover('leyendo', conReporte.length ? 'Tus documentos están listos para bajar.' : 'Ejecuta un caso y aquí armo tus documentos.', `[Documentos] ${requerimiento}`);
 
   const pintarFormatos = () => {
     contenedor.querySelector('#doc-formatos').innerHTML = `
@@ -103,6 +108,7 @@ export async function vistaDocumentacion(contenedor, requerimiento) {
       pintarFormatos();
     }
     if (salida) {
+      oficina.mover('escribiendo', `Armando tu ${salida.dataset.salida.toUpperCase()}…`, `[Armando] ${requerimiento}`);
       await conCarga(salida, 'Armando…', async () => {
         try {
           const { ruta: documento } = await api('POST', ruta, { salida: salida.dataset.salida, propio });
@@ -111,12 +117,14 @@ export async function vistaDocumentacion(contenedor, requerimiento) {
           enlace.download = documento.endsWith('Reporte-Allure.html') ? `${requerimiento}-reporte-allure.html` : documento.split('/').pop();
           enlace.click();
           avisar(`Descargado. También quedó en ${documento}`, 'ok');
+          oficina.mover('listo', '¡Listo! Ya lo descargaste.', `[Listo] ${requerimiento}`);
         } catch (error) {
           avisar(error.message, 'falla');
+          oficina.mover('esperando', 'No pude armarlo. Revisa el aviso.', `[Error] ${requerimiento}`);
         }
       });
       pintarIconos(salida);
     }
   });
-  return null;
+  return () => oficina.destruir();
 }

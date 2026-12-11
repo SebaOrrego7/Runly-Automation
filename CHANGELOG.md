@@ -1,5 +1,12 @@
 # Cambios
 
+## v0.2.30
+
+- Crear: el chat pasa a una tarjeta "Habla con Claude" arriba de la columna derecha, que ahora es más ancha; se quita la etiqueta "Aprendiendo" y el texto "Gasta tokens".
+- Ejecutar: casillas redondas con visto y filtros en forma de píldora.
+- Documentación: la oficina animada reacciona al armar y descargar documentos.
+- Más movimiento: las vistas entran con un deslizamiento suave y las tarjetas de Documentación responden al cursor.
+
 ## v0.2.29
 
 - La animación grande ya no sale cortada.

@@ -217,8 +217,8 @@ export async function crearPlan(requerimiento, parametros) {
     const cambiando = !enCurso && caso && editando === caso.id;
     modo.querySelector('span').textContent = enCurso ? 'Le hablas a Claude mientras trabaja.'
       : !caso ? ''
-        : cambiando ? `Claude cambiará ${caso.id}. Gasta tokens.`
-          : porArreglar(caso) ? `Claude arreglará ${caso.id}. Gasta tokens.`
+        : cambiando ? `Claude cambiará ${caso.id}.`
+          : porArreglar(caso) ? `Claude arreglará ${caso.id}.`
             : `Pista: se guarda y Claude la lee al crear ${caso.id}.`;
     modo.querySelector('button').hidden = !cambiando;
   }
@@ -327,7 +327,7 @@ export async function crearPlan(requerimiento, parametros) {
     }, true);
     seccion.querySelector('#cola-casos').outerHTML = '<ul class="casos-existentes" id="lista-casos" aria-label="Casos"></ul>';
     seccion.querySelector('.bitacora-auto').open = false;
-    seccion.querySelector('#controles-auto').insertAdjacentHTML('beforebegin', '<p class="modo-chat" id="modo-chat"><span role="status"></span><button type="button" class="enlace-boton" hidden>Cancelar</button></p>');
+    seccion.querySelector('#controles-auto').insertAdjacentHTML('afterbegin', `<p class="modo-chat" id="modo-chat"><strong class="titulo-chat">${icono('sparkles')}Habla con Claude</strong><span role="status"></span><button type="button" class="enlace-boton" hidden>Cancelar</button></p>`);
     seccion.querySelector('#modo-chat button').addEventListener('click', dejarDeEditar);
     seccion.querySelector('.vista-mini').insertAdjacentHTML('beforeend', '<p class="mini-quieto">El navegador de Claude aparece aquí cuando crees un caso.</p>');
     seccion.addEventListener('keydown', (evento) => {
