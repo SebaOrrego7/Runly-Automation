@@ -67,12 +67,15 @@ function detalle(caso, requerimiento, corriendo, ocupado, motivo) {
   const enlaceReq = encodeURIComponent(requerimiento);
   const aMano = esExistente()
     ? `#/armar/${enlaceReq}/${encodeURIComponent(caso.id)}`
-    : `#/req/${enlaceReq}/editor?${conPrueba ? `ruta=${encodeURIComponent(archivos[0])}` : `caso=${encodeURIComponent(caso.id)}`}`;
+    : `#/req/${enlaceReq}/editor?${conPrueba ? `ruta=${encodeURIComponent(archivos[0])}&volver=${encodeURIComponent(caso.id)}` : `caso=${encodeURIComponent(caso.id)}`}`;
   return `<div class="etiquetas-caso"><span class="codigo-caso">${esc(caso.id)}</span><span class="pastilla ${clase}">${icono(nombreIcono)}${corriendo === caso.id ? 'Ejecutando…' : texto}</span></div>
     <h2>${esc(caso.nombre || 'Sin nombre')}</h2>
     <div class="barra">
       <button class="boton boton-primario" type="button" id="con-claude" ${ocupado ? 'disabled title="Claude está trabajando"' : ''}>${icono('sparkles')}${['pasó', 'falló'].includes(caso.estado) ? 'Crear de nuevo' : 'Crear'}</button>
-      <a class="boton" href="${aMano}">${icono('pencil')}${esExistente() ? 'A mano' : 'Editar'}</a>
+      ${conPrueba ? `<details class="menu-editar"><summary class="boton">${icono('pencil')}Editar</summary>
+        <div><a class="boton" href="${aMano}">${icono('pencil')}A mano</a>
+        <button class="boton" type="button" id="editar-con-claude" ${ocupado ? 'disabled title="Claude está trabajando"' : ''}>${icono('sparkles')}Con Claude</button></div></details>`
+        : `<a class="boton" href="${aMano}">${icono('pencil')}A mano</a>`}
       ${esExistente() && conPrueba ? `<button class="boton" type="button" id="correr" ${corriendo ? 'disabled' : ''}>${icono('play')}Ejecutar</button>` : ''}
       ${corriendo ? `<button class="boton boton-peligro" type="button" id="detener">${icono('square')}Detener</button>` : ''}
     </div>
@@ -97,6 +100,7 @@ export async function crearPlan(requerimiento, parametros) {
   let firmaDetalle = '';
   let firmaEstados = '';
   let aMedias = {};
+  let editando = '';
 
   async function revisarMedias() {
     aMedias = await buscarAMedias(requerimiento, casos.filter((caso) => caso.estado !== 'pasó').map((caso) => caso.id)).catch(() => ({}));
@@ -156,7 +160,16 @@ export async function crearPlan(requerimiento, parametros) {
     }
   }
 
-  const porArreglar = (caso) => !esExistente() && conClaude() && caso?.estado === 'falló';
+  const porArreglar = (caso) => Boolean(caso) && conClaude() && (editando === caso.id || (!esExistente() && caso.estado === 'falló'));
+
+  async function editarConClaude() {
+    if (!conClaude()) await elegirAsistente();
+    if (!conClaude()) return;
+    editando = elegido;
+    pintar();
+    seccion.querySelector('.menu-editar')?.removeAttribute('open');
+    seccion.querySelector('#nota-auto input').focus();
+  }
 
   async function decir(formulario) {
     const entrada = formulario.elements.texto;
@@ -175,6 +188,7 @@ export async function crearPlan(requerimiento, parametros) {
       }
     }
     entrada.value = '';
+    editando = '';
     pintar();
   }
 
@@ -220,10 +234,9 @@ export async function crearPlan(requerimiento, parametros) {
     seccion.querySelector('#controles-auto').hidden = false;
     seccion.querySelector('#pausar-auto').hidden = !enCurso;
     seccion.querySelector('#detener-auto').hidden = !enCurso;
-    seccion.querySelector('#nota-auto input').placeholder = enCurso ? 'Dile algo a Claude…' : porArreglar(caso) ? `Cómo arreglar ${caso.id}…` : `Pista para ${caso?.id ?? 'el caso'}…`;
+    seccion.querySelector('#nota-auto input').placeholder = enCurso ? 'Dile algo a Claude…' : porArreglar(caso) ? (caso.id === editando ? `Qué cambiar en ${caso.id}…` : `Cómo arreglar ${caso.id}…`) : `Pista para ${caso?.id ?? 'el caso'}…`;
     seccion.querySelector('.consumo-auto').hidden = !enCurso && !automatizacion.tokens;
     seccion.querySelector('.panel-archivos').hidden = !automatizacion.archivos?.length;
-    seccion.querySelector('.bitacora-auto').hidden = !automatizacion.casos.length;
     pintarIconos(seccion);
   }
 
@@ -232,7 +245,7 @@ export async function crearPlan(requerimiento, parametros) {
     enlace = nuevoEnlace;
     seccion.classList.add('crear');
     seccion.querySelector('.zona-navegador').append(seccion.querySelector('#oficina-auto'));
-    seccion.querySelector('.zona-codigo').append(seccion.querySelector('.consumo-auto'));
+    seccion.querySelector('.bitacora-auto').hidden = true;
     seccion.querySelector('.panel-codigo .pestanas-codigo').after(seccion.querySelector('.panel-archivos'));
     const detallePlan = Object.assign(document.createElement('div'), { id: 'detalle-plan', className: 'tarjeta panel-detalle' });
     detallePlan.setAttribute('aria-label', 'Caso elegido');
@@ -250,6 +263,7 @@ export async function crearPlan(requerimiento, parametros) {
       <button class="boton boton-primario" type="button" id="automatizar-pendientes"></button>
       <a class="boton" href="/api/requerimientos/${encodeURIComponent(requerimiento)}/resultados.csv" download>${icono('download')}Resultados</a>
     </div>`);
+    seccion.querySelector('#acciones-plan').after(seccion.querySelector('.consumo-auto'));
 
     seccion.querySelector('#lista-casos').addEventListener('click', async (evento) => {
       const basura = evento.target.closest('[data-borrar-medias]');
@@ -264,6 +278,7 @@ export async function crearPlan(requerimiento, parametros) {
       const fila = evento.target.closest('[data-caso]');
       if (!fila) return;
       elegido = fila.dataset.caso;
+      editando = '';
       siguiendo = actual()?.id === elegido;
       history.replaceState(null, '', `${base}${encodeURIComponent(requerimiento)}?caso=${encodeURIComponent(elegido)}`);
       pintar();
@@ -273,6 +288,7 @@ export async function crearPlan(requerimiento, parametros) {
       if (boton?.id === 'correr') void correr();
       else if (boton?.id === 'detener') api('POST', esExistente() ? '/api/ayudante/detener' : '/api/detener', {});
       else if (boton?.id === 'con-claude') void automatizar(boton, elegido);
+      else if (boton?.id === 'editar-con-claude') void editarConClaude();
     });
     const lanzar = seccion.querySelector('#automatizar-pendientes');
     lanzar.addEventListener('click', () => automatizar(lanzar));

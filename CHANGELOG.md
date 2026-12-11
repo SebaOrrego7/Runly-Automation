@@ -1,5 +1,11 @@
 # Cambios
 
+## v0.2.23
+
+- Editar un caso pregunta cómo: a mano, o con Claude escribiendo en el chat qué cambiar.
+- El editor tiene "Volver a Crear".
+- En Crear, el gasto queda alineado en la columna derecha, en el lugar de la bitácora.
+
 ## v0.2.22
 
 - Crear solo crea: una vista con navegador y animación a la izquierda, código al medio y chat y casos a la derecha. Sin pestaña del caso ni botón Ejecutar.

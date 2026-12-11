@@ -309,10 +309,10 @@ function instruccion(casos: CasoPedido[], modulo: string, requerimiento: string)
 function instruccionDeArreglo(caso: DatosCaso & { escenarios: Array<{ rutaFeature: string; error?: string }> }, requerimiento: string, arreglo: string): string[] {
   const escenario = caso.escenarios.find((item) => item.error) ?? caso.escenarios[0];
   return [
-    `La prueba del caso ${caso.id} del requerimiento ${requerimiento} (${caso.nombre}) falló al ejecutarla${escenario ? `. Escenario: ${escenario.rutaFeature}` : ''}.`,
+    `La prueba del caso ${caso.id} del requerimiento ${requerimiento} (${caso.nombre}) ${(caso as { estado?: string }).estado === 'falló' || escenario?.error ? 'falló al ejecutarla' : 'ya existe y el usuario quiere cambiarla'}${escenario ? `. Escenario: ${escenario.rutaFeature}` : ''}.`,
     ...(escenario?.error ? [`Error:\n${escenario.error.slice(0, 2000)}`] : []),
     `Caso del Excel. Pasos:\n${caso.pasos || '(sin pasos)'}\nResultado esperado:\n${caso.esperado || '(sin resultado)'}${caso.datos ? `\nDatos de entrada (úsalos, no los preguntes):\n${caso.datos}` : ''}`,
-    `El usuario te pide para arreglarlo: ${arreglo}`,
+    `El usuario te pide: ${arreglo}`,
     'Hazlo. Si es algo del sistema (borrar o cambiar datos, dejar la pantalla lista), busca cómo se hace en los documentos del requerimiento y hazlo tú en el sistema con la herramienta recorrer, tocando solo lo que pide. La URL está en app.url de src/resources/config.properties. Si el problema volvería a pasar en la próxima ejecución, deja además que la prueba lo resuelva sola. Si es del código, corrígelo. No ejecutes las pruebas: las ejecuta Runly. Termina con una línea corta de lo que hiciste.',
   ];
 }

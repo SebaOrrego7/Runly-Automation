@@ -1944,7 +1944,12 @@ a.opcion-menu { text-decoration: none; color: inherit; }
 .automatizar.crear .ruta-archivo > span { display: none; }
 .automatizar.crear .zona-navegador { display: flex; flex-direction: column; gap: 12px; min-block-size: 0; }
 .automatizar.crear .zona-codigo { position: relative; }
-.automatizar.crear .consumo-auto { position: absolute; inset-block-end: 12px; inset-inline-end: 12px; z-index: 4; display: grid; flex: none; inline-size: 230px; gap: 6px; padding: 10px 14px; box-shadow: var(--sombra-flotante); }
+.automatizar.crear .consumo-auto { display: grid; flex: none; inline-size: 100%; gap: 6px; padding: 10px 14px; }
+.menu-editar > summary { list-style: none; }
+.menu-editar > summary::-webkit-details-marker { display: none; }
+.menu-editar[open] { flex-basis: 100%; }
+.menu-editar > div { display: flex; flex-wrap: wrap; gap: 6px; margin-block-start: 6px; }
+.migas .boton { text-decoration: none; }
 .automatizar.crear .cuota-auto { display: none; }
 .automatizar.crear .panel-detalle { position: static; max-block-size: none; gap: 8px; padding: 12px; }
 .automatizar.crear .panel-detalle h2 { font-size: 1rem; }

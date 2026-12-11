@@ -4459,7 +4459,7 @@ ${datos.datos}`] : []
 function instruccionDeArreglo(caso, requerimiento, arreglo) {
   const escenario = caso.escenarios.find((item) => item.error) ?? caso.escenarios[0];
   return [
-    `La prueba del caso ${caso.id} del requerimiento ${requerimiento} (${caso.nombre}) fall\xF3 al ejecutarla${escenario ? `. Escenario: ${escenario.rutaFeature}` : ""}.`,
+    `La prueba del caso ${caso.id} del requerimiento ${requerimiento} (${caso.nombre}) ${caso.estado === "fall\xF3" || escenario?.error ? "fall\xF3 al ejecutarla" : "ya existe y el usuario quiere cambiarla"}${escenario ? `. Escenario: ${escenario.rutaFeature}` : ""}.`,
     ...escenario?.error ? [`Error:
 ${escenario.error.slice(0, 2e3)}`] : [],
     `Caso del Excel. Pasos:
@@ -4468,7 +4468,7 @@ Resultado esperado:
 ${caso.esperado || "(sin resultado)"}${caso.datos ? `
 Datos de entrada (\xFAsalos, no los preguntes):
 ${caso.datos}` : ""}`,
-    `El usuario te pide para arreglarlo: ${arreglo}`,
+    `El usuario te pide: ${arreglo}`,
     "Hazlo. Si es algo del sistema (borrar o cambiar datos, dejar la pantalla lista), busca c\xF3mo se hace en los documentos del requerimiento y hazlo t\xFA en el sistema con la herramienta recorrer, tocando solo lo que pide. La URL est\xE1 en app.url de src/resources/config.properties. Si el problema volver\xEDa a pasar en la pr\xF3xima ejecuci\xF3n, deja adem\xE1s que la prueba lo resuelva sola. Si es del c\xF3digo, corr\xEDgelo. No ejecutes las pruebas: las ejecuta Runly. Termina con una l\xEDnea corta de lo que hiciste."
   ];
 }

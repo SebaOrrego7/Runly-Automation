@@ -242,7 +242,7 @@ export async function vistaAyudante(contenedor, requerimiento, id) {
   contenedor.innerHTML = `<header class="cabecera-vista cabecera-armar">
       <div><h1>${esc(caso.id)}: ${esc(caso.nombre || 'Sin nombre')}</h1><p class="texto-suave">A mano, con lo que tu proyecto ya tiene. No gasta tokens.</p></div>
       <div class="barra">
-        <a class="boton" href="#/req/${encodeURIComponent(requerimiento)}?caso=${encodeURIComponent(id)}">${icono('arrow-left')}Casos</a>
+        <a class="boton" href="#/req/${encodeURIComponent(requerimiento)}?caso=${encodeURIComponent(id)}">${icono('arrow-left')}Volver a Crear</a>
         ${siguiente ? `<a class="boton" href="#/armar/${encodeURIComponent(requerimiento)}/${encodeURIComponent(siguiente)}">Siguiente caso</a>` : ''}
       </div>
     </header>

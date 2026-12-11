@@ -141,9 +141,10 @@ export async function vistaEditor(contenedor, requerimiento, parametros) {
   let guardado = !nuevo;
 
   const enlaceReq = encodeURIComponent(requerimiento);
+  const casoVuelta = casoParametro ?? parametros.get('volver');
   const modulos = datosCasos ? [...new Set([...datosCasos.modulos, modulo])] : [];
   contenedor.innerHTML = `<header class="cabecera-vista cabecera-editor">
-      <nav class="migas" aria-label="Ruta"><a href="#/automatizar/${enlaceReq}${casoParametro ? `?caso=${encodeURIComponent(casoParametro)}` : ''}">Crear</a><span aria-hidden="true">/</span>
+      <nav class="migas" aria-label="Ruta"><a class="boton" href="#/automatizar/${enlaceReq}${casoVuelta ? `?caso=${encodeURIComponent(casoVuelta)}` : ''}">${icono('arrow-left')}Volver a Crear</a>
         <span>${esc(casoParametro ?? ruta.split('/').pop())}</span>${nuevo ? `<span class="chip chip-curso">${featureNuevo ? 'Feature nuevo' : 'Nuevo escenario desde el Excel'}</span>` : ''}</nav>
       <div class="pestanas" role="tablist" aria-label="Modo de edición">
         <button type="button" role="tab" id="pestana-pasos" data-modo="pasos">${icono('list-checks')}Por pasos</button>
