@@ -31,6 +31,21 @@ function adjuntos(paso: PasoAllure): string[] {
   return [...(paso.attachments ?? []).flatMap((item) => (item.source ? [path.basename(item.source)] : [])), ...(paso.steps ?? []).flatMap(adjuntos)];
 }
 
+export function grupoDe(resultado: ResultadoAllure): string {
+  const archivo = resultado.fullName?.split(' › ')[0];
+  const tags = (resultado.labels ?? []).filter((etiqueta) => etiqueta.name === 'tag').map((etiqueta) => etiqueta.value).sort();
+  return archivo ? `${archivo}|${tags.join(' ')}` : '';
+}
+
+function quitarAnteriores(destino: string, actuales: Set<string>, grupos: Map<string, number>): void {
+  for (const nombre of fs.readdirSync(destino).filter((item) => item.endsWith('-result.json') && !actuales.has(item))) {
+    const resultado = leerResultado(path.join(destino, nombre));
+    if (!resultado || (resultado.stop ?? 0) >= (grupos.get(grupoDe(resultado)) ?? 0)) continue;
+    for (const viejo of adjuntos(resultado)) fs.rmSync(path.join(destino, viejo), { force: true });
+    fs.rmSync(path.join(destino, nombre), { force: true });
+  }
+}
+
 export function recordarEvidencia(raiz: string): void {
   try {
     copiarUltimos(raiz);
@@ -44,12 +59,17 @@ function copiarUltimos(raiz: string): void {
   if (!fs.existsSync(origen)) return;
   const destino = carpetaDeHistorial(raiz);
   fs.mkdirSync(destino, { recursive: true });
+  const actuales = new Set<string>();
+  const grupos = new Map<string, number>();
   for (const nombre of fs.readdirSync(origen)) {
     if (nombre === 'environment.properties') fs.copyFileSync(path.join(origen, nombre), path.join(destino, nombre));
     if (!nombre.endsWith('-result.json')) continue;
     const resultado = leerResultado(path.join(origen, nombre));
     if (!resultado) continue;
     const guardado = path.join(destino, `${createHash('sha1').update(resultado.historyId ?? resultado.fullName ?? nombre).digest('hex')}-result.json`);
+    actuales.add(path.basename(guardado));
+    const grupo = grupoDe(resultado);
+    if (grupo) grupos.set(grupo, Math.min(grupos.get(grupo) ?? Infinity, resultado.stop ?? 0));
     const anterior = leerResultado(guardado);
     if (anterior && (anterior.stop ?? 0) >= (resultado.stop ?? 0)) continue;
     for (const viejo of anterior ? adjuntos(anterior) : []) fs.rmSync(path.join(destino, viejo), { force: true });
@@ -58,6 +78,7 @@ function copiarUltimos(raiz: string): void {
     }
     fs.writeFileSync(guardado, JSON.stringify(resultado));
   }
+  quitarAnteriores(destino, actuales, grupos);
 }
 
 const NOMBRES_AMBIENTE: Array<[string, string]> = [['URL', 'Dirección'], ['Sistema', 'Sistema'], ['Ciclo de prueba', 'Ciclo de prueba'], ['Ejecutor', 'Ejecutado por'], ['Navegador', 'Navegador'], ['Sistema operativo', 'Sistema operativo']];

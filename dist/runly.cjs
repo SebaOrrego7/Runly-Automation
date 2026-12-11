@@ -1047,6 +1047,19 @@ function leerResultado(archivo2) {
 function adjuntos(paso) {
   return [...(paso.attachments ?? []).flatMap((item) => item.source ? [path9.basename(item.source)] : []), ...(paso.steps ?? []).flatMap(adjuntos)];
 }
+function grupoDe(resultado) {
+  const archivo2 = resultado.fullName?.split(" \u203A ")[0];
+  const tags = (resultado.labels ?? []).filter((etiqueta) => etiqueta.name === "tag").map((etiqueta) => etiqueta.value).sort();
+  return archivo2 ? `${archivo2}|${tags.join(" ")}` : "";
+}
+function quitarAnteriores(destino, actuales, grupos) {
+  for (const nombre of fs8.readdirSync(destino).filter((item) => item.endsWith("-result.json") && !actuales.has(item))) {
+    const resultado = leerResultado(path9.join(destino, nombre));
+    if (!resultado || (resultado.stop ?? 0) >= (grupos.get(grupoDe(resultado)) ?? 0)) continue;
+    for (const viejo of adjuntos(resultado)) fs8.rmSync(path9.join(destino, viejo), { force: true });
+    fs8.rmSync(path9.join(destino, nombre), { force: true });
+  }
+}
 function recordarEvidencia(raiz) {
   try {
     copiarUltimos(raiz);
@@ -1059,12 +1072,17 @@ function copiarUltimos(raiz) {
   if (!fs8.existsSync(origen)) return;
   const destino = carpetaDeHistorial(raiz);
   fs8.mkdirSync(destino, { recursive: true });
+  const actuales = /* @__PURE__ */ new Set();
+  const grupos = /* @__PURE__ */ new Map();
   for (const nombre of fs8.readdirSync(origen)) {
     if (nombre === "environment.properties") fs8.copyFileSync(path9.join(origen, nombre), path9.join(destino, nombre));
     if (!nombre.endsWith("-result.json")) continue;
     const resultado = leerResultado(path9.join(origen, nombre));
     if (!resultado) continue;
     const guardado = path9.join(destino, `${(0, import_node_crypto.createHash)("sha1").update(resultado.historyId ?? resultado.fullName ?? nombre).digest("hex")}-result.json`);
+    actuales.add(path9.basename(guardado));
+    const grupo = grupoDe(resultado);
+    if (grupo) grupos.set(grupo, Math.min(grupos.get(grupo) ?? Infinity, resultado.stop ?? 0));
     const anterior = leerResultado(guardado);
     if (anterior && (anterior.stop ?? 0) >= (resultado.stop ?? 0)) continue;
     for (const viejo of anterior ? adjuntos(anterior) : []) fs8.rmSync(path9.join(destino, viejo), { force: true });
@@ -1073,6 +1091,7 @@ function copiarUltimos(raiz) {
     }
     fs8.writeFileSync(guardado, JSON.stringify(resultado));
   }
+  quitarAnteriores(destino, actuales, grupos);
 }
 var NOMBRES_AMBIENTE = [["URL", "Direcci\xF3n"], ["Sistema", "Sistema"], ["Ciclo de prueba", "Ciclo de prueba"], ["Ejecutor", "Ejecutado por"], ["Navegador", "Navegador"], ["Sistema operativo", "Sistema operativo"]];
 function ambienteDe(raiz) {
@@ -3156,12 +3175,12 @@ function guardarCaso(raiz, perfil, borrador) {
   }
   const rutas = archivos3.map(({ ruta }) => ruta);
   registrarCreados(rutas, raiz);
-  quitarAnteriores(raiz, previos, rutas);
+  quitarAnteriores2(raiz, previos, rutas);
   fs21.mkdirSync(carpetaManual(raiz, borrador.requerimiento), { recursive: true });
   fs21.writeFileSync(path23.join(carpetaManual(raiz, borrador.requerimiento), `${idSeguro(borrador.id)}.json`), JSON.stringify(Object.fromEntries(archivos3.map(({ ruta, texto: texto2 }) => [ruta, huella3(texto2)]))));
   return rutas;
 }
-function quitarAnteriores(raiz, previos, actuales) {
+function quitarAnteriores2(raiz, previos, actuales) {
   const sobran = Object.keys(previos).filter((ruta) => !actuales.includes(ruta) && fs21.existsSync(path23.join(raiz, ruta)) && huella3(fs21.readFileSync(path23.join(raiz, ruta), "utf-8")) === previos[ruta]);
   const usados = enUso(sobran, /* @__PURE__ */ new Map(), raiz);
   for (const ruta of sobran.filter((item) => !usados.has(item))) {
@@ -4873,21 +4892,26 @@ function ultimosPorTag(requerimiento, raiz) {
   recordarEvidencia(raiz);
   const carpeta2 = carpetaDeHistorial(raiz);
   const elegidos = /* @__PURE__ */ new Map();
+  const todos = [];
   if (!fs30.existsSync(carpeta2)) return /* @__PURE__ */ new Map();
   for (const nombre of fs30.readdirSync(carpeta2).filter((item) => item.endsWith("-result.json"))) {
     const resultado = leerResultado(path33.join(carpeta2, nombre));
     if (!resultado) continue;
+    todos.push(resultado);
     const tags = (resultado.labels ?? []).filter((etiqueta) => etiqueta.name === "tag").map((etiqueta) => etiqueta.value.replace(/^@/, ""));
     const puntaje2 = (tags.includes(requerimiento) ? 1e15 : 0) + (resultado.stop ?? 0);
     for (const tag of tags) {
       if (puntaje2 >= (elegidos.get(tag)?.puntaje ?? 0)) elegidos.set(tag, { resultado, puntaje: puntaje2 });
     }
   }
-  return new Map([...elegidos].map(([tag, { resultado }]) => [tag, resultado]));
+  return new Map([...elegidos].map(([tag, { resultado }]) => {
+    const grupo = grupoDe(resultado);
+    return [tag, grupo ? todos.filter((otro) => grupoDe(otro) === grupo).sort((a, b) => (a.start ?? 0) - (b.start ?? 0)) : [resultado]];
+  }));
 }
 function pasosEjecutados(requerimiento, raiz = RAIZ) {
   const carpeta2 = carpetaDeHistorial(raiz);
-  return new Map([...ultimosPorTag(requerimiento, raiz)].map(([tag, resultado]) => [tag, (resultado.steps ?? []).filter((paso) => !/^((before|after)\b|(screenshot|error-context|trace|video|stdout|stderr)$)/i.test(paso.name ?? "")).map((paso, indice) => ({ numero: indice + 1, descripcion: paso.name ?? "", resultado: paso.status === "passed" ? "Aprobado" : paso.status === "skipped" ? "No ejecutado" : "Fall\xF3", captura: imagenDe(paso, carpeta2) }))]));
+  return new Map([...ultimosPorTag(requerimiento, raiz)].map(([tag, ejemplos]) => [tag, ejemplos.flatMap((resultado, ejemplo) => (resultado.steps ?? []).filter((paso) => !/^((before|after)\b|(screenshot|error-context|trace|video|stdout|stderr)$)/i.test(paso.name ?? "")).map((paso) => ({ descripcion: ejemplos.length > 1 ? `Ejemplo ${ejemplo + 1}: ${frase(paso.name ?? "")}` : paso.name ?? "", resultado: paso.status === "passed" ? "Aprobado" : paso.status === "skipped" ? "No ejecutado" : "Fall\xF3", captura: imagenDe(paso, carpeta2) }))).map((paso, indice) => ({ numero: indice + 1, ...paso }))]));
 }
 var sinPrefijoTecnico = (motivo) => motivo.replace(/^\s*(Assertion)?Error:\s*/i, "");
 function pantallaFinal(raiz, requerimiento, caso) {
@@ -4927,7 +4951,7 @@ function datosDelPlan(requerimiento) {
         resultado: resultado === "pas\xF3" ? "Aprobado" : resultado === "fall\xF3" ? "Fall\xF3" : "Sin ejecutar",
         fecha: fechaLegible(estado?.fecha ?? escenarios.map((escenario) => escenario.fecha ?? "").sort().at(-1)),
         motivo: resultado === "fall\xF3" ? sinPrefijoTecnico(estado?.motivo ?? escenarios.find((escenario) => escenario.error)?.error ?? "") : "",
-        duracion: resultado && resultados.get(caso.id)?.stop ? duracionLegible(resultados.get(caso.id).stop - (resultados.get(caso.id).start ?? resultados.get(caso.id).stop)) : "",
+        duracion: resultado && resultados.get(caso.id)?.some((uno) => uno.stop) ? duracionLegible(resultados.get(caso.id).reduce((total, uno) => total + ((uno.stop ?? 0) - (uno.start ?? uno.stop ?? 0)), 0)) : "",
         pasos: resultado && ejecutados.get(caso.id)?.length ? ejecutados.get(caso.id) : escritos
       };
     })

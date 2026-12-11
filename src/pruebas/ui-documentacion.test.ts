@@ -135,3 +135,27 @@ test('de un proyecto existente toma la última pantalla de la traza, solo si es 
   assert.equal(pantallaFinal(raiz, 'R902', 'CP002'), '');
   fs.rmSync(raiz, { recursive: true, force: true });
 });
+
+test('un escenario con ejemplos deja la evidencia de todos, y al repetirlo no arrastra los anteriores', () => {
+  const carpeta = fs.mkdtempSync(path.join(os.tmpdir(), 'ejemplos-'));
+  const resultados = path.join(carpeta, 'target', 'otros', 'allure', 'resultados');
+  const escribir = (nombre: string, start: number, status: string, titulo: string) => fs.writeFileSync(path.join(resultados, `${nombre}-result.json`), JSON.stringify({
+    start, stop: start + 1, historyId: nombre, fullName: `src/a.feature.spec.js › A › ${titulo}`, labels: [{ name: 'tag', value: '@CP001' }, { name: 'tag', value: '@R1' }],
+    steps: [{ name: `Escribo ${titulo}`, status }],
+  }));
+  fs.mkdirSync(resultados, { recursive: true });
+  escribir('dos', 20, 'passed', 'Example #2');
+  escribir('uno', 10, 'failed', 'Example #1');
+
+  assert.deepEqual(pasosEjecutados('R1', carpeta).get('CP001')!.map((paso) => [paso.numero, paso.descripcion, paso.resultado]), [
+    [1, 'Ejemplo 1: Escribo Example #1', 'Falló'],
+    [2, 'Ejemplo 2: Escribo Example #2', 'Aprobado'],
+  ]);
+
+  fs.rmSync(resultados, { recursive: true });
+  fs.mkdirSync(resultados);
+  escribir('solo', 30, 'passed', 'A');
+
+  assert.deepEqual(pasosEjecutados('R1', carpeta).get('CP001')!.map((paso) => paso.descripcion), ['Escribo A']);
+  fs.rmSync(carpeta, { recursive: true, force: true });
+});

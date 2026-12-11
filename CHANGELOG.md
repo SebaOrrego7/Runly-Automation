@@ -1,5 +1,9 @@
 # Cambios
 
+## v0.2.16
+
+- El informe de un escenario con tabla de ejemplos trae la evidencia de todos los ejemplos, no solo del último.
+
 ## v0.2.15
 
 - Subir un PDF o Word vuelve a funcionar.

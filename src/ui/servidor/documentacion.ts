@@ -9,7 +9,7 @@ import { comandoClaude } from './asistente';
 import { llamarAClaude } from './claude';
 import { gastoDelMes } from './automatizacion';
 import { estadosDeCasos } from './existente';
-import { ambienteDe, carpetaDeHistorial, duracionLegible, leerResultado, type PasoAllure, recordarEvidencia, type ResultadoAllure } from './historialEvidencia';
+import { ambienteDe, carpetaDeHistorial, duracionLegible, grupoDe, leerResultado, type PasoAllure, recordarEvidencia, type ResultadoAllure } from './historialEvidencia';
 import { textoDeDocx } from './formatos';
 import { casosConEstado } from './requerimientos';
 import { type Enrutador, ErrorDeUsuario, leerCuerpo, leerJson, responderJson } from './rutas';
@@ -61,28 +61,35 @@ function imagenDe(paso: PasoAllure, carpeta: string): string {
   return fs.existsSync(archivo) ? `data:${adjunto.type};base64,${fs.readFileSync(archivo).toString('base64')}` : '';
 }
 
-function ultimosPorTag(requerimiento: string, raiz: string): Map<string, ResultadoAllure> {
+function ultimosPorTag(requerimiento: string, raiz: string): Map<string, ResultadoAllure[]> {
   recordarEvidencia(raiz);
   const carpeta = carpetaDeHistorial(raiz);
   const elegidos = new Map<string, { resultado: ResultadoAllure; puntaje: number }>();
+  const todos: ResultadoAllure[] = [];
   if (!fs.existsSync(carpeta)) return new Map();
   for (const nombre of fs.readdirSync(carpeta).filter((item) => item.endsWith('-result.json'))) {
     const resultado = leerResultado(path.join(carpeta, nombre));
     if (!resultado) continue;
+    todos.push(resultado);
     const tags = (resultado.labels ?? []).filter((etiqueta) => etiqueta.name === 'tag').map((etiqueta) => etiqueta.value.replace(/^@/, ''));
     const puntaje = (tags.includes(requerimiento) ? 1e15 : 0) + (resultado.stop ?? 0);
     for (const tag of tags) {
       if (puntaje >= (elegidos.get(tag)?.puntaje ?? 0)) elegidos.set(tag, { resultado, puntaje });
     }
   }
-  return new Map([...elegidos].map(([tag, { resultado }]) => [tag, resultado]));
+  return new Map([...elegidos].map(([tag, { resultado }]) => {
+    const grupo = grupoDe(resultado);
+    return [tag, grupo ? todos.filter((otro) => grupoDe(otro) === grupo).sort((a, b) => (a.start ?? 0) - (b.start ?? 0)) : [resultado]];
+  }));
 }
 
 export function pasosEjecutados(requerimiento: string, raiz: string = RAIZ): Map<string, PasoDocumentado[]> {
   const carpeta = carpetaDeHistorial(raiz);
-  return new Map([...ultimosPorTag(requerimiento, raiz)].map(([tag, resultado]) => [tag, (resultado.steps ?? [])
-    .filter((paso) => !/^((before|after)\b|(screenshot|error-context|trace|video|stdout|stderr)$)/i.test(paso.name ?? ''))
-    .map((paso, indice) => ({ numero: indice + 1, descripcion: paso.name ?? '', resultado: paso.status === 'passed' ? 'Aprobado' : paso.status === 'skipped' ? 'No ejecutado' : 'Falló', captura: imagenDe(paso, carpeta) }))]));
+  return new Map([...ultimosPorTag(requerimiento, raiz)].map(([tag, ejemplos]) => [tag, ejemplos
+    .flatMap((resultado, ejemplo) => (resultado.steps ?? [])
+      .filter((paso) => !/^((before|after)\b|(screenshot|error-context|trace|video|stdout|stderr)$)/i.test(paso.name ?? ''))
+      .map((paso) => ({ descripcion: ejemplos.length > 1 ? `Ejemplo ${ejemplo + 1}: ${frase(paso.name ?? '')}` : paso.name ?? '', resultado: paso.status === 'passed' ? 'Aprobado' : paso.status === 'skipped' ? 'No ejecutado' : 'Falló', captura: imagenDe(paso, carpeta) })))
+    .map((paso, indice) => ({ numero: indice + 1, ...paso }))]));
 }
 
 export const sinPrefijoTecnico = (motivo: string): string => motivo.replace(/^\s*(Assertion)?Error:\s*/i, '');
@@ -125,7 +132,7 @@ export function datosDelPlan(requerimiento: string): PlanDocumentado {
         resultado: resultado === 'pasó' ? 'Aprobado' : resultado === 'falló' ? 'Falló' : 'Sin ejecutar',
         fecha: fechaLegible(estado?.fecha ?? escenarios.map((escenario) => escenario.fecha ?? '').sort().at(-1)),
         motivo: resultado === 'falló' ? sinPrefijoTecnico(estado?.motivo ?? escenarios.find((escenario) => escenario.error)?.error ?? '') : '',
-        duracion: resultado && resultados.get(caso.id)?.stop ? duracionLegible(resultados.get(caso.id)!.stop! - (resultados.get(caso.id)!.start ?? resultados.get(caso.id)!.stop!)) : '',
+        duracion: resultado && resultados.get(caso.id)?.some((uno) => uno.stop) ? duracionLegible(resultados.get(caso.id)!.reduce((total, uno) => total + ((uno.stop ?? 0) - (uno.start ?? uno.stop ?? 0)), 0)) : '',
         pasos: resultado && ejecutados.get(caso.id)?.length ? ejecutados.get(caso.id)! : escritos,
       };
     }),
