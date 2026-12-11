@@ -1299,9 +1299,9 @@ a.opcion-menu { text-decoration: none; color: inherit; }
 :root[data-tema="claro"] .marca-check { stroke: #fff6ee; }
 .marca-nombre { font-family: 'Funnel Display', var(--fuente); font-size: 1.6rem; font-weight: 800; line-height: 1; letter-spacing: -0.02em; color: var(--texto-fuerte); }
 
-:root[data-acento="runly"] { --matiz: 36; --matiz2: 80; --degradado: linear-gradient(#ff6a33, #ff6a33); --sobre-degradado: #16121f; }
+:root[data-acento="runly"] { --naranja-runly: #ff6a33; --matiz: 36; --matiz2: 80; --degradado: linear-gradient(var(--naranja-runly), var(--naranja-runly)); --sobre-degradado: #16121f; }
 :root[data-acento="runly"] .boton-primario svg { color: #16121f; }
-:root[data-acento="runly"]:not([data-tema="terminal"]) { --acento: #ff6a33; --acento-hover: #ff8654; --acento-texto: oklch(0.84 0.1 52); --acento-icono: oklch(0.74 0.16 46); --acento-fondo: color-mix(in srgb, #ff6a33 17%, var(--superficie)); --acento-borde: oklch(0.5 0.12 50); }
+:root[data-acento="runly"]:not([data-tema="terminal"]) { --acento: var(--naranja-runly); --acento-hover: #ff8654; --acento-texto: oklch(0.84 0.1 52); --acento-icono: oklch(0.74 0.16 46); --acento-fondo: color-mix(in srgb, var(--naranja-runly) 17%, var(--superficie)); --acento-borde: oklch(0.5 0.12 50); }
 :root[data-acento="runly"][data-tema="claro"] { --acento: oklch(0.55 0.16 45); --acento-hover: oklch(0.49 0.15 45); --acento-texto: oklch(0.44 0.13 45); --acento-icono: oklch(0.55 0.16 45); --acento-fondo: oklch(0.96 0.03 60); --acento-borde: oklch(0.82 0.08 55); --sobre-degradado: #16121f; }
 .muestra[data-acento="runly"] { background: linear-gradient(135deg, #ff5b2e, #ffc43d); }
 
@@ -1938,3 +1938,7 @@ p, li { text-wrap: pretty; }
 }
 .fila-ejecutar input { inline-size: calc(24px / var(--zoom, 1)); block-size: calc(24px / var(--zoom, 1)); }
 .automatizar.crear:has(#caso-en-espera.con-pasos) .pestanas-codigo .pestana-codigo { display: none; }
+@media (pointer: coarse) {
+  .divisor { position: relative; }
+  .divisor::before { content: ""; position: absolute; inset: 0 -12px; }
+}

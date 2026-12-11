@@ -1,5 +1,10 @@
 # Cambios
 
+## v0.2.28
+
+- Los divisores de columna se pueden arrastrar con el dedo: zona más ancha y se sueltan solos si se interrumpe el gesto.
+- El naranja de Runly queda definido en un solo lugar.
+
 ## v0.2.27
 
 - Ejecutar: casillas de 24 px y la tecla / lleva al buscador.

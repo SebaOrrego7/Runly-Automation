@@ -54,18 +54,28 @@ export function activarDivisores(seccion) {
   };
 
   const arrastrable = (divisor, mover, restaurar, tecla) => {
+    let puntero = null;
+    const soltar = () => {
+      if (puntero === null) return;
+      if (divisor.hasPointerCapture(puntero)) divisor.releasePointerCapture(puntero);
+      puntero = null;
+      divisor.classList.remove('arrastrando');
+      guardar();
+    };
     divisor.addEventListener('pointerdown', (evento) => {
       evento.preventDefault();
-      divisor.setPointerCapture(evento.pointerId);
+      if (puntero !== null) return;
+      puntero = evento.pointerId;
+      divisor.setPointerCapture(puntero);
       divisor.classList.add('arrastrando');
     });
     divisor.addEventListener('pointermove', (evento) => {
-      if (divisor.hasPointerCapture(evento.pointerId)) mover(evento);
+      if (evento.pointerId === puntero) mover(evento);
     });
-    divisor.addEventListener('lostpointercapture', () => {
-      divisor.classList.remove('arrastrando');
-      guardar();
-    });
+    divisor.addEventListener('pointerup', soltar);
+    divisor.addEventListener('pointercancel', soltar);
+    divisor.addEventListener('lostpointercapture', soltar);
+    window.addEventListener('blur', soltar);
     const original = () => {
       restaurar();
       aplicar();
