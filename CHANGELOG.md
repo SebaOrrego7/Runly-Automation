@@ -1,5 +1,15 @@
 # Cambios
 
+## v0.2.29
+
+- La animación grande ya no sale cortada.
+- Al tocar un objeto de la animación, el texto sale en el espacio del navegador y no aplasta la escena.
+- El navegador toma la proporción de la imagen y no deja un hueco debajo.
+- Ejecutar: selector Todos, Ninguno o Solo fallidos para elegir qué correr sin marcar uno por uno.
+- La pista de un caso se guardaba pero no volvía al recargar en proyectos con la plantilla; ahora vuelve, y solo se acepta para casos del plan.
+- Al revisar columnas, los nombres largos ya no sacan el número de pasos de la tarjeta.
+- Ejecutar: las casillas de casos sin prueba se ven apagadas y un plan que no existe lo dice en vez de mostrar una pantalla vacía.
+
 ## v0.2.28
 
 - Los divisores de columna se pueden arrastrar con el dedo: zona más ancha y se sueltan solos si se interrumpe el gesto.

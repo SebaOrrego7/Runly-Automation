@@ -55,11 +55,13 @@ export function casosConEstado(requerimiento: string) {
   }
   const escenarios = escenariosEnDisco(cargarCatalogo());
   const estado = leerEstado();
+  const pistas = leerPistas(requerimiento);
   const ajenos = nombresDeRequerimientos().filter((nombre) => nombre !== requerimiento).map((nombre) => `${nombre}/`);
   const casos = lectura.casos.map((caso) => {
     const propios = escenarios.filter((escenario) => !ajenos.some((carpeta) => escenario.rutaFeature.startsWith(carpeta)) && escenario.tags.some((tag) => tag.toLowerCase() === `@${caso.id}`.toLowerCase()));
     return {
       ...caso,
+      pista: pistas[caso.id],
       estado: estadoDelCaso(caso, propios, estado),
       escenarios: propios.map((escenario) => ({
         ...escenario,
@@ -220,6 +222,7 @@ export function registrarRequerimientos(enrutador: Enrutador): void {
   enrutador.ruta('PUT', '/api/requerimientos/:req/pista', async ({ parametros, req }, res) => {
     const { id, texto } = await leerJson<{ id?: string; texto?: string }>(req);
     if (!id) throw new ErrorDeUsuario('Falta el caso.');
+    if (!leerCasos(parametros.req).casos.some((caso) => caso.id === id)) throw new ErrorDeUsuario('Ese caso no está en el plan.', 404);
     guardarPista(parametros.req, id, texto ?? '');
     responderJson(res, 200, { ok: true });
   });

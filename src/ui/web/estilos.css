@@ -1357,7 +1357,7 @@ a.opcion-menu { text-decoration: none; color: inherit; }
 }
 
 @media (min-width: 981px) {
-  .contenido:has(.automatizar:not(.plan)) { flex: none; max-inline-size: 1700px; padding: 12px 20px; gap: 0; block-size: calc(100dvh / var(--zoom) - var(--alto-barra)); min-block-size: 480px; }
+  .contenido:has(.automatizar:not(.plan)) { flex: none; max-inline-size: 2600px; padding: 12px 20px; gap: 0; block-size: calc(100dvh / var(--zoom) - var(--alto-barra)); min-block-size: 480px; }
   .automatizar:not(.plan) { flex: 1; min-block-size: 0; inline-size: 100%; max-inline-size: none; grid-template-columns: minmax(0, 1fr) clamp(290px, 24vw, 380px); grid-template-rows: auto minmax(0, 1fr); gap: 12px; align-items: stretch; }
   .automatizar:not(.plan) .tope-auto { gap: 8px 16px; }
   .automatizar:not(.plan) .tope-auto .pestanas-plan { margin: 0; align-self: center; }
@@ -1876,7 +1876,6 @@ a.opcion-menu { text-decoration: none; color: inherit; }
 @media (min-width: 981px) {
   .automatizar.crear .zona-principal { grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, var(--parte-a, 1fr)) 12px minmax(0, var(--parte-b, 1.35fr)); gap: 0; }
   .automatizar.crear .mini-navegador { flex: 1 1 0; min-block-size: 0; }
-  .automatizar.crear .zona-navegador > #oficina-auto { flex: none; max-block-size: 45%; overflow: hidden; }
 }
 #elegir-navegador .segmentado { display: inline-flex; flex-direction: row; }
 #elegir-navegador:empty { display: none; }
@@ -1942,3 +1941,20 @@ p, li { text-wrap: pretty; }
   .divisor { position: relative; }
   .divisor::before { content: ""; position: absolute; inset: 0 -12px; }
 }
+.automatizar.crear .zona-navegador { overflow-y: auto; overscroll-behavior: contain; }
+.automatizar.crear .zona-navegador > #oficina-auto:not(.grande) { display: contents; }
+.automatizar.crear #oficina-auto:not(.grande) > .oficina { order: 3; flex: none; }
+.automatizar.crear #oficina-auto:not(.grande) > .detalle-oficina { order: 2; flex: 0 0 auto; max-block-size: 60%; overflow: auto; box-shadow: var(--sombra); }
+.automatizar.crear #oficina-auto:not(.grande) > .escenarios { order: 4; flex: none; }
+.automatizar.crear .mini-navegador { flex: 0 1 auto; }
+.automatizar.crear .vista-mini { flex: 0 1 auto; aspect-ratio: var(--razon-mini, 16 / 9); min-block-size: 0; }
+.marcar-casos { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 10px; border-block-end: 1px solid var(--borde); font-size: var(--texto-chico); color: var(--texto-suave); }
+.marcar-casos .segmentado button { min-block-size: 28px; padding: 2px 10px; font-size: var(--texto-chico); }
+.marcar-casos output { margin-inline-start: auto; font-variant-numeric: tabular-nums; }
+.marcar-casos .segmentado { display: inline-flex; flex-direction: row; }
+.previa-casos { min-inline-size: 0; }
+.previa-casos .fila-nombre { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.previa-casos li > :not(.fila-nombre) { flex: none; }
+.marcar-casos:empty { display: none; }
+.fila-ejecutar input:disabled { opacity: .4; cursor: not-allowed; }
+.paso-vacio { max-inline-size: 520px; margin: 48px auto; padding: 28px; display: grid; gap: 12px; justify-items: start; }

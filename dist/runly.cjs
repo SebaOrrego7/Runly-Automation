@@ -2738,10 +2738,10 @@ function casosConEstado(requerimiento) {
   const titulo = lectura.archivo ? nombreLegible(lectura.archivo) : "";
   if (perfilExistente()) {
     const guardados = estadosDeCasos(requerimiento);
-    const pistas = leerPistas(requerimiento);
+    const pistas2 = leerPistas(requerimiento);
     const casos2 = lectura.casos.map((caso) => ({
       ...caso,
-      pista: pistas[caso.id],
+      pista: pistas2[caso.id],
       estado: guardados[caso.id]?.resultado ?? "sin escenario",
       escenarios: [],
       archivos: guardados[caso.id]?.archivos ?? [],
@@ -2755,11 +2755,13 @@ function casosConEstado(requerimiento) {
   }
   const escenarios = escenariosEnDisco(cargarCatalogo());
   const estado2 = leerEstado();
+  const pistas = leerPistas(requerimiento);
   const ajenos = nombresDeRequerimientos().filter((nombre) => nombre !== requerimiento).map((nombre) => `${nombre}/`);
   const casos = lectura.casos.map((caso) => {
     const propios = escenarios.filter((escenario) => !ajenos.some((carpeta2) => escenario.rutaFeature.startsWith(carpeta2)) && escenario.tags.some((tag) => tag.toLowerCase() === `@${caso.id}`.toLowerCase()));
     return {
       ...caso,
+      pista: pistas[caso.id],
       estado: estadoDelCaso(caso, propios, estado2),
       escenarios: propios.map((escenario) => ({
         ...escenario,
@@ -2905,6 +2907,7 @@ ${texto2}`);
   enrutador.ruta("PUT", "/api/requerimientos/:req/pista", async ({ parametros, req }, res) => {
     const { id, texto: texto2 } = await leerJson(req);
     if (!id) throw new ErrorDeUsuario("Falta el caso.");
+    if (!leerCasos(parametros.req).casos.some((caso) => caso.id === id)) throw new ErrorDeUsuario("Ese caso no est\xE1 en el plan.", 404);
     guardarPista(parametros.req, id, texto2 ?? "");
     responderJson(res, 200, { ok: true });
   });

@@ -159,6 +159,10 @@ function detalleCaso(caso, requerimiento, datos) {
 
 export async function vistaCasos(contenedor, requerimiento, parametros) {
   let datos = await api('GET', `/api/requerimientos/${encodeURIComponent(requerimiento)}/casos`);
+  if (!datos.archivo && datos.casos.length === 0) {
+    contenedor.innerHTML = `<section class="tarjeta paso-vacio"><h1>No encuentro este plan</h1><p class="texto-suave">«${esc(requerimiento)}» no tiene Excel ni casos. Sube uno para empezar.</p><a class="boton boton-primario" href="#/">Subir un Excel</a></section>`;
+    return;
+  }
   let filtro = parametros.get('filtro') ?? 'todos';
   let busqueda = '';
   let seleccionado = parametros.get('caso') ?? (listos(datos).find((caso) => caso.estado === 'falló') ?? listos(datos)[0])?.id;
@@ -177,7 +181,7 @@ export async function vistaCasos(contenedor, requerimiento, parametros) {
     </header>
     <div class="cifras" role="radiogroup" aria-label="Filtrar casos" id="filtros"></div>
     <div class="cuerpo-casos">
-      <nav class="tarjeta lista-casos" aria-label="Casos"><ul id="lista-casos"></ul></nav>
+      <nav class="tarjeta lista-casos" aria-label="Casos"><div class="marcar-casos" id="marcar-casos"></div><ul id="lista-casos"></ul></nav>
       <div class="columna-detalle">
         <div id="vivo"></div>
         <div id="detalle"></div>
@@ -210,7 +214,25 @@ export async function vistaCasos(contenedor, requerimiento, parametros) {
     contenedor.querySelector('#detalle').innerHTML = detalleCaso(datos.casos.find((caso) => caso.id === seleccionado), requerimiento, datos);
   };
 
+  const pintarMarcado = () => {
+    const posibles = ejecutables(datos);
+    const caja = contenedor.querySelector('#marcar-casos');
+    caja.hidden = posibles.length < 2;
+    if (caja.hidden) return;
+    const fallidos = posibles.filter((caso) => caso.estado === 'falló');
+    const elegidos = marcados();
+    const modo = elegidos.length === posibles.length ? 'todos' : !elegidos.length ? 'ninguno'
+      : fallidos.length && elegidos.length === fallidos.length && elegidos.every((caso) => caso.estado === 'falló') ? 'fallidos' : '';
+    const opciones = [['todos', 'Todos'], ['ninguno', 'Ninguno'], ...(fallidos.length ? [['fallidos', `Solo fallidos (${fallidos.length})`]] : [])];
+    const html = `<span>Ejecutar:</span><span class="segmentado" role="group" aria-label="Qué casos ejecutar">${opciones.map(([valor, texto]) => `<button type="button" data-marcar-modo="${valor}" aria-pressed="${valor === modo}">${texto}</button>`).join('')}</span><output aria-live="polite">${elegidos.length} de ${posibles.length}</output>`;
+    if (caja.dataset.html !== html) {
+      caja.dataset.html = html;
+      caja.innerHTML = html;
+    }
+  };
+
   const pintarBoton = () => {
+    pintarMarcado();
     const destino = contenedor.querySelector('#boton-ejecucion');
     const html = acciones(datos, marcados().length);
     if (destino.dataset.html === html) return;
@@ -291,6 +313,14 @@ export async function vistaCasos(contenedor, requerimiento, parametros) {
   contenedor.querySelector('#filtros').addEventListener('change', (evento) => {
     filtro = evento.target.value;
     pintarLista();
+  });
+  contenedor.querySelector('#marcar-casos').addEventListener('click', (evento) => {
+    const modo = evento.target.closest('[data-marcar-modo]')?.dataset.marcarModo;
+    if (!modo) return;
+    desmarcados.clear();
+    for (const caso of ejecutables(datos)) if (modo === 'ninguno' || (modo === 'fallidos' && caso.estado !== 'falló')) desmarcados.add(caso.id);
+    pintarLista();
+    pintarBoton();
   });
   contenedor.querySelector('#lista-casos').addEventListener('change', (evento) => {
     const id = evento.target.dataset.marcar;

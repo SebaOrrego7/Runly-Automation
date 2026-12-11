@@ -290,6 +290,10 @@ export async function vistaAutomatizar(contenedor, requerimiento, parametros = n
 
   let transmitiendo = false;
   const vistaMini = contenedor.querySelector('.vista-mini');
+  imagenMini.addEventListener('load', () => {
+    const { naturalWidth: ancho, naturalHeight: alto } = imagenMini;
+    if (ancho && alto) vistaMini.style.setProperty('--razon-mini', `${ancho} / ${alto}`);
+  });
   function verImagen(fuente) {
     imagenMini.src = fuente;
     imagenMini.hidden = false;
