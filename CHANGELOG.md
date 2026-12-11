@@ -1,5 +1,10 @@
 # Cambios
 
+## v0.2.22
+
+- Crear solo crea: una vista con navegador y animación a la izquierda, código al medio y chat y casos a la derecha. Sin pestaña del caso ni botón Ejecutar.
+- Sin una corrida en marcha, el chat guarda una pista para el caso elegido, o lo arregla si falló.
+
 ## v0.2.21
 
 - Dos pasos separados: **Crear** (todo en una pantalla, sin saltar de vista) y **Ejecutar** (elegir casos y navegador, y volver a Crear solo para arreglar).

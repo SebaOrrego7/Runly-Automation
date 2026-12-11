@@ -1937,21 +1937,25 @@ a.opcion-menu { text-decoration: none; color: inherit; }
 .fila-ejecutar .fila-caso { flex: 1; min-inline-size: 0; }
 .chat-arreglo textarea { inline-size: 100%; }
 #arreglo-caso { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
-.franja-crear { grid-area: franja; display: flex; gap: 12px; min-inline-size: 0; }
-.franja-crear > #oficina-auto { flex: 0 0 auto; inline-size: min(300px, 40%); overflow: hidden; }
-.franja-crear > #controles-auto { flex: 1; align-content: end; }
-.franja-crear > [hidden] { display: none !important; }
-.automatizar.plan .consumo-auto { position: fixed; inset-block-end: 14px; inset-inline-end: var(--margen-lado, 14px); z-index: 6; inline-size: 230px; background: var(--superficie-alta); }
-.automatizar.plan .panel-archivos { border: 0; border-block-end: 1px solid var(--borde); border-radius: 0; background: none; padding: 6px 14px; }
-.automatizar.plan .panel-archivos h2 { display: none; }
-.automatizar.plan .archivos-auto { display: flex; flex-wrap: wrap; gap: 4px 14px; max-block-size: 54px; overflow-y: auto; margin: 0; }
-.automatizar.plan .ruta-archivo > span { display: none; }
+.automatizar.crear [hidden] { display: none !important; }
+.automatizar.crear .panel-archivos { border: 0; border-block-end: 1px solid var(--borde); border-radius: 0; background: none; padding: 6px 14px; }
+.automatizar.crear .panel-archivos h2 { display: none; }
+.automatizar.crear .archivos-auto { display: flex; flex-wrap: wrap; gap: 4px 14px; max-block-size: 54px; overflow-y: auto; margin: 0; }
+.automatizar.crear .ruta-archivo > span { display: none; }
+.automatizar.crear .zona-navegador { display: flex; flex-direction: column; gap: 12px; min-block-size: 0; }
+.automatizar.crear .zona-codigo { position: relative; }
+.automatizar.crear .consumo-auto { position: absolute; inset-block-end: 12px; inset-inline-end: 12px; z-index: 4; display: grid; flex: none; inline-size: 230px; gap: 6px; padding: 10px 14px; box-shadow: var(--sombra-flotante); }
+.automatizar.crear .cuota-auto { display: none; }
+.automatizar.crear .panel-detalle { position: static; max-block-size: none; gap: 8px; padding: 12px; }
+.automatizar.crear .panel-detalle h2 { font-size: 1rem; }
+.automatizar.crear .casos-existentes { display: flex; flex-direction: column; gap: 4px; list-style: none; margin: 0; padding: 0; }
+.automatizar.crear .fila-moderna { grid-template-columns: 10px auto minmax(0, 1fr) auto; gap: 10px; min-block-size: 36px; padding: 6px 10px; }
 @media (min-width: 981px) {
-  .automatizar.plan { grid-template-columns: var(--ancho-plan, 270px) 12px minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; grid-template-areas: "tope tope tope" "lado divisor principal" "lado divisor franja"; }
-  .automatizar.plan .consumo-auto { position: fixed; inset-block-end: 22px; }
-  .franja-crear { block-size: 190px; }
-  .franja-crear > #oficina-auto { inline-size: 250px; }
-  .franja-crear { padding-inline-end: 244px; }
+  .automatizar.crear .zona-principal { grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, var(--parte-a, 1fr)) 12px minmax(0, var(--parte-b, 1.35fr)); gap: 0; }
+  .automatizar.crear .mini-navegador { flex: 1 1 0; min-block-size: 0; }
+  .automatizar.crear .zona-navegador > #oficina-auto { flex: none; max-block-size: 45%; overflow: hidden; }
 }
 #elegir-navegador .segmentado { display: inline-flex; flex-direction: row; }
 #elegir-navegador:empty { display: none; }
+.automatizar.crear .corrida-auto { display: grid; gap: 2px; min-inline-size: 0; }
+.automatizar.crear .barra-corrida { inline-size: 100%; min-inline-size: 0; margin-block: 4px; }

@@ -4,7 +4,6 @@ import { conClaude, elegirAsistente } from '../asistente.js';
 import { elegirCasos } from '../elegirCasos.js';
 import { icono, pintarIconos } from '../iconos.js';
 import { esExistente } from '../proyecto.js';
-import { escuchar } from '../vivo.js';
 
 const ESTADOS = {
   'pasó': ['circle-check', 'ok', 'Pasó'],
@@ -69,29 +68,19 @@ function detalle(caso, requerimiento, corriendo, ocupado, motivo) {
   const aMano = esExistente()
     ? `#/armar/${enlaceReq}/${encodeURIComponent(caso.id)}`
     : `#/req/${enlaceReq}/editor?${conPrueba ? `ruta=${encodeURIComponent(archivos[0])}` : `caso=${encodeURIComponent(caso.id)}`}`;
-  const arreglo = !esExistente() && conClaude() && caso.estado === 'falló' && !ocupado && !corriendo;
   return `<div class="etiquetas-caso"><span class="codigo-caso">${esc(caso.id)}</span><span class="pastilla ${clase}">${icono(nombreIcono)}${corriendo === caso.id ? 'Ejecutando…' : texto}</span></div>
     <h2>${esc(caso.nombre || 'Sin nombre')}</h2>
     <div class="barra">
-      ${conPrueba ? `<button class="boton boton-primario boton-grande" type="button" id="correr" ${corriendo ? 'disabled' : ''}>${icono('play')}Ejecutar</button>` : ''}
-      <button class="boton ${conPrueba ? '' : 'boton-primario boton-grande'}" type="button" id="con-claude" ${ocupado ? 'disabled title="Claude está trabajando"' : ''}>${icono('sparkles')}Claude</button>
-      <a class="boton ${conPrueba ? '' : 'boton-grande'}" href="${aMano}">${icono('pencil')}${esExistente() ? 'A mano' : 'Editar'}</a>
+      <button class="boton boton-primario" type="button" id="con-claude" ${ocupado ? 'disabled title="Claude está trabajando"' : ''}>${icono('sparkles')}${['pasó', 'falló'].includes(caso.estado) ? 'Crear de nuevo' : 'Crear'}</button>
+      <a class="boton" href="${aMano}">${icono('pencil')}${esExistente() ? 'A mano' : 'Editar'}</a>
+      ${esExistente() && conPrueba ? `<button class="boton" type="button" id="correr" ${corriendo ? 'disabled' : ''}>${icono('play')}Ejecutar</button>` : ''}
       ${corriendo ? `<button class="boton boton-peligro" type="button" id="detener">${icono('square')}Detener</button>` : ''}
     </div>
     ${motivo ? `<div class="resultado resultado-falla"><strong>${icono('circle-x')}${esc(motivo)}</strong></div>` : ''}
-    ${ultimaEjecucion(caso)}
-    ${arreglo ? `<form class="chat-arreglo" id="arreglo-caso">
-      <label for="texto-arreglo">${icono('sparkles')}Dile a Claude cómo arreglarlo</label>
-      <textarea id="texto-arreglo" name="texto" rows="2" maxlength="1000" required placeholder="Ej.: el botón está en otra pestaña"></textarea>
-      <button class="boton boton-primario" type="submit">${icono('send')}Arreglar</button>
-    </form>` : ''}
-    <details class="pista" ${caso.pista ? 'open' : ''}><summary>${icono('circle-help')}Dar una pista a Claude</summary>
-      <textarea id="pista" rows="3" maxlength="1000" aria-label="Pista para Claude" placeholder="Ej.: el botón Descargar está en la pestaña Cartola">${esc(caso.pista ?? '')}</textarea>
-      <small>Se guarda sola. Claude la usa al automatizar este caso.</small>
-    </details>
-    ${pasosDe(caso)}
-    ${caso.esperado?.trim() ? `<p class="esperado">${icono('circle-check')}<span>${esc(caso.esperado)}</span></p>` : '<p class="esperado sin">Sin resultado esperado</p>'}
-    ${conPrueba ? `<details class="archivos-caso"><summary>Archivos (${archivos.length})</summary>${archivos.map((archivo) => `<code>${esc(archivo)}</code>`).join('')}</details>` : ''}`;
+    ${esExistente() ? ultimaEjecucion(caso) : ''}
+    ${caso.pista ? `<p class="texto-suave">Pista: ${esc(caso.pista)}</p>` : ''}
+    <details class="pasos-del-caso"><summary>Lo que dice el Excel</summary>${pasosDe(caso)}
+    ${caso.esperado?.trim() ? `<p class="esperado">${icono('circle-check')}<span>${esc(caso.esperado)}</span></p>` : '<p class="esperado sin">Sin resultado esperado</p>'}</details>`;
 }
 
 export async function crearPlan(requerimiento, parametros) {
@@ -100,7 +89,6 @@ export async function crearPlan(requerimiento, parametros) {
   const base = esExistente() ? '#/req/' : '#/automatizar/';
   let elegido = (casos.find((caso) => caso.id === parametros.get('caso')) ?? casos.find((caso) => caso.estado === 'falló') ?? casos.find((caso) => caso.estado !== 'pasó') ?? casos[0])?.id;
   let siguiendo = !parametros.get('caso');
-  let pestana = 'caso';
   let veniaEnCurso = false;
   let corriendo = '';
   let activo = true;
@@ -109,7 +97,6 @@ export async function crearPlan(requerimiento, parametros) {
   let firmaDetalle = '';
   let firmaEstados = '';
   let aMedias = {};
-  let dejarDeEscuchar = null;
 
   async function revisarMedias() {
     aMedias = await buscarAMedias(requerimiento, casos.filter((caso) => caso.estado !== 'pasó').map((caso) => caso.id)).catch(() => ({}));
@@ -148,7 +135,6 @@ export async function crearPlan(requerimiento, parametros) {
     corriendo = id;
     siguiendo = false;
     pintar();
-    if (!esExistente()) return correrPrueba(id);
     try {
       const fin = await api('POST', '/api/ayudante/correr', { requerimiento, id });
       if (!activo) return;
@@ -161,18 +147,6 @@ export async function crearPlan(requerimiento, parametros) {
     await recargar();
   }
 
-  async function correrPrueba(id) {
-    try {
-      await api('POST', '/api/ejecutar', { tags: etiquetasDe(casos.find((caso) => caso.id === id), requerimiento), headless: localStorage.getItem('sinVentana') === 'true' });
-      avisar(`Ejecutando ${id}`, 'info');
-    } catch (error) {
-      corriendo = '';
-      if (!activo) return;
-      avisar(error.message, 'falla');
-      pintar();
-    }
-  }
-
   async function arreglar(boton, texto) {
     try {
       await conCarga(boton, 'Preparando a Claude…', () => enlace.empezar([elegido], { modulo: modulos[0] ?? 'general', arreglo: texto }));
@@ -182,16 +156,33 @@ export async function crearPlan(requerimiento, parametros) {
     }
   }
 
+  const porArreglar = (caso) => !esExistente() && conClaude() && caso?.estado === 'falló';
+
+  async function decir(formulario) {
+    const entrada = formulario.elements.texto;
+    const texto = entrada.value.trim();
+    const caso = casos.find((item) => item.id === elegido);
+    if (!texto || !caso) return;
+    if (porArreglar(caso)) await arreglar(formulario.querySelector('[type="submit"]'), texto);
+    else {
+      try {
+        await api('PUT', `/api/requerimientos/${encodeURIComponent(requerimiento)}/pista`, { id: caso.id, texto });
+        caso.pista = texto;
+        avisar(`Guardado como pista para ${caso.id}`, 'ok');
+      } catch (error) {
+        avisar(error.message, 'falla');
+        return;
+      }
+    }
+    entrada.value = '';
+    pintar();
+  }
+
   function pintar() {
     const automatizacion = enlace.estado();
     const enCurso = ocupado();
-    if (enCurso && !veniaEnCurso) {
-      pestana = 'vivo';
-      siguiendo = true;
-    }
+    if (enCurso && !veniaEnCurso) siguiendo = true;
     veniaEnCurso = enCurso;
-    const hayCorrida = automatizacion.casos.length > 0;
-    if (!hayCorrida) pestana = 'caso';
     const trabajando = enCurso ? actual() : null;
     if (siguiendo && trabajando) elegido = trabajando.id;
     const estados = automatizacion.casos.map((caso) => `${caso.id}:${caso.estado}`).join();
@@ -202,11 +193,6 @@ export async function crearPlan(requerimiento, parametros) {
     }
     const caso = casos.find((item) => item.id === elegido);
     const corrida = enCorrida(elegido);
-    const vivo = pestana === 'vivo';
-    const pestanas = seccion.querySelector('#pestanas-plan');
-    pestanas.hidden = !hayCorrida;
-    pestanas.innerHTML = [['vivo', 'globe', enCurso ? 'En vivo' : 'Última corrida'], ['caso', 'file-text', `Caso ${elegido ?? ''}`]]
-      .map(([id, dibujo, nombre]) => `<button type="button" role="tab" data-pestana="${id}" aria-selected="${pestana === id}">${icono(dibujo)}${esc(nombre)}</button>`).join('');
     const pasaron = casos.filter((item) => item.estado === 'pasó').length;
     const fallaron = casos.filter((item) => item.estado === 'falló').length;
     const pendientes = casos.length - pasaron;
@@ -222,18 +208,19 @@ export async function crearPlan(requerimiento, parametros) {
 
     const lanzar = seccion.querySelector('#automatizar-pendientes');
     lanzar.hidden = enCurso || !pendientes;
-    if (!lanzar.disabled) lanzar.innerHTML = `Automatizar ${pendientes}`;
+    if (!lanzar.disabled) lanzar.innerHTML = `Crear ${pendientes === 1 ? '1 caso' : `${pendientes} casos`}`;
 
     const panel = seccion.querySelector('#detalle-plan');
     const motivo = !enCurso && corrida?.estado === 'fallo' ? corrida.motivo ?? '' : '';
-    const firma = JSON.stringify([caso, corriendo, enCurso, vivo, motivo]);
-    panel.hidden = Boolean(vivo);
-    if (firma !== firmaDetalle && !(panel.contains(document.activeElement) && document.activeElement.id === 'pista')) {
+    const firma = JSON.stringify([caso, corriendo, enCurso, motivo]);
+    if (firma !== firmaDetalle) {
       firmaDetalle = firma;
       panel.innerHTML = caso ? detalle(caso, requerimiento, corriendo, enCurso, motivo) : '<p>Este plan no tiene casos.</p>';
     }
-    seccion.querySelector('.zona-navegador').hidden = !vivo;
-    seccion.querySelector('.zona-codigo').hidden = !vivo || (!enCurso && !enlace.hayCodigo());
+    seccion.querySelector('#controles-auto').hidden = false;
+    seccion.querySelector('#pausar-auto').hidden = !enCurso;
+    seccion.querySelector('#detener-auto').hidden = !enCurso;
+    seccion.querySelector('#nota-auto input').placeholder = enCurso ? 'Dile algo a Claude…' : porArreglar(caso) ? `Cómo arreglar ${caso.id}…` : `Pista para ${caso?.id ?? 'el caso'}…`;
     seccion.querySelector('.consumo-auto').hidden = !enCurso && !automatizacion.tokens;
     seccion.querySelector('.panel-archivos').hidden = !automatizacion.archivos?.length;
     seccion.querySelector('.bitacora-auto').hidden = !automatizacion.casos.length;
@@ -243,45 +230,23 @@ export async function crearPlan(requerimiento, parametros) {
   function montar(nuevaSeccion, nuevoEnlace) {
     seccion = nuevaSeccion;
     enlace = nuevoEnlace;
-    seccion.classList.add('plan');
-    const principal = seccion.querySelector('.zona-principal');
-    const detallePlan = Object.assign(document.createElement('aside'), { id: 'detalle-plan', className: 'panel panel-detalle' });
-    detallePlan.setAttribute('aria-label', 'Caso elegido');
-    principal.prepend(seccion.querySelector('#pausa-auto'), seccion.querySelector('#preguntas-auto'), seccion.querySelector('#resumen-auto'), detallePlan);
-    detallePlan.insertAdjacentHTML('beforebegin', '<div class="pestanas pestanas-plan" id="pestanas-plan" role="tablist" aria-label="Qué ver" hidden></div>');
-    seccion.querySelector('#pestanas-plan').addEventListener('click', (evento) => {
-      const boton = evento.target.closest('[data-pestana]');
-      if (!boton) return;
-      pestana = boton.dataset.pestana;
-      siguiendo = pestana === 'vivo';
-      pintar();
-    });
-    const consumo = seccion.querySelector('.consumo-auto');
-    seccion.append(consumo);
-    const franja = Object.assign(document.createElement('div'), { className: 'franja-crear' });
-    franja.append(seccion.querySelector('#oficina-auto'), seccion.querySelector('#controles-auto'));
-    seccion.append(franja);
+    seccion.classList.add('crear');
+    seccion.querySelector('.zona-navegador').append(seccion.querySelector('#oficina-auto'));
+    seccion.querySelector('.zona-codigo').append(seccion.querySelector('.consumo-auto'));
     seccion.querySelector('.panel-codigo .pestanas-codigo').after(seccion.querySelector('.panel-archivos'));
-    consumo.insertAdjacentHTML('afterbegin', `<button type="button" class="boton-icono abrir-consumo">${icono('chevron-up')}</button>`);
-    const desplegar = (abierto) => {
-      consumo.classList.toggle('abierto', abierto);
-      const boton = consumo.querySelector('.abrir-consumo');
-      boton.setAttribute('aria-expanded', String(abierto));
-      boton.setAttribute('aria-label', abierto ? 'Achicar el consumo' : 'Ver sesión y semana');
-      boton.title = boton.getAttribute('aria-label');
-    };
-    desplegar(localStorage.getItem('runly-consumo-abierto') === 'si' || (localStorage.getItem('runly-consumo-abierto') !== 'no' && innerHeight >= 860));
-    consumo.querySelector('.abrir-consumo').addEventListener('click', () => {
-      const abierto = !consumo.classList.contains('abierto');
-      localStorage.setItem('runly-consumo-abierto', abierto ? 'si' : 'no');
-      desplegar(abierto);
-    });
+    const detallePlan = Object.assign(document.createElement('div'), { id: 'detalle-plan', className: 'tarjeta panel-detalle' });
+    detallePlan.setAttribute('aria-label', 'Caso elegido');
+    seccion.querySelector('#nota-auto').addEventListener('submit', (evento) => {
+      if (ocupado()) return;
+      evento.preventDefault();
+      evento.stopImmediatePropagation();
+      void decir(evento.target);
+    }, true);
     seccion.querySelector('#cola-casos').outerHTML = '<ul class="casos-existentes" id="lista-casos" aria-label="Casos"></ul>';
     seccion.querySelector('.bitacora-auto').open = false;
-    const listaPlan = Object.assign(document.createElement('div'), { className: 'lista-plan' });
-    seccion.querySelector('#lista-casos').before(listaPlan);
-    listaPlan.append(seccion.querySelector('#lista-casos'), seccion.querySelector('.bitacora-auto'));
-    listaPlan.insertAdjacentHTML('afterend', `<div class="barra" id="acciones-plan">
+    seccion.querySelector('#controles-auto').after(seccion.querySelector('#lista-casos'));
+    seccion.querySelector('#lista-casos').after(detallePlan);
+    detallePlan.insertAdjacentHTML('afterend', `<div class="barra" id="acciones-plan">
       <button class="boton boton-primario" type="button" id="automatizar-pendientes"></button>
       <a class="boton" href="/api/requerimientos/${encodeURIComponent(requerimiento)}/resultados.csv" download>${icono('download')}Resultados</a>
     </div>`);
@@ -300,7 +265,6 @@ export async function crearPlan(requerimiento, parametros) {
       if (!fila) return;
       elegido = fila.dataset.caso;
       siguiendo = actual()?.id === elegido;
-      pestana = ocupado() && siguiendo ? 'vivo' : 'caso';
       history.replaceState(null, '', `${base}${encodeURIComponent(requerimiento)}?caso=${encodeURIComponent(elegido)}`);
       pintar();
     });
@@ -310,32 +274,8 @@ export async function crearPlan(requerimiento, parametros) {
       else if (boton?.id === 'detener') api('POST', esExistente() ? '/api/ayudante/detener' : '/api/detener', {});
       else if (boton?.id === 'con-claude') void automatizar(boton, elegido);
     });
-    detallePlan.addEventListener('submit', (evento) => {
-      evento.preventDefault();
-      const texto = evento.target.elements.texto.value.trim();
-      if (texto) void arreglar(evento.target.querySelector('[type="submit"]'), texto);
-    });
-    detallePlan.addEventListener('input', (evento) => {
-      const caso = casos.find((item) => item.id === elegido);
-      if (evento.target.id === 'pista' && caso) caso.pista = evento.target.value;
-    });
-    detallePlan.addEventListener('change', async (evento) => {
-      if (evento.target.id !== 'pista') return;
-      try {
-        await api('PUT', `/api/requerimientos/${encodeURIComponent(requerimiento)}/pista`, { id: elegido, texto: evento.target.value });
-      } catch (error) {
-        avisar(error.message, 'falla');
-      }
-    });
     const lanzar = seccion.querySelector('#automatizar-pendientes');
     lanzar.addEventListener('click', () => automatizar(lanzar));
-    if (!esExistente()) {
-      dejarDeEscuchar = escuchar((evento) => {
-        if (!corriendo || evento.tipo !== 'proceso' || evento.estado !== 'fin') return;
-        corriendo = '';
-        void recargar();
-      });
-    }
     void revisarMedias().then(() => activo && pintar());
   }
 
@@ -351,7 +291,6 @@ export async function crearPlan(requerimiento, parametros) {
     },
     destruir() {
       activo = false;
-      dejarDeEscuchar?.();
     },
   };
 }
