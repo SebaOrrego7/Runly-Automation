@@ -9,6 +9,3 @@ convenciones en `plantilla/CLAUDE.md`.
   `src/ui` o `plantilla`.
 - `npm run pruebas-base` y `npm run tsc` antes de dar algo por terminado.
 - Responder en español, con poco texto. Sin comentarios en el código.
-- Para ubicar código sin leer archivos enteros, si existe `graphify-out/graph.json`: `py -m graphify explain "<función o archivo>"`
-  y leer solo las líneas que indique. Actualizar con `py -m graphify update .`. Solo modo código: sin `--backend` ni `/graphify`,
-  que envían documentos a un modelo.

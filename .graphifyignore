@@ -1,7 +1,0 @@
-dist/
-node_modules/
-target/
-planillas/
-desarrollo-lock.json
-package-lock.json
-src/ui/web/fuentes/
