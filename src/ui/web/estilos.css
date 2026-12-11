@@ -1936,3 +1936,5 @@ p, li { text-wrap: pretty; }
   .automatizar.crear:not(.trabajando) .lado-auto > .consumo-auto { order: 7; }
   .automatizar.crear:has(#caso-en-espera.con-pasos) #detalle-plan :is(.codigo-caso, h2) { display: none; }
 }
+.fila-ejecutar input { inline-size: calc(24px / var(--zoom, 1)); block-size: calc(24px / var(--zoom, 1)); }
+.automatizar.crear:has(#caso-en-espera.con-pasos) .pestanas-codigo .pestana-codigo { display: none; }

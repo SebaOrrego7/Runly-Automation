@@ -1,5 +1,10 @@
 # Cambios
 
+## v0.2.27
+
+- Ejecutar: casillas de 24 px y la tecla / lleva al buscador.
+- Editor sin jerga ("Escribir una prueba nueva") y Crear no muestra pestañas de código vacías.
+
 ## v0.2.26
 
 - En Crear, el gasto de tokens queda siempre visible al pie de la columna derecha.

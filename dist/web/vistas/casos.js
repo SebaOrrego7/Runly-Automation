@@ -168,7 +168,7 @@ export async function vistaCasos(contenedor, requerimiento, parametros) {
   contenedor.innerHTML = `<header class="cabecera-vista">
       <div><span class="chip chip-req">${esc(requerimiento)}</span><h1>${esc(datos.titulo || datos.archivo || requerimiento)}</h1></div>
       <div class="barra">
-        ${datos.casos.length > 10 ? `<label class="buscador">${icono('search')}<span class="oculto-visual">Buscar caso</span><input type="search" id="buscar" placeholder="Buscar caso…"></label>` : ''}
+        ${datos.casos.length > 10 ? `<label class="buscador">${icono('search')}<span class="oculto-visual">Buscar caso</span><input type="search" id="buscar" placeholder="Buscar caso… (/)" aria-keyshortcuts="/"></label>` : ''}
         ${botonDocumentos()}
         <a class="boton" href="/api/requerimientos/${encodeURIComponent(requerimiento)}/resultados.csv" download>${icono('download')}Resultados</a>
         <span id="elegir-navegador"></span>
@@ -278,6 +278,12 @@ export async function vistaCasos(contenedor, requerimiento, parametros) {
     }
   };
 
+  contenedor.addEventListener('keydown', (evento) => {
+    const buscador = contenedor.querySelector('#buscar');
+    if (evento.key !== '/' || !buscador || evento.target.closest('input, textarea, select')) return;
+    evento.preventDefault();
+    buscador.focus();
+  });
   contenedor.querySelector('#buscar')?.addEventListener('input', (evento) => {
     busqueda = evento.target.value.trim();
     pintarLista();

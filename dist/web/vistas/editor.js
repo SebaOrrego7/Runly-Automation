@@ -86,8 +86,8 @@ function listaParaElegir(datos, requerimiento) {
         `<li><a href="#/req/${enlaceReq}/editor?ruta=${encodeURIComponent(`src/features/${escenario.rutaFeature}`)}">${icono('file-text')}${esc(escenario.rutaFeature)}</a></li>`).join('')}</ul>`
         : '<p class="texto-suave">Todavía no hay escenarios de este requerimiento.</p>'}</section>
       <form class="tarjeta tarjeta-nuevo-feature" id="form-feature-nuevo">
-        <h2>${icono('file-text')}Escribir un feature nuevo</h2>
-        <p class="texto-suave">Para escribir Gherkin desde cero, con colores y autocompletado de pasos.</p>
+        <h2>${icono('file-text')}Escribir una prueba nueva</h2>
+        <p class="texto-suave">Para escribir los pasos desde cero, con colores y autocompletado.</p>
         <div class="rejilla-campos">
           <label class="campo">Nombre<input name="nombre" required placeholder="Consultar historial de cargas" autocomplete="off"></label>
           <label class="campo">Módulo<input name="modulo" required pattern="[A-Za-z][A-Za-z0-9]*" placeholder="cargaDocumento" spellcheck="false" autocomplete="off"></label>
