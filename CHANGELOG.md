@@ -1,5 +1,13 @@
 # Cambios
 
+## v0.2.31
+
+- La barra de pasos tiene un indicador que se desliza al cambiar de paso.
+- Los diálogos aparecen y se cierran con una transición suave.
+- El contador "N de M" de Ejecutar se anima al cambiar.
+- Las tarjetas de Documentación y la zona de carga responden al cursor sin moverse de lugar.
+- Todo respeta la opción de movimiento reducido.
+
 ## v0.2.30
 
 - Crear: el chat pasa a una tarjeta "Habla con Claude" arriba de la columna derecha, que ahora es más ancha; se quita la etiqueta "Aprendiendo" y el texto "Gasta tokens".

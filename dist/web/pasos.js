@@ -2,6 +2,29 @@ export function ultimoRequerimiento() {
   return localStorage.getItem('ultimoRequerimiento');
 }
 
+let indicador = null;
+let observador = null;
+
+function colocarIndicador(barra, animar) {
+  const lista = barra.querySelector('ol');
+  const actual = barra.querySelector('a.actual');
+  if (!indicador || !lista.contains(indicador)) {
+    indicador = document.createElement('span');
+    indicador.className = 'indicador-paso';
+    indicador.setAttribute('aria-hidden', 'true');
+    lista.prepend(indicador);
+  }
+  if (!actual || actual.offsetWidth === 0) {
+    indicador.style.opacity = '0';
+    return;
+  }
+  lista.classList.toggle('animable', animar);
+  indicador.style.opacity = '1';
+  indicador.style.translate = `${actual.parentElement.offsetLeft + actual.offsetLeft}px ${actual.parentElement.offsetTop + actual.offsetTop}px`;
+  indicador.style.width = `${actual.offsetWidth}px`;
+  indicador.style.height = `${actual.offsetHeight}px`;
+}
+
 export function marcarPaso(actual, existente) {
   const requerimiento = ultimoRequerimiento();
   const enlaceReq = requerimiento ? `#/req/${encodeURIComponent(requerimiento)}` : null;
@@ -29,5 +52,12 @@ export function marcarPaso(actual, existente) {
       enlace.removeAttribute('aria-disabled');
       enlace.removeAttribute('title');
     }
+  }
+  const primera = !indicador;
+  colocarIndicador(barra, !primera);
+  if (!observador) {
+    observador = new ResizeObserver(() => colocarIndicador(barra, false));
+    observador.observe(barra.querySelector('ol'));
+    document.fonts?.ready.then(() => colocarIndicador(barra, false));
   }
 }

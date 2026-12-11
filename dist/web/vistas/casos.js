@@ -226,8 +226,10 @@ export async function vistaCasos(contenedor, requerimiento, parametros) {
     const opciones = [['todos', 'Todos'], ['ninguno', 'Ninguno'], ...(fallidos.length ? [['fallidos', `Solo fallidos (${fallidos.length})`]] : [])];
     const html = `<span>Ejecutar:</span><span class="segmentado" role="group" aria-label="Qué casos ejecutar">${opciones.map(([valor, texto]) => `<button type="button" data-marcar-modo="${valor}" aria-pressed="${valor === modo}">${texto}</button>`).join('')}</span><output aria-live="polite">${elegidos.length} de ${posibles.length}</output>`;
     if (caja.dataset.html !== html) {
+      const habia = Boolean(caja.dataset.html);
       caja.dataset.html = html;
       caja.innerHTML = html;
+      if (habia && !matchMedia('(prefers-reduced-motion: reduce)').matches) caja.querySelector('output')?.animate([{ opacity: 0.25, translate: '0 -5px' }, { opacity: 1, translate: '0 0' }], { duration: 240, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' });
     }
   };
 

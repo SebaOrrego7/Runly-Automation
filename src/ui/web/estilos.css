@@ -1975,8 +1975,7 @@ p, li { text-wrap: pretty; }
 .fila-ejecutar input[type="checkbox"]:hover:not(:disabled) { border-color: var(--acento); transform: scale(1.08); }
 .fila-ejecutar input[type="checkbox"]:checked { background-color: var(--acento); background-size: 72% 72%; border-color: var(--acento); box-shadow: 0 2px 8px -2px var(--acento-icono); }
 .fila-ejecutar input[type="checkbox"]:focus-visible { outline: 2px solid var(--acento-icono); outline-offset: 2px; }
-.cifra { background: var(--superficie); box-shadow: 0 1px 0 rgba(0, 0, 0, .12); transition: border-color 160ms, background-color 160ms, transform 160ms var(--entrada), box-shadow 160ms; }
-.cifra:hover { transform: translateY(-1px); box-shadow: 0 6px 14px -10px #000; }
+.cifra { background: var(--superficie); box-shadow: 0 1px 0 rgba(0, 0, 0, .12); transition: border-color 160ms, background-color 160ms, box-shadow 160ms; }
 .cifra:has(input:checked) { box-shadow: 0 6px 16px -10px var(--acento-icono); }
 .marcar-casos .segmentado, #elegir-navegador .segmentado { border-radius: 999px; padding: 3px; gap: 2px; background: var(--superficie); }
 .marcar-casos .segmentado button, #elegir-navegador .segmentado button { border-radius: 999px; transition: background-color 160ms, color 160ms, box-shadow 160ms; }
@@ -1995,12 +1994,31 @@ p, li { text-wrap: pretty; }
 .vista-entra > :nth-child(2) { animation-delay: 60ms; }
 .vista-entra > :nth-child(3) { animation-delay: 120ms; }
 .vista-entra > :nth-child(n+4) { animation-delay: 180ms; }
-.doc-salida, .doc-formato { transition: transform 200ms var(--entrada), box-shadow 200ms, border-color 160ms, background-color 160ms; }
-.doc-salida:hover, .doc-formato:hover { transform: translateY(-3px); box-shadow: 0 12px 24px -16px #000; }
-.doc-salida:hover svg { animation: flotar 900ms ease-in-out infinite; }
+.doc-salida, .doc-formato { transition: box-shadow 200ms, border-color 160ms, background-color 160ms; }
 .automatizar.crear #controles-auto .nota-auto .boton-icono { transition: transform 160ms var(--entrada), filter 160ms; }
 .automatizar.crear #controles-auto .nota-auto .boton-icono:hover { transform: translateX(2px) scale(1.05); filter: brightness(1.08); }
 @media (prefers-reduced-motion: reduce) {
-  .vista-entra > *, .doc-salida:hover svg { animation: none; }
-  .doc-salida:hover, .doc-formato:hover, .cifra:hover { transform: none; }
+  .vista-entra > * { animation: none; }
+}
+
+.doc-salida svg { transition: translate 220ms var(--entrada); }
+.doc-salida:hover, .doc-formato:hover { border-color: var(--acento-borde); box-shadow: 0 12px 24px -16px #000; }
+.doc-salida:hover svg { translate: 0 -3px; }
+.zona-carga .zona-icono { transition: translate 260ms var(--entrada), background-color 160ms; }
+.zona-carga:hover .zona-icono { translate: 0 -3px; }
+.pasos-guia ol { position: relative; }
+.pasos-guia li { position: relative; z-index: 1; }
+.indicador-paso { position: absolute; inset: 0 auto auto 0; z-index: 0; border-radius: 99px; background: var(--degradado); opacity: 0; pointer-events: none; }
+.pasos-guia ol.animable .indicador-paso { transition: translate 340ms var(--entrada), width 340ms var(--entrada), height 340ms var(--entrada), opacity 200ms; }
+.pasos-guia .actual { background: transparent; transition: background-color 150ms, color 150ms 110ms; }
+dialog { opacity: 0; scale: 0.97; transition: opacity 150ms ease-in, scale 150ms ease-in, display 150ms allow-discrete, overlay 150ms allow-discrete; }
+dialog[open] { opacity: 1; scale: 1; transition-duration: 240ms; transition-timing-function: var(--entrada); }
+@starting-style { dialog[open] { opacity: 0; scale: 0.97; } }
+dialog::backdrop { opacity: 0; transition: opacity 200ms, display 200ms allow-discrete, overlay 200ms allow-discrete; }
+dialog[open]::backdrop { opacity: 1; }
+@starting-style { dialog[open]::backdrop { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  dialog { scale: 1; }
+  .pasos-guia ol.animable .indicador-paso { transition: opacity 200ms; }
+  .doc-salida:hover svg, .zona-carga:hover .zona-icono { translate: none; }
 }
