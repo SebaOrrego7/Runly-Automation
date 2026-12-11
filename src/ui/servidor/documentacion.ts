@@ -19,6 +19,7 @@ export interface PasoDocumentado {
   descripcion: string;
   resultado: string;
   captura: string;
+  duracion?: string;
 }
 
 export interface CasoDocumentado {
@@ -29,6 +30,8 @@ export interface CasoDocumentado {
   fecha: string;
   motivo: string;
   duracion?: string;
+  modulo?: string;
+  datos?: string;
   pasos: PasoDocumentado[];
 }
 
@@ -37,6 +40,7 @@ export interface PlanDocumentado {
   titulo: string;
   fecha: string;
   ambiente?: Array<[string, string]>;
+  duracion?: string;
   casos: CasoDocumentado[];
 }
 
@@ -88,7 +92,7 @@ export function pasosEjecutados(requerimiento: string, raiz: string = RAIZ): Map
   return new Map([...ultimosPorTag(requerimiento, raiz)].map(([tag, ejemplos]) => [tag, ejemplos
     .flatMap((resultado, ejemplo) => (resultado.steps ?? [])
       .filter((paso) => !/^((before|after)\b|(screenshot|error-context|trace|video|stdout|stderr)$)/i.test(paso.name ?? ''))
-      .map((paso) => ({ descripcion: ejemplos.length > 1 ? `Ejemplo ${ejemplo + 1}: ${frase(paso.name ?? '')}` : paso.name ?? '', resultado: paso.status === 'passed' ? 'Aprobado' : paso.status === 'skipped' ? 'No ejecutado' : 'Falló', captura: imagenDe(paso, carpeta) })))
+      .map((paso) => ({ descripcion: ejemplos.length > 1 ? `Ejemplo ${ejemplo + 1}: ${frase(paso.name ?? '')}` : paso.name ?? '', resultado: paso.status === 'passed' ? 'Aprobado' : paso.status === 'skipped' ? 'No ejecutado' : 'Falló', captura: imagenDe(paso, carpeta), duracion: paso.start && paso.stop ? `${((paso.stop - paso.start) / 1000).toFixed(1).replace('.', ',')} s` : '' })))
     .map((paso, indice) => ({ numero: indice + 1, ...paso }))]));
 }
 
@@ -113,14 +117,18 @@ export function datosDelPlan(requerimiento: string): PlanDocumentado {
   const estados = estadosDeCasos(requerimiento);
   const ejecutados = pasosEjecutados(requerimiento);
   const resultados = ultimosPorTag(requerimiento, RAIZ);
+  const tiempo = (id: string): number => (resultados.get(id) ?? []).reduce((total, uno) => total + ((uno.stop ?? 0) - (uno.start ?? uno.stop ?? 0)), 0);
+  const total = casos.reduce((suma, caso) => suma + tiempo(caso.id), 0);
   return {
+    duracion: total ? duracionLegible(total) : '',
     requerimiento,
     titulo: titulo || requerimiento,
     fecha: fechaLegible(new Date().toISOString()),
     ambiente: ambienteDe(RAIZ),
     casos: casos.map((caso) => {
       const estado = estados[caso.id];
-      const escenarios = caso.escenarios as Array<{ fecha?: string; error?: string }>;
+      const escenarios = caso.escenarios as Array<{ fecha?: string; error?: string; rutaFeature?: string }>;
+      const carpetas = escenarios[0]?.rutaFeature?.split('/') ?? [];
       const resultado = estado?.resultado ?? (['pasó', 'falló'].includes(caso.estado) ? caso.estado : '');
       const escritos = (caso.pasos ?? '').split('\n').filter((linea) => linea.trim()).map((linea, indice) => ({ numero: indice + 1, descripcion: linea.replace(/^\s*\d+[.)]\s*/, ''), resultado: '', captura: '' }));
       const final = resultado && !ejecutados.get(caso.id)?.length ? pantallaFinal(RAIZ, requerimiento, caso.id) : '';
@@ -129,10 +137,12 @@ export function datosDelPlan(requerimiento: string): PlanDocumentado {
         id: caso.id,
         nombre: caso.nombre,
         esperado: caso.esperado ?? '',
+        modulo: carpetas.length > 2 ? carpetas.at(-2) : '',
+        datos: caso.datos ?? '',
         resultado: resultado === 'pasó' ? 'Aprobado' : resultado === 'falló' ? 'Falló' : 'Sin ejecutar',
         fecha: fechaLegible(estado?.fecha ?? escenarios.map((escenario) => escenario.fecha ?? '').sort().at(-1)),
         motivo: resultado === 'falló' ? sinPrefijoTecnico(estado?.motivo ?? escenarios.find((escenario) => escenario.error)?.error ?? '') : '',
-        duracion: resultado && resultados.get(caso.id)?.some((uno) => uno.stop) ? duracionLegible(resultados.get(caso.id)!.reduce((total, uno) => total + ((uno.stop ?? 0) - (uno.start ?? uno.stop ?? 0)), 0)) : '',
+        duracion: resultado && resultados.get(caso.id)?.some((uno) => uno.stop) ? duracionLegible(tiempo(caso.id)) : '',
         pasos: resultado && ejecutados.get(caso.id)?.length ? ejecutados.get(caso.id)! : escritos,
       };
     }),
@@ -163,13 +173,6 @@ export function documentoPropio(plantilla: string, plan: PlanDocumentado): strin
     .map((caso, indice) => `<div${indice ? ' style="page-break-before:always;margin-top:32px"' : ''}>${rellenar(cuerpo, plan, caso)}</div>`).join('\n')}</body></html>`;
 }
 
-const ESTADOS: Record<string, { color: string; fondo: string; marca: string }> = {
-  Aprobado: { color: '#0f7a4d', fondo: '#e6f6ee', marca: '✓' },
-  Falló: { color: '#b3261e', fondo: '#fdecea', marca: '✕' },
-  'No ejecutado': { color: '#6b6675', fondo: '#f1eff4', marca: '–' },
-  'Sin ejecutar': { color: '#6b6675', fondo: '#f1eff4', marca: '–' },
-};
-
 export function frase(paso: string): string {
   const limpio = paso.replace(/^\s*(given|when|then|and|but|dado|dada|dados|cuando|entonces|y|pero|\*)\s+/i, '').trim();
   return limpio.charAt(0).toUpperCase() + limpio.slice(1);
@@ -191,59 +194,156 @@ export const motivoCorto = (motivo: string): string => {
   return linea.length > 220 ? `${linea.slice(0, 219)}…` : linea;
 };
 
-export function documentoRunly(plan: PlanDocumentado): string {
-  const cierre = conclusion(plan);
-  const total = (resultado: string) => plan.casos.filter((caso) => caso.resultado === resultado).length;
-  const estado = (resultado: string) => ESTADOS[resultado] ?? ESTADOS['Sin ejecutar'];
-  const etiqueta = (resultado: string) => `<span class="etiqueta" style="color:${estado(resultado).color};background:${estado(resultado).fondo}">${estado(resultado).marca} ${escapar(resultado)}</span>`;
-  const ejecutados = plan.casos.filter((caso) => caso.resultado !== 'Sin ejecutar');
-  const tramo = (resultado: string, color = estado(resultado).color) => (total(resultado) ? `<i style="flex:${total(resultado)};background:${color}"></i>` : '');
-  const veredicto = `<span class="veredicto" style="color:${estado(cierre.resultado).color};background:${estado(cierre.resultado).fondo}">${estado(cierre.resultado).marca} ${cierre.veredicto}</span>`;
-  const conDuracion = plan.casos.some((caso) => caso.duracion);
-  const filas = plan.casos.map((caso) => `<tr><td>${escapar(caso.id)}</td><td>${escapar(caso.nombre)}${caso.motivo ? `<small>${escapar(motivoCorto(caso.motivo))}</small>` : ''}</td>${conDuracion ? `<td class="tiempo">${escapar(caso.duracion ?? '')}</td>` : ''}<td>${etiqueta(caso.resultado)}</td></tr>`).join('');
-  const cifra = (resultado: string, nombre: string) => `<div><b style="color:${estado(resultado).color}">${total(resultado)}</b><span>${nombre}</span></div>`;
-  const dato = (nombre: string, valor: string) => (valor ? `<div><dt>${nombre}</dt><dd>${valor}</dd></div>` : '');
-  const ambiente = plan.ambiente?.length ? `<h4>Ambiente</h4><dl>${plan.ambiente.map(([nombre, valor]) => dato(escapar(nombre), escapar(valor))).join('')}</dl>` : '';
-  const detalle = (caso: CasoDocumentado) => `<section class="caso">
-<header><div><span class="id">${escapar(caso.id)}</span><h2>${escapar(caso.nombre)}</h2></div>${etiqueta(caso.resultado)}</header>
-${caso.motivo ? `<div class="falla"><b>Qué falló</b><br>${conSaltos(caso.motivo)}</div>` : ''}
-<dl>${dato('Se esperaba', conSaltos(caso.esperado))}${dato('Ejecutado', escapar(caso.fecha))}${dato('Duración', escapar(caso.duracion ?? ''))}${dato('Pasos', String(caso.pasos.length))}</dl>
-<ol>${caso.pasos.map((paso) => `<li><div class="paso"><span class="numero">${paso.numero}</span><p>${conSaltos(frase(paso.descripcion))}</p>${paso.resultado ? `<span class="estado" style="color:${estado(paso.resultado).color}">${estado(paso.resultado).marca} ${escapar(paso.resultado)}</span>` : ''}</div>${paso.captura ? `<figure>${imagen(paso.captura)}</figure>` : ''}</li>`).join('')}</ol>
-</section>`;
-  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${escapar(plan.titulo)}</title><style>
-@page{size:A4;margin:16mm 16mm 18mm;@bottom-right{content:counter(page);font:9px 'Segoe UI',Arial,sans-serif;color:#8a8594}@bottom-left{content:"${plan.requerimiento.replace(/[^\w -]/g, '')}";font:9px 'Segoe UI',Arial,sans-serif;color:#8a8594}}
+const ESTADOS: Record<string, { clase: string; color: string; marca: string }> = {
+  Aprobado: { clase: 'ok', color: '#10b981', marca: '✓' },
+  Falló: { clase: 'mal', color: '#f97316', marca: '✕' },
+  'No ejecutado': { clase: 'sin', color: '#94a3b8', marca: '–' },
+  'Sin ejecutar': { clase: 'sin', color: '#94a3b8', marca: '–' },
+};
+
+const LETRAS: Array<[string, string, number]> = [['Geist', 'geist', 400], ['Geist', 'geist', 600], ['Geist', 'geist', 700], ['Geist Mono', 'geist-mono', 400]];
+
+function letras(): string {
+  return LETRAS.map(([familia, paquete, peso]) => {
+    const archivo = `${paquete}-latin-${peso}-normal.woff2`;
+    const ruta = [path.join(__dirname, 'web', 'fuentes', paquete, archivo), path.join(__dirname, '..', '..', '..', 'node_modules', '@fontsource', paquete, 'files', archivo)].find((candidata) => fs.existsSync(candidata));
+    return ruta ? `@font-face{font-family:'${familia}';font-weight:${peso};src:url(data:font/woff2;base64,${fs.readFileSync(ruta).toString('base64')}) format('woff2')}` : '';
+  }).join('');
+}
+
+const sinClaves = (datos: string): string => datos.replace(/((?:clave|contrase[ñn]a|password|passwd|secret|token|pin\b)[^:=\s]*(?:\s*[:=]\s*|[ \t]+))([^\s;,|]+)/gi, '$1••••••');
+
+function anillo(plan: PlanDocumentado, porcentaje: number): string {
+  const vuelta = 2 * Math.PI * 130;
+  let recorrido = 0;
+  const arcos = ['Aprobado', 'Falló', 'Sin ejecutar'].map((resultado) => {
+    const largo = (plan.casos.filter((caso) => caso.resultado === resultado).length / (plan.casos.length || 1)) * vuelta;
+    const arco = largo ? `<circle cx="150" cy="150" r="130" fill="none" stroke="${resultado === 'Sin ejecutar' ? '#64748b' : ESTADOS[resultado].color}" stroke-width="22" stroke-dasharray="${largo.toFixed(1)} ${(vuelta - largo).toFixed(1)}" stroke-dashoffset="${(-recorrido).toFixed(1)}" transform="rotate(-90 150 150)"/>` : '';
+    recorrido += largo;
+    return arco;
+  }).join('');
+  return `<div class="anillo"><svg role="img" aria-label="${porcentaje}% de casos aprobados" width="260" height="260" viewBox="0 0 300 300"><circle cx="150" cy="150" r="130" fill="none" stroke="#18233b" stroke-width="22"/>${arcos}</svg><div><b>${porcentaje}%</b><span>tasa de aprobación</span></div></div>`;
+}
+
+const ESTILOS = `
 @page :first{margin:0;@bottom-right{content:none}@bottom-left{content:none}}
 *{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-body{font-family:'Segoe UI',Arial,sans-serif;color:#16121f;margin:0 auto;max-width:820px;font-size:13px;line-height:1.5}
-h1,h2,h3,p,dl,dd,ol,figure{margin:0;padding:0}
-.portada{display:flex;flex-direction:column;min-height:297mm;padding:22mm 20mm 20mm;page-break-after:always;border-left:10mm solid #16121f}
-.runly{color:#ff5b2e;font-weight:800;font-size:22px}.medio{margin-block:auto}
-.medio p{color:#5f5a6b;font-size:16px}h1{margin:10px 0 18px;font-size:44px;line-height:1.1;letter-spacing:-.02em;overflow-wrap:anywhere}
-.codigo{display:inline-block;padding:4px 12px;border:1px solid #d9d5e1;border-radius:6px;font-weight:600}
-.balance strong{font-size:19px}.veredicto{display:inline-block;margin-bottom:12px;padding:6px 16px;border-radius:99px;font-weight:800;font-size:15px}.barra{display:flex;gap:3px;height:12px;margin:12px 0 18px;border-radius:6px;overflow:hidden;background:#f1eff4}
-.cifras{display:flex;gap:44px}.cifras b{display:block;font-size:34px;line-height:1}.cifras span,.tenue{color:#6f6a7b;font-size:12px}
-.resumen{padding-block:8px}.dictamen{font-size:16px;font-weight:600;margin:16px 0 4px}h4{font-size:15px;margin:22px 0 8px}td small{display:block;color:#b3261e;margin-top:3px}td.tiempo{width:90px;color:#6f6a7b;white-space:nowrap}.firmas{page-break-inside:avoid}.firmas td{height:42px;border:1px solid #d9d5e1;width:auto;text-align:left}.firmas td:first-child{width:130px;color:#16121f}.firmas th:last-child,.firmas td:last-child{width:auto;text-align:left}h3{font-size:22px;padding-bottom:10px;border-bottom:3px solid #ff5b2e}
-table{border-collapse:collapse;width:100%;margin-top:6px}td,th{padding:11px 6px;border-bottom:1px solid #ece9f1;text-align:left;vertical-align:top}th{font-size:12px;color:#6f6a7b}
-td:first-child{width:80px;color:#6f6a7b;font-weight:600}td:last-child,th:last-child{width:130px;text-align:right}
-.etiqueta{display:inline-block;padding:4px 12px;border-radius:99px;font-weight:700;font-size:12px;white-space:nowrap}
-.caso{page-break-before:always;padding-block:8px}
-.caso header{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;padding-bottom:12px;border-bottom:3px solid #ff5b2e;margin-bottom:16px}
-.id{color:#6f6a7b;font-weight:700;font-size:12px}h2{font-size:22px;line-height:1.25;overflow-wrap:anywhere}
-dl{display:grid;gap:8px;padding:14px 16px;margin-bottom:8px;background:#f6f4f9;border-radius:10px}dl div{display:grid;grid-template-columns:128px 1fr;gap:12px}dt{font-weight:700}
-.falla{padding:12px 16px;margin-bottom:12px;border-radius:10px;background:#fdecea;color:#7a1a14}
-ol{list-style:none}li{padding:14px 0;border-bottom:1px solid #ece9f1;page-break-inside:avoid}li:last-child{border:0}
-.paso{display:flex;gap:12px;align-items:flex-start}.numero{flex:none;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:#16121f;color:#fff;font-weight:700;font-size:12px}
-.paso p{flex:1;font-weight:600;padding-top:2px}.estado{font-size:12px;font-weight:700;white-space:nowrap;padding-top:3px}
-img{display:block;max-width:100%;max-height:76mm;margin:10px auto 0;border:1px solid #d9d5e1;border-radius:8px}
+html{background:#f6f8fb}
+body{font-family:'Geist','Segoe UI',Arial,sans-serif;color:#0b1220;margin:0 auto;max-width:820px;font-size:12.5px;line-height:1.5}
+h1,h2,h3,p,ol,figure{margin:0;padding:0}ol{list-style:none}a{color:#0f766e;text-decoration:none}
+.mono,.sobre,.obtenido{font-family:'Geist Mono',Consolas,monospace}
+.sobre{display:block;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#0f766e}
+.portada{display:flex;flex-direction:column;min-height:297mm;padding:19mm 18mm 16mm;background:#0b1220;color:#e6ecf5;page-break-after:always}
+.marca{display:flex;align-items:center;gap:10px;font-size:17px;font-weight:700}
+.portada .sobre{color:#2dd4bf;margin:26mm 0 12px}
+.portada h1{font-size:54px;line-height:1.02;letter-spacing:-.03em;color:#fff;overflow-wrap:anywhere}
+.portada .bajada{font-size:19px;color:#b7c3d7;margin-top:12px}
+.balance{display:flex;align-items:center;gap:44px;margin-top:18mm}
+.anillo{position:relative;width:260px;height:260px;flex:none}.anillo svg{display:block}
+.anillo div{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.anillo b{font-size:58px;line-height:1;color:#fff}.anillo span{color:#8a9bb8;font-size:13px;margin-top:6px}
+.conteo{flex:1}.conteo p{display:flex;justify-content:space-between;align-items:center;padding:9px 0;font-size:15px}
+.conteo p:first-child{border-bottom:1px solid #22304d;padding-bottom:14px;margin-bottom:6px;color:#b7c3d7}
+.conteo b{font-size:25px}.conteo p:first-child b{font-size:32px;color:#fff}
+.punto{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:9px}
+.datos-portada{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;border-top:1px solid #22304d;padding-top:24px;margin-top:16mm}
+.datos-portada span{display:block;font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:#8a9bb8;margin-bottom:5px}
+.datos-portada p{font-size:14px;overflow-wrap:anywhere}
+.pie{margin-top:auto;color:#8a9bb8;font-size:11px}
+.titulo{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;margin-bottom:16px}
+.titulo h1{font-size:30px;line-height:1.12;letter-spacing:-.02em;margin-top:6px;overflow-wrap:anywhere}
+.chip{flex:none;padding:7px 14px;border-radius:99px;font-weight:600;border:1px solid #e3e8ef;background:#fff;white-space:nowrap}
+.ok{color:#047857;background:#ecfdf5;border-color:#a7f3d0}.mal{color:#c2410c;background:#fff7ed;border-color:#fed7aa}.sin{color:#475569;background:#f1f5f9;border-color:#e2e8f0}
+.tarjeta{background:#fff;border:1px solid #e3e8ef;border-radius:12px;padding:16px 18px;margin-bottom:14px}
+.tarjeta h2{font-size:15px;margin-bottom:10px}
+.cifras{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:14px}
+.cifras div{border:1px solid;border-radius:12px;padding:12px 14px}.cifras b{display:block;font-size:30px;line-height:1.15}
+.cifras .total{background:#fff;border-color:#e3e8ef}.cifras .tasa{background:#0b1220;border-color:#0b1220;color:#fff}
+.dictamen{font-size:14px;font-weight:600;margin-bottom:14px}
+.mitades{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:stretch}
+.modulo{margin-bottom:11px}.modulo p{display:flex;justify-content:space-between;margin-bottom:4px}
+.barra{display:flex;gap:2px;height:9px;border-radius:99px;overflow:hidden;background:#eef2f6}
+.hallazgo{border:0;border-radius:10px;padding:10px 12px;margin-bottom:8px}.hallazgo b{display:block;font-size:11px}
+table{border-collapse:collapse;width:100%}th,td{padding:8px 6px;border-bottom:1px solid #eef2f6;text-align:left;vertical-align:top}
+th{font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:#5b6b82}td.tenue{color:#5b6b82;white-space:nowrap}
+td small{display:block;color:#c2410c;margin-top:2px}
+.etiqueta{display:inline-block;border:0;border-radius:99px;padding:3px 10px;font-size:11px;font-weight:600;white-space:nowrap}
+.firmas{page-break-inside:avoid}.firmas td{height:40px;border:1px solid #e3e8ef}
+.caso,.resumen{page-break-after:auto}.caso{page-break-before:always}
+.meta{display:grid;grid-template-columns:repeat(5,1fr);gap:12px}.meta span{display:block;font-size:11px;color:#5b6b82}.meta p{font-weight:600;overflow-wrap:anywhere}
+.oscura{background:#0b1220;border-color:#0b1220;color:#e6ecf5}.oscura h2{color:#8a9bb8}
+.pasos{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px}
+.pasos li{background:#fff;border:1px solid #e3e8ef;border-radius:12px;overflow:hidden;page-break-inside:avoid}
+.pasos figure{height:50mm;background:#eef2f6;border-bottom:1px solid #e3e8ef;padding:6px}
+.pasos img,.vista img{display:block;width:100%;height:100%;object-fit:contain}
+.pasos.muchos figure{height:37mm}
+.paso{display:flex;gap:9px;align-items:flex-start;padding:10px 12px}.paso p{flex:1;font-weight:600}.paso small{color:#5b6b82;white-space:nowrap}
+.numero{flex:none;display:grid;place-items:center;width:22px;height:22px;border-radius:50%;font-size:11px;font-weight:700;border:0}
+.fallo{display:grid;grid-template-columns:2fr 3fr;gap:14px;margin-bottom:14px}
+.fallo ol{background:#fff;border:1px solid #e3e8ef;border-radius:12px;padding:6px}.fallo li{border-radius:9px;page-break-inside:avoid}
+.fallo li.mal .numero{background:#c2410c;color:#fff}
+.vista{background:#eef2f6;border:1px solid #e3e8ef;border-radius:12px;padding:8px;min-height:70mm;max-height:120mm}
+.obtenido{font-size:11px;overflow-wrap:anywhere}.obtenido b{color:#fdba74}
 @media screen{body{padding:0 16px 32px}.portada{min-height:90vh}.caso,.resumen{margin-top:40px}}
-</style></head><body>
-<div class="portada"><span class="runly">runly</span>
-<div class="medio"><p>Evidencia de pruebas</p><h1>${escapar(plan.titulo)}</h1><span class="codigo">${escapar(plan.requerimiento)}</span></div>
-<div class="balance">${veredicto}<br><strong>${total('Aprobado')} de ${plan.casos.length} casos aprobados (${cierre.porcentaje} %)</strong><div class="barra">${tramo('Aprobado')}${tramo('Falló')}${tramo('Sin ejecutar', '#cfcbd8')}</div>
-<div class="cifras">${cifra('Aprobado', 'Aprobados')}${cifra('Falló', 'Fallidos')}${cifra('Sin ejecutar', 'Sin ejecutar')}</div><p class="tenue" style="margin-top:22px">${escapar(plan.fecha)}</p></div></div>
-<div class="resumen"><h3>Resumen</h3><p class="dictamen">${escapar(cierre.texto)}</p>${ambiente}<h4>Casos</h4><table><tr><th>ID</th><th>Caso</th>${conDuracion ? '<th>Duración</th>' : ''}<th>Resultado</th></tr>${filas}</table>
-<div class="firmas"><h4>Conformidad</h4><table><tr><th></th><th>Nombre</th><th>Fecha</th><th>Firma</th></tr><tr><td>Ejecutado por</td><td></td><td></td><td></td></tr><tr><td>Revisado por</td><td></td><td></td><td></td></tr></table></div></div>
-${ejecutados.map(detalle).join('\n')}
+`;
+
+export function documentoRunly(plan: PlanDocumentado): string {
+  const cierre = conclusion(plan);
+  const total = (resultado: string, casos = plan.casos) => casos.filter((caso) => caso.resultado === resultado).length;
+  const estado = (resultado: string) => ESTADOS[resultado] ?? ESTADOS['Sin ejecutar'];
+  const etiqueta = (resultado: string, clase = 'etiqueta') => `<span class="${clase} ${estado(resultado).clase}">${estado(resultado).marca} ${escapar(resultado)}</span>`;
+  const ambiente = new Map(plan.ambiente ?? []);
+  const dato = (nombre: string, valor: string) => (valor ? `<div><span>${escapar(nombre)}</span><p>${escapar(valor)}</p></div>` : '');
+  const veredicto = estado(cierre.resultado);
+  const conteo = (nombre: string, resultado: string) => `<p><span><i class="punto" style="background:${estado(resultado).color}"></i>${nombre}</span><b>${total(resultado)}</b></p>`;
+  const portada = `<div class="portada"><div class="marca"><svg width="30" height="30" viewBox="0 0 36 36"><rect x="1" y="1" width="34" height="34" rx="9" fill="none" stroke="#2dd4bf" stroke-width="2"/><path d="M10 18.5l5 5 11-11" fill="none" stroke="#2dd4bf" stroke-width="2.6" stroke-linecap="round"/></svg>runly</div>
+<span class="sobre">Reporte de ejecución automatizada</span><h1>${escapar(plan.titulo)}</h1><p class="bajada">${escapar(plan.requerimiento)} · ${cierre.veredicto}</p>
+<div class="balance">${anillo(plan, cierre.porcentaje)}<div class="conteo"><p><span>Casos del plan</span><b>${plan.casos.length}</b></p>${conteo('Aprobados', 'Aprobado')}${conteo('Fallidos', 'Falló')}${conteo('Sin ejecutar', 'Sin ejecutar')}</div></div>
+<div class="datos-portada">${dato('Fecha', plan.fecha)}${dato('Duración', plan.duracion ?? '')}${[...ambiente].map(([nombre, valor]) => dato(nombre, valor)).join('')}</div>
+<p class="pie">${total('Aprobado')} de ${plan.casos.length} casos aprobados (${cierre.porcentaje} %) · Generado por Runly</p></div>`;
+
+  const modulos = [...new Set(plan.casos.map((caso) => caso.modulo || 'General'))].map((modulo) => {
+    const casos = plan.casos.filter((caso) => (caso.modulo || 'General') === modulo);
+    const tramos = ['Aprobado', 'Falló', 'Sin ejecutar'].map((resultado) => (total(resultado, casos) ? `<i style="flex:${total(resultado, casos)};background:${estado(resultado).color}"></i>` : '')).join('');
+    return `<div class="modulo"><p><span>${escapar(modulo)}</span><span>${total('Aprobado', casos)} / ${casos.length}</span></p><div class="barra">${tramos}</div></div>`;
+  }).join('');
+  const pendientes = plan.casos.filter((caso) => caso.resultado === 'Sin ejecutar');
+  const hallazgos = [
+    ...plan.casos.filter((caso) => caso.resultado === 'Falló').map((caso) => `<div class="hallazgo mal"><b class="mono">${escapar(caso.id)}</b>${escapar(motivoCorto(caso.motivo) || caso.nombre)}</div>`),
+    ...(pendientes.length ? [`<div class="hallazgo sin"><b>Sin ejecutar</b>${escapar(pendientes.map((caso) => caso.id).join(', '))}</div>`] : []),
+  ].join('') || '<div class="hallazgo ok">Sin hallazgos: todo lo ejecutado pasó.</div>';
+  const filas = plan.casos.map((caso) => `<tr><td class="mono">${caso.resultado === 'Sin ejecutar' ? escapar(caso.id) : `<a href="#${escapar(caso.id)}">${escapar(caso.id)}</a>`}</td><td>${escapar(caso.nombre)}${caso.motivo ? `<small>${escapar(motivoCorto(caso.motivo))}</small>` : ''}</td><td class="tenue">${escapar(caso.modulo ?? '')}</td><td class="tenue">${escapar(caso.duracion || '—')}</td><td>${etiqueta(caso.resultado)}</td></tr>`).join('');
+  const cifra = (clase: string, nombre: string, valor: string | number) => `<div class="${clase}"><span>${nombre}</span><b>${valor}</b></div>`;
+  const resumen = `<section class="resumen"><div class="titulo"><div><span class="sobre">Resumen ejecutivo</span><h1>Resumen de la ejecución</h1></div><span class="chip">${escapar(plan.fecha)}</span></div>
+<div class="cifras">${cifra('total', 'Total casos', plan.casos.length)}${cifra('ok', 'Aprobados', total('Aprobado'))}${cifra('mal', 'Fallidos', total('Falló'))}${cifra('sin', 'Sin ejecutar', pendientes.length)}${cifra('tasa', 'Aprobación', `${cierre.porcentaje}%`)}</div>
+<p class="dictamen" style="color:${veredicto.color}">${escapar(cierre.texto)}</p>
+<div class="mitades"><div class="tarjeta"><h2>Resultado por módulo</h2>${modulos}</div><div class="tarjeta"><h2>Hallazgos</h2>${hallazgos}</div></div>
+<div class="tarjeta"><h2>Detalle de casos</h2><table><tr><th>ID</th><th>Caso de prueba</th><th>Módulo</th><th>Tiempo</th><th>Estado</th></tr>${filas}</table></div>
+<div class="tarjeta firmas"><h2>Conformidad</h2><table><tr><th></th><th>Nombre</th><th>Fecha</th><th>Firma</th></tr><tr><td>Ejecutado por</td><td></td><td></td><td></td></tr><tr><td>Revisado por</td><td></td><td></td><td></td></tr></table></div></section>`;
+
+  const linea = (paso: PasoDocumentado) => `<div class="paso"><span class="numero ${paso.resultado ? estado(paso.resultado).clase : 'sin'}">${paso.numero}</span><p>${conSaltos(frase(paso.descripcion))}</p><small>${escapar(paso.duracion ?? '')}</small></div>`;
+  const tarjetas = (pasos: PasoDocumentado[]) => `<ol class="pasos${pasos.length > 4 ? ' muchos' : ''}">${pasos.map((paso) => `<li>${paso.captura ? `<figure>${imagen(paso.captura)}</figure>` : ''}${linea(paso)}</li>`).join('')}</ol>`;
+  const detalle = (caso: CasoDocumentado) => {
+    const roto = caso.resultado === 'Falló';
+    const fallado = caso.pasos.find((paso) => paso.resultado === 'Falló' && paso.captura) ?? [...caso.pasos].reverse().find((paso) => paso.captura);
+    const aprobados = caso.pasos.filter((paso) => paso.resultado === 'Aprobado').length;
+    const otras = caso.pasos.filter((paso) => paso.captura && paso !== fallado);
+    return `<section class="caso" id="${escapar(caso.id)}">
+<div class="titulo"><div><span class="sobre">Detalle de caso · ${escapar(caso.id)}</span><h1>${escapar(caso.nombre)}</h1></div>${etiqueta(caso.resultado, 'chip')}</div>
+<div class="tarjeta meta">${dato('Módulo', caso.modulo || 'General')}${dato('Duración', caso.duracion || '—')}${dato('Pasos', aprobados ? `${aprobados} de ${caso.pasos.length} aprobados` : String(caso.pasos.length))}${dato('Ejecutado', caso.fecha || '—')}${dato('Navegador', ambiente.get('Navegador') ?? '')}</div>
+${caso.datos ? `<div class="tarjeta oscura"><h2>Datos de prueba</h2><p class="mono">${conSaltos(sinClaves(caso.datos))}</p></div>` : ''}
+${roto ? `<div class="fallo"><ol>${caso.pasos.map((paso) => `<li class="${paso.resultado === 'Falló' ? 'mal' : ''}">${linea(paso)}</li>`).join('')}</ol><div class="vista">${fallado ? imagen(fallado.captura) : ''}</div></div>
+<div class="tarjeta oscura obtenido"><b>Qué falló</b><br>${conSaltos(caso.motivo || 'Sin detalle del error.')}</div>
+<div class="mitades"><div class="tarjeta"><h2>Resultado esperado</h2><p>${conSaltos(caso.esperado || '—')}</p></div><div class="tarjeta mal"><h2>Resultado obtenido</h2><p>${escapar(motivoCorto(caso.motivo) || 'La prueba no terminó bien.')}</p></div></div>
+${otras.length ? tarjetas(otras) : ''}` : `${tarjetas(caso.pasos)}${caso.esperado ? `<div class="tarjeta ok"><h2>Resultado esperado = resultado obtenido</h2><p>${conSaltos(caso.esperado)}</p></div>` : ''}`}
+</section>`;
+  };
+
+  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${escapar(plan.titulo)}</title><style>${letras()}
+@page{size:A4;margin:13mm 13mm 15mm;background:#f6f8fb;@bottom-right{content:counter(page);font:9px Arial,sans-serif;color:#5b6b82}@bottom-left{content:"${plan.requerimiento.replace(/[^\w -]/g, '')}";font:9px Arial,sans-serif;color:#5b6b82}}${ESTILOS}</style></head><body>
+${portada}
+${resumen}
+${plan.casos.filter((caso) => caso.resultado !== 'Sin ejecutar').map(detalle).join('\n')}
 </body></html>`;
 }
 

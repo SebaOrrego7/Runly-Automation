@@ -5,7 +5,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { after, test } from 'node:test';
 import { elegirClaude } from '../ui/servidor/asistente';
-import { configuracionMcp } from '../ui/servidor/mcp';
+import { configuracionExplorador } from '../ui/servidor/mcp';
 
 const temporal = fs.mkdtempSync(path.join(os.tmpdir(), 'instalado-'));
 
@@ -18,16 +18,11 @@ function crear(...partes: string[]): string {
   return ruta;
 }
 
-test('Claude recibe el navegador de Playwright aunque el repositorio no tenga .mcp.json', () => {
-  const { playwright } = JSON.parse(configuracionMcp()).mcpServers;
-  assert.equal(playwright.command, process.execPath);
-  assert.equal(fs.existsSync(playwright.args[0]), true);
-  assert.deepEqual(playwright.args.slice(1), ['--output-dir', 'target/ui/mcp']);
-});
-
-test('la vista en vivo conecta el navegador de Claude con el de Runly', () => {
-  const { playwright } = JSON.parse(configuracionMcp('http://127.0.0.1:9222')).mcpServers;
-  assert.deepEqual(playwright.args.slice(3), ['--cdp-endpoint', 'http://127.0.0.1:9222']);
+test('Claude recibe el navegador de Runly aunque el repositorio no tenga .mcp.json, conectado a la vista en vivo', () => {
+  const { runly } = JSON.parse(configuracionExplorador('http://127.0.0.1:9222')).mcpServers;
+  assert.equal(runly.command, process.execPath);
+  assert.equal(fs.existsSync(runly.args[0]), true);
+  assert.deepEqual(runly.args.slice(1), ['--cdp-endpoint', 'http://127.0.0.1:9222']);
 });
 
 test('el lanzador del MCP entrega sus argumentos a npx', () => {

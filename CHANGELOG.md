@@ -1,5 +1,16 @@
 # Cambios
 
+## v0.2.17
+
+- Automatizar gasta mucho menos: los casos nuevos se escriben juntos (hasta 6) y las correcciones empiezan con un contexto limpio.
+- Claude recorre el sistema con una herramienta propia de Runly que hace varios pasos en una sola llamada y devuelve los localizadores, también en proyectos que ya existen y al arreglar un caso. Resuelve iframes, pestañas nuevas, descargas, cargas lentas y botones sin nombre.
+- Más seguro: mientras escribe, Claude solo puede leer y editar archivos del proyecto y usar el navegador; ya no ejecuta comandos.
+- Los pasos comunes usan el elemento visible cuando hay otro oculto con el mismo texto.
+- Claude puede aceptar las ventanas de confirmación del sistema mientras lo recorre.
+- El costo mostrado ya no suma dos veces lo de una sesión que se retoma.
+- Informe PDF nuevo: portada con la tasa de aprobación, resumen por módulo con hallazgos y una ficha por caso, con las claves ocultas.
+- Licencia aclarada: se puede usar en el trabajo y compartir el enlace del repositorio.
+
 ## v0.2.16
 
 - El informe de un escenario con tabla de ejemplos trae la evidencia de todos los ejemplos, no solo del último.

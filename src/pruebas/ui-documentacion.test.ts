@@ -159,3 +159,20 @@ test('un escenario con ejemplos deja la evidencia de todos, y al repetirlo no ar
   assert.deepEqual(pasosEjecutados('R1', carpeta).get('CP001')!.map((paso) => paso.descripcion), ['Escribo A']);
   fs.rmSync(carpeta, { recursive: true, force: true });
 });
+
+test('el informe muestra el anillo de aprobación, los módulos, los hallazgos y los datos sin las claves', () => {
+  const html = documentoRunly({ ...PLAN, casos: [
+    { ...PLAN.casos[0], modulo: 'reservas', datos: 'usuario: ana\nclave: Secreta.123 y contraseña OtraClave9; token=abc123, monto=500' },
+    { ...PLAN.casos[0], id: 'CP002', modulo: 'pagos', resultado: 'Falló', motivo: 'No se pudo pagar', pasos: [{ numero: 1, descripcion: 'Pagar', resultado: 'Falló', captura: PIXEL, duracion: '1,2 s' }] },
+  ] });
+
+  assert.match(html, /aria-label="50% de casos aprobados"/);
+  assert.match(html, /Resultado por módulo/);
+  assert.match(html, /reservas/);
+  assert.match(html, /Hallazgos/);
+  assert.match(html, /usuario: ana/);
+  assert.doesNotMatch(html, /Secreta\.123|OtraClave9|abc123/);
+  assert.match(html, /token=••••••, monto=500/);
+  assert.match(html, /href="#CP002"/);
+  assert.match(html, /1,2 s/);
+});

@@ -45,10 +45,15 @@ process.stdin.on('data', (parte) => entrada += parte).on('end', () => {
   const modelo = process.argv[process.argv.indexOf('--model') + 1];
   const caso = (entrada.match(/CP\\d+/) || ['?'])[0];
   fs.appendFileSync(${JSON.stringify(registro)}, tipo + ' ' + caso + ' ' + modelo + reanuda + '\\n');
-  console.log(JSON.stringify({ type: 'system', subtype: 'init', session_id: 'sesion-' + caso }));
+  fs.writeFileSync(${JSON.stringify(registro + '.')} + tipo, entrada);
+  const sesion = reanuda ? process.argv[process.argv.indexOf('--resume') + 1] : 'sesion-' + caso;
+  const llamadasDeLaSesion = ${JSON.stringify(registro + '.')} + sesion;
+  fs.appendFileSync(llamadasDeLaSesion, '1');
+  const acumulado = fs.readFileSync(llamadasDeLaSesion, 'utf8').length * 0.01;
+  console.log(JSON.stringify({ type: 'system', subtype: 'init', session_id: sesion }));
   console.log(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Write', input: { file_path: 'src/pages/R/inicio/InicioPage.ts', content: 'linea 1\\nlinea 2' } }] } }));
-  const pregunta = caso === 'CP004' && !entrada.includes('Respuesta del usuario');
-  console.log(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, total_cost_usd: 0.01,
+  const pregunta = tipo === 'escribir' && entrada.includes('CP004');
+  console.log(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, total_cost_usd: acumulado, session_id: sesion,
     result: pregunta ? 'Revisé la pantalla.\\nPREGUNTA: Caso CP004, paso 1: no encuentro el botón "Nuevo". ¿Cambió de nombre?' : 'Listo',
     usage: { input_tokens: 10, output_tokens: 5 } }));
 });`);
@@ -68,7 +73,7 @@ after(() => {
 
 test('narra en palabras simples lo que hace el asistente', () => {
   assert.equal(narrar({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Write', input: { file_path: 'src/pages/R1/inicio/InicioPage.ts' } }] } }), 'Escribiendo InicioPage.ts');
-  assert.equal(narrar({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'mcp__playwright__browser_snapshot', input: {} }] } }), 'Mirando la pantalla del sistema');
+  assert.equal(narrar({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'mcp__runly__recorrer', input: { pasos: [{ accion: 'ver' }] } }] } }), 'Recorriendo el sistema');
   assert.equal(narrar({ type: 'system', subtype: 'init' }), null);
 });
 
@@ -95,7 +100,7 @@ test('encuentra el número del paso Gherkin que falló y su captura', () => {
   ]);
 });
 
-test('retoma sin volver a escribir lo que ya funciona; sigue la misma sesión entre casos, corrige con un modelo mejor, pregunta cuando no puede seguir y suma el gasto', async () => {
+test('escribe juntos los casos nuevos, no reescribe lo que ya funciona, corrige con un modelo mejor, pregunta por el caso que no puede y suma el gasto', async () => {
   const trabajo = automatizar({
     requerimiento: REQUERIMIENTO,
     modulo: 'inicio',
@@ -123,16 +128,23 @@ test('retoma sin volver a escribir lo que ya funciona; sigue la misma sesión en
     ['CP001', 'listo'], ['CP002', 'listo'], ['CP003', 'fallo'], ['CP004', 'listo'], ['CP005', 'listo'],
   ]);
   assert.equal(estado.casos[4].intentos, 0);
+  assert.deepEqual(estado.casos.slice(0, 4).map((caso) => caso.intentos > 0 && Boolean(caso.modelo)), [true, true, true, true]);
   assert.match(estado.casos[2].motivo ?? '', /no se encontró el botón Entrar/);
-  assert.ok(estado.costo > 0.05 && estado.tokens > 0);
-  assert.deepEqual(estado.archivos, [{ ruta: 'src/pages/R/inicio/InicioPage.ts', caso: 'CP004', lineas: 16 }]);
+  assert.ok(Math.abs(estado.costo - 0.05) < 1e-9 && estado.tokens > 0, `costo ${estado.costo}`);
+  assert.deepEqual(estado.archivos, [{ ruta: 'src/pages/R/inicio/InicioPage.ts', caso: 'CP003', lineas: 10 }]);
   const llamadas = fs.readFileSync(registro, 'utf8').trim().split('\n');
   assert.deepEqual(llamadas, [
     'escribir CP001 haiku',
-    'escribir CP002 haiku ↺', 'corregir CP002 sonnet ↺',
-    'escribir CP003 haiku ↺', 'corregir CP003 sonnet ↺', 'corregir CP003 opus ↺',
-    'escribir CP004 haiku ↺', 'responder CP004 haiku ↺',
+    'responder CP004 haiku ↺',
+    'corregir CP002 sonnet',
+    'corregir CP003 sonnet', 'corregir CP003 opus ↺',
   ]);
+  const escrito = fs.readFileSync(`${registro}.escribir`, 'utf8');
+  assert.doesNotMatch(escrito, /npx bddgen|browser_/);
+  assert.match(escrito, /herramienta recorrer/);
+  assert.match(escrito, /async click\(/);
+  const lote = fs.readFileSync(`${registro}.escribir`, 'utf8');
+  assert.deepEqual([...new Set(lote.match(/### CP\d+/g))], ['### CP001', '### CP002', '### CP003', '### CP004']);
 });
 
 test('si el sistema no responde pausa, y al seguir vuelve a probar sin pedirle a Claude que reescriba', async () => {
@@ -259,7 +271,7 @@ process.stdin.on('data', (parte) => entrada += parte).on('end', () => {
   assert.deepEqual(llamadas.slice(llamadas.indexOf('escribir con reglas')), ['escribir con reglas', 'corregir regla', 'ejecutar']);
 });
 
-test('al arreglar un caso que falló, Claude recibe la instrucción de la persona, puede aceptar confirmaciones y vuelve a probar', async () => {
+test('al arreglar un caso que falló, Claude recibe la instrucción de la persona, solo puede usar archivos y el navegador, y vuelve a probar', async () => {
   const pedido = path.join(temporal, 'pedido.json');
   const claudeQueAnota = path.join(temporal, 'claude-arreglo.js');
   const pruebasQuePasan = path.join(temporal, 'pruebas-pasan.js');
@@ -267,7 +279,7 @@ test('al arreglar un caso que falló, Claude recibe la instrucción de la person
 const fs = require('fs');
 let entrada = '';
 process.stdin.on('data', (parte) => entrada += parte).on('end', () => {
-  fs.writeFileSync(${JSON.stringify(pedido)}, JSON.stringify({ entrada, vedadas: process.argv[process.argv.indexOf('--disallowedTools') + 1] }));
+  fs.writeFileSync(${JSON.stringify(pedido)}, JSON.stringify({ entrada, herramientas: process.argv[process.argv.indexOf('--tools') + 1], navegador: process.argv[process.argv.indexOf('--mcp-config') + 1] }));
   console.log(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: 'Listo' }));
 });`);
   fs.writeFileSync(pruebasQuePasan, "console.log('1 passed');");
@@ -280,11 +292,11 @@ process.stdin.on('data', (parte) => entrada += parte).on('end', () => {
     comandoPruebas: [process.execPath, pruebasQuePasan],
     comprobarConexion: conexionOk,
   });
-  const { entrada, vedadas } = JSON.parse(fs.readFileSync(pedido, 'utf8')) as { entrada: string; vedadas: string };
+  const { entrada, herramientas, navegador } = JSON.parse(fs.readFileSync(pedido, 'utf8')) as { entrada: string; herramientas: string; navegador: string };
   assert.match(entrada, /Elimina el archivo que ya estaba cargado/);
   assert.match(entrada, /CP005/);
   assert.doesNotMatch(entrada, /^Automatiza el caso/);
-  assert.doesNotMatch(vedadas, /browser_handle_dialog|browser_file_upload/);
-  assert.match(vedadas, /browser_run_code_unsafe/);
+  assert.equal(herramientas, 'Read,Edit,Write,Glob,Grep');
+  assert.match(navegador, /explorar-mcp\.cjs/);
   assert.equal(final.casos[0].estado, 'listo');
 });

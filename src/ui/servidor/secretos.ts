@@ -63,7 +63,7 @@ export function escribirSecretos(raiz: string): { ruta: string; nombres: string[
 
 export function instruccionDeAcceso(nombres: string[], textoDelPlan: string): string[] {
   return [
-    ...(nombres.length ? [`Claves de acceso ya configuradas: ${nombres.join(', ')}. No abras sus archivos. Para escribir una en el sistema, pasa el NOMBRE de la clave como texto en browser_type o browser_fill_form y el navegador pone el valor; verás <secret>nombre</secret> donde aparezca. No las pidas.`] : []),
+    ...(nombres.length ? [`Claves de acceso ya configuradas: ${nombres.join(', ')}. No abras sus archivos. Para escribir una en el sistema, pon el NOMBRE de la clave como valor en recorrer y el navegador pone el valor real; verás <secret>nombre</secret> donde aparezca. No las pidas.`] : []),
     ...(textoDelPlan ? [`Antes de preguntar por un usuario, una clave u otro dato, lee ${textoDelPlan}: es el Excel completo, con todas sus hojas y casos. Si está ahí, úsalo y no preguntes.`] : []),
   ];
 }

@@ -10,7 +10,7 @@ Los textos completos están en `licencias/`.
 | Componente | Licencia | Dónde aparece |
 |---|---|---|
 | Lucide (iconos) | ISC | `dist/web/iconos`, `.claude-plugin/icon.png` y los iconos del PDF en `plantilla/src/resources/img` |
-| Geist y Geist Mono (fuentes) | SIL OFL 1.1 | `dist/web/fuentes` |
+| Geist y Geist Mono (fuentes) | SIL OFL 1.1 | `dist/web/fuentes` y dentro de los informes que generas |
 | Funnel Display (fuente) | SIL OFL 1.1 | `dist/web/fuentes` |
 
 `dist/runly.cjs` no incluye código de terceros.
@@ -24,7 +24,7 @@ Los textos completos están en `licencias/`.
 | Allure | Apache-2.0 | `npm install` en tu proyecto |
 | TypeScript | Apache-2.0 | `npm install` en tu proyecto |
 | sharp (libvips) | Apache-2.0 (libvips: LGPL-3.0-or-later, enlazada como biblioteca aparte) | `npm install` en tu proyecto |
-| @playwright/mcp | Apache-2.0 | con `npx`, al usar el navegador de Claude |
+| @playwright/mcp | Apache-2.0 | con `npx`, en las órdenes de Runly dentro del chat de Claude Code |
 
 ## Marcas
 

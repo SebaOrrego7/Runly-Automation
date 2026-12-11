@@ -35,9 +35,9 @@ Si tu empresa bloquea PowerShell, los comandos `claude plugin …` se pueden esc
 2. **Sube el Excel o un CSV.** Cualquier nombre sirve. Puedes agregar documentos de apoyo (manuales, datos, usuarios).
 3. **Revisa columnas.** Confirma cuál es el ID, el nombre, los pasos y el resultado esperado, y las reglas que Claude
    debe cumplir.
-4. **Escenarios.** Escribe los escenarios o pídele a Claude que los automatice. Claude recorre los casos de uno
-   en uno: explora el sistema, escribe el código, la prueba se ejecuta y, si falla, se corrige (hasta 3 intentos).
-   Si no puede seguir sin ti, te hace una pregunta corta con la captura.
+4. **Escenarios.** Escribe los escenarios o pídele a Claude que los automatice. Claude explora el sistema y escribe
+   el código (en un proyecto nuevo, hasta 6 casos juntos), cada prueba se ejecuta y, si falla, se corrige (hasta
+   3 intentos). Si no puede seguir sin ti, te hace una pregunta corta con la captura.
 5. **Revisa la evidencia.** PDF con las capturas de cada paso y reporte Allure.
 
 Mientras trabaja ves una oficina con su agente, el código que escribe con una nota al lado de cada línea, y lo que
@@ -53,6 +53,13 @@ va gastando. Cada persona usa su propia cuenta de Claude.
 | `/runly:falla` | Explica por qué falló una prueba |
 | `/runly:modulo` | Crea pruebas de un módulo nuevo |
 
+
+## Cómo gasta menos
+
+- Claude recorre el sistema con una herramienta propia que hace varios pasos en una sola llamada.
+- Escribe juntos los casos nuevos y no lee el motor de la plantilla: recibe un resumen.
+- Empieza con un modelo económico y sube a uno mejor solo si una prueba falla.
+- Para explorar y escribir solo usa archivos y el navegador: no ejecuta comandos. Las pruebas las corre Runly.
 
 ## Qué instala en tu repositorio
 

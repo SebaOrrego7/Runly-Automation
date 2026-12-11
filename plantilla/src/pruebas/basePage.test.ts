@@ -3,6 +3,7 @@ import * as fs from 'node:fs';
 import { after, before, beforeEach, test } from 'node:test';
 import type { Browser, Page } from 'playwright';
 import { BasePage } from '../pages/BasePage';
+import { ComunPage } from '../pages/comunes/ComunPage';
 import type { PdfReportManager } from '../evidencia/pdfReportManager';
 import { abrirNavegador } from '../utilidades/navegador';
 
@@ -71,4 +72,16 @@ test('descargar guarda el archivo y devuelve su ruta', async () => {
   assert.equal(fs.readFileSync(ruta, 'utf-8'), 'contenido');
   assert.deepEqual(estados, ['PASSED']);
   fs.rmSync(ruta);
+});
+
+test('los pasos comunes usan el elemento visible cuando hay otro oculto con el mismo texto', async () => {
+  await page.setContent('<div hidden><button>Continuar</button><label>Nombre <input name="nombre"></label><p>Guardado</p></div>'
+    + '<button onclick="this.textContent=\'Listo\'">Continuar</button><label>Nombre <input id="visible"></label><p>Guardado</p>');
+  const comun = new ComunPage(page, evidenciaFalsa);
+  await comun.escribir('Ana', 'Nombre');
+  await comun.hacerClic('Continuar');
+  await comun.verTexto('Guardado');
+  assert.equal(await page.locator('#visible').inputValue(), 'Ana');
+  assert.equal(await page.getByRole('button').first().textContent(), 'Listo');
+  await assert.rejects(comun.noVerTexto('Guardado'));
 });

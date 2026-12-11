@@ -3,6 +3,8 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 
 export interface PasoAllure {
+  start?: number;
+  stop?: number;
   name?: string;
   status?: string;
   steps?: PasoAllure[];

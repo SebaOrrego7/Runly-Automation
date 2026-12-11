@@ -105,6 +105,8 @@ function puertoLibre(): Promise<number> {
   });
 }
 
+const ESPERA_DE_DIALOGO = 45_000;
+
 export interface NavegadorDeClaude {
   endpoint: string;
   revisar: () => Promise<{ ok: boolean; mensaje: string }>;
@@ -131,6 +133,9 @@ export async function abrirNavegadorDeClaude(modo: ModoEnVivo, url?: string): Pr
       if (otra) void seguir(otra);
     });
   };
+  contexto.on('dialog', (dialogo) => {
+    setTimeout(() => void dialogo.dismiss().catch(() => undefined), ESPERA_DE_DIALOGO).unref();
+  });
   contexto.on('page', (pagina) => void seguir(pagina));
   const primera = contexto.pages()[0] ?? await contexto.newPage();
   await seguir(primera);

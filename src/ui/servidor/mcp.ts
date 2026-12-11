@@ -5,9 +5,9 @@ const LANZADOR = [path.join(__dirname, '..', 'scripts'), path.join(__dirname, '.
   .map((carpeta) => path.join(carpeta, 'playwright-mcp.cjs'))
   .find((ruta) => fs.existsSync(ruta)) as string;
 
-export function configuracionMcp(endpoint?: string, secretos?: string): string {
-  const args = [LANZADOR, '--output-dir', 'target/ui/mcp', ...(endpoint ? ['--cdp-endpoint', endpoint] : []), ...(secretos ? ['--secrets', secretos] : [])];
-  return JSON.stringify({ mcpServers: { playwright: { command: process.execPath, args } } });
+export function configuracionExplorador(endpoint?: string, secretos?: string): string {
+  const args = [path.join(path.dirname(LANZADOR), 'explorar-mcp.cjs'), ...(endpoint ? ['--cdp-endpoint', endpoint] : []), ...(secretos ? ['--secrets', secretos] : [])];
+  return JSON.stringify({ mcpServers: { runly: { command: process.execPath, args } } });
 }
 
 export function entornoEnVivo(): Record<string, string> {
