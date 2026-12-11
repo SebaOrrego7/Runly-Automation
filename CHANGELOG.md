@@ -1,5 +1,13 @@
 # Cambios
 
+## v0.2.26
+
+- En Crear, el gasto de tokens queda siempre visible al pie de la columna derecha.
+- Enviar dos veces seguidas ya no duplica la pista.
+- Si una pantalla no abre, se puede reintentar; el aviso de Runly apagado indica /runly.
+- Los nombres muy largos ya no se cortan.
+- En Crear, la pista va después de elegir el caso y la tarjeta ya no repite el nombre que se ve al centro.
+
 ## v0.2.25
 
 - El color de Runly es naranja también en casillas, selección e íconos (antes se veía rojo, como un error).

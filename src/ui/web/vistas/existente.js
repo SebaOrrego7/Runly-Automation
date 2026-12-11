@@ -227,7 +227,16 @@ export async function crearPlan(requerimiento, parametros) {
     const entrada = formulario.elements.texto;
     const texto = entrada.value.trim();
     const caso = casos.find((item) => item.id === elegido);
-    if (!texto || !caso) return;
+    if (!texto || !caso || formulario.dataset.enviando) return;
+    formulario.dataset.enviando = 'si';
+    try {
+      await enviarMensaje(formulario, entrada, texto, caso);
+    } finally {
+      delete formulario.dataset.enviando;
+    }
+  }
+
+  async function enviarMensaje(formulario, entrada, texto, caso) {
     if (porArreglar(caso)) await arreglar(formulario.querySelector('[type="submit"]'), texto);
     else {
       try {
@@ -287,6 +296,7 @@ export async function crearPlan(requerimiento, parametros) {
       panel.innerHTML = caso ? detalle(caso, requerimiento, corriendo, enCurso, motivo) : '<p>Este plan no tiene casos.</p>';
     }
     seccion.querySelector('#controles-auto').hidden = false;
+    seccion.classList.toggle('trabajando', enCurso);
     seccion.querySelector('#pausar-auto').hidden = !enCurso;
     seccion.querySelector('#detener-auto').hidden = !enCurso;
     seccion.querySelector('#nota-auto input').placeholder = enCurso ? 'Dile algo a Claude…' : porArreglar(caso) ? (caso.id === editando ? `Qué cambiar en ${caso.id}…` : `Cómo arreglar ${caso.id}…`) : `Pista para ${caso?.id ?? 'el caso'}…`;

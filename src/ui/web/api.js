@@ -8,7 +8,7 @@ export class ErrorApi extends Error {
   }
 }
 
-const APAGADO = 'Runly se apagó. Ábrelo de nuevo con doble clic en "Abrir automatizador.vbs" y vuelve a intentarlo.';
+const APAGADO = 'Runly se apagó. Ábrelo de nuevo con /runly en Claude y vuelve a intentarlo.';
 
 async function pedir(ruta, opciones) {
   try {

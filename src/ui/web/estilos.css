@@ -1301,7 +1301,7 @@ a.opcion-menu { text-decoration: none; color: inherit; }
 
 :root[data-acento="runly"] { --matiz: 36; --matiz2: 80; --degradado: linear-gradient(#ff6a33, #ff6a33); --sobre-degradado: #16121f; }
 :root[data-acento="runly"] .boton-primario svg { color: #16121f; }
-:root[data-acento="runly"]:not([data-tema="terminal"]) { --acento: #ff6a33; --acento-hover: #ff8654; --acento-texto: oklch(0.84 0.1 52); --acento-icono: oklch(0.74 0.16 46); --acento-fondo: oklch(0.24 0.05 55); --acento-borde: oklch(0.5 0.12 50); }
+:root[data-acento="runly"]:not([data-tema="terminal"]) { --acento: #ff6a33; --acento-hover: #ff8654; --acento-texto: oklch(0.84 0.1 52); --acento-icono: oklch(0.74 0.16 46); --acento-fondo: color-mix(in srgb, #ff6a33 17%, var(--superficie)); --acento-borde: oklch(0.5 0.12 50); }
 :root[data-acento="runly"][data-tema="claro"] { --acento: oklch(0.55 0.16 45); --acento-hover: oklch(0.49 0.15 45); --acento-texto: oklch(0.44 0.13 45); --acento-icono: oklch(0.55 0.16 45); --acento-fondo: oklch(0.96 0.03 60); --acento-borde: oklch(0.82 0.08 55); --sobre-degradado: #16121f; }
 .muestra[data-acento="runly"] { background: linear-gradient(135deg, #ff5b2e, #ffc43d); }
 
@@ -1921,4 +1921,18 @@ p, li { text-wrap: pretty; }
 @media (prefers-reduced-motion: reduce) {
   .todo-listo, .menu-editar[open] > div, .modo-chat button:not([hidden]), .estado-icono.recien { animation-name: aparecer; }
   .automatizar.crear .barra-auto span { transition: none; }
+}
+@media (min-width: 981px) {
+  .automatizar.crear .consumo-auto { position: sticky; inset-block-end: 0; z-index: 3; margin-block-start: auto; box-shadow: var(--sombra-flotante); }
+}
+.automatizar.crear .codigo-vacio.con-pasos, .automatizar.crear #detalle-plan h2 { min-inline-size: 0; overflow-wrap: anywhere; }
+@media (min-width: 981px) {
+  .automatizar.crear:not(.trabajando) .lado-auto > #lista-casos { order: 1; }
+  .automatizar.crear:not(.trabajando) .lado-auto > #detalle-plan { order: 2; }
+  .automatizar.crear:not(.trabajando) .lado-auto > #modo-chat { order: 3; }
+  .automatizar.crear:not(.trabajando) .lado-auto > #controles-auto { order: 4; }
+  .automatizar.crear:not(.trabajando) .lado-auto > #todo-listo { order: 5; }
+  .automatizar.crear:not(.trabajando) .lado-auto > #acciones-plan { order: 6; }
+  .automatizar.crear:not(.trabajando) .lado-auto > .consumo-auto { order: 7; }
+  .automatizar.crear:has(#caso-en-espera.con-pasos) #detalle-plan :is(.codigo-caso, h2) { display: none; }
 }

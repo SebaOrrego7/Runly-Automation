@@ -88,7 +88,8 @@ async function navegar() {
       limpiarVista = await vistaInicio(vista, parametros);
     }
   } catch (error) {
-    vista.innerHTML = `<div class="tarjeta tarjeta-error" role="alert">${icono('triangle-alert')}<div><strong>No se pudo abrir esta pantalla</strong><p>${esc(error.message)}</p><a class="boton" href="#/">Volver al inicio</a></div></div>`;
+    vista.innerHTML = `<div class="tarjeta tarjeta-error" role="alert">${icono('triangle-alert')}<div><strong>No se pudo abrir esta pantalla</strong><p>${esc(error.message)}</p><div class="barra"><button class="boton boton-primario" type="button" data-reintentar>Reintentar</button><a class="boton" href="#/">Volver al inicio</a></div></div></div>`;
+    vista.querySelector('[data-reintentar]').addEventListener('click', () => void navegar());
   }
   pintarIconos(vista);
 }
