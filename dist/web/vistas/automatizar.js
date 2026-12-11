@@ -14,7 +14,6 @@ import { partirPregunta } from '../pregunta.js';
 import { confirmar } from '../confirmar.js';
 import { borrarAMedias, botonBorrar, buscarAMedias } from '../aMedias.js';
 import { crearPlan } from './existente.js';
-import { actualizarPestanas, pestanasPlan } from '../pestanasPlan.js';
 
 const ETIQUETAS = {
   pendiente: 'En espera',
@@ -166,7 +165,7 @@ function avisoDePausa(pausa) {
   </div>`;
 }
 
-function resumen(automatizacion, conPlan) {
+function resumen(automatizacion) {
   const listos = automatizacion.casos.filter((caso) => caso.estado === 'listo');
   const pendientes = automatizacion.casos.filter((caso) => caso.estado !== 'listo');
   const fallidos = automatizacion.casos.filter((caso) => caso.estado === 'fallo');
@@ -180,7 +179,7 @@ function resumen(automatizacion, conPlan) {
     </div>
     <div class="acciones">
       ${pendientes.length ? `<button class="boton" type="button" id="continuar-auto">${icono(interrumpida ? 'play' : 'refresh-cw')}${interrumpida ? 'Continuar' : 'Reintentar'}</button>` : ''}
-      ${conPlan ? '' : `<a class="boton boton-primario boton-grande" href="#/req/${encodeURIComponent(automatizacion.requerimiento)}?ver=casos">Ver casos${icono('arrow-right')}</a>`}
+
     </div>
   </div>`;
 }
@@ -193,19 +192,15 @@ function resumirPreguntas(automatizacion) {
 }
 
 export async function vistaAutomatizar(contenedor, requerimiento, parametros = new URLSearchParams()) {
-  const plan = esExistente() ? await crearPlan(requerimiento, parametros) : null;
+  const plan = await crearPlan(requerimiento, parametros);
   let { automatizacion } = await api('GET', '/api/automatizacion');
   if (automatizacion && automatizacion.requerimiento !== requerimiento) automatizacion = null;
   resumirPreguntas(automatizacion);
-  if (!automatizacion && plan) automatizacion = { requerimiento, enCurso: false, casos: [], archivos: [], actividad: '' };
-  if (!automatizacion) {
-    contenedor.innerHTML = `<div class="vacio">No hay una automatización de ${esc(requerimiento)}. <a href="#/req/${encodeURIComponent(requerimiento)}">Ver los casos</a></div>`;
-    return null;
-  }
+  if (!automatizacion) automatizacion = { requerimiento, enCurso: false, casos: [], archivos: [], actividad: '' };
 
   contenedor.innerHTML = `<section class="automatizar" aria-labelledby="titulo-auto">
     <header class="tope-auto">
-      ${plan ? `<a class="boton-icono boton-control" href="#/" aria-label="Volver" title="Volver">${icono('arrow-left')}</a>` : pestanasPlan(requerimiento, 'corrida', automatizacion.enCurso)}
+      <a class="boton-icono boton-control" href="#/" aria-label="Volver" title="Volver">${icono('arrow-left')}</a>
       <div class="avance-auto">
         <div class="cabecera-auto"><h1 id="titulo-auto"></h1><span class="contador" id="contador"></span></div>
         <div class="barra-auto" id="barra-auto" role="progressbar" aria-valuemin="0"><span></span></div>
@@ -572,8 +567,7 @@ export async function vistaAutomatizar(contenedor, requerimiento, parametros = n
       preguntas.parentElement.scrollTop = 0;
       preguntas.querySelector('input')?.focus({ preventScroll: true });
     }
-    contenedor.querySelector('#resumen-auto').innerHTML = automatizacion.enCurso || !automatizacion.casos.length ? '' : resumen(automatizacion, Boolean(plan));
-    actualizarPestanas(contenedor, automatizacion.enCurso);
+    contenedor.querySelector('#resumen-auto').innerHTML = automatizacion.enCurso || !automatizacion.casos.length ? '' : resumen(automatizacion);
     contenedor.querySelector('#controles-auto').hidden = !automatizacion.enCurso;
     const botonPausa = contenedor.querySelector('#pausar-auto');
     botonPausa.dataset.pausa = String(!automatizacion.pausa);
@@ -734,8 +728,8 @@ export async function vistaAutomatizar(contenedor, requerimiento, parametros = n
   plan?.montar(contenedor.querySelector('.automatizar'), {
     estado: () => automatizacion,
     hayCodigo: () => codigoPorCapa.size > 0,
-    async empezar(casos) {
-      const respuesta = await api('POST', '/api/automatizacion', { requerimiento, casos });
+    async empezar(casos, extra) {
+      const respuesta = await api('POST', '/api/automatizacion', { requerimiento, casos, ...extra });
       if (respuesta.automatizacion) automatizacion = resumirPreguntas(respuesta.automatizacion);
       actualizar();
     },

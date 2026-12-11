@@ -1,5 +1,13 @@
 # Cambios
 
+## v0.2.21
+
+- Dos pasos separados: **Crear** (todo en una pantalla, sin saltar de vista) y **Ejecutar** (elegir casos y navegador, y volver a Crear solo para arreglar).
+- En Crear: casos a la izquierda, navegador y código a la par, animación y chat abajo y el gasto flotante.
+- La barra de arriba es más baja y queda alineada con el contenido.
+- La pantalla de inicio es más compacta y cabe sin bajar.
+- Las notas de "Aprendiendo" dicen para qué sirve cada cosa, una vez por archivo, sin repetir el código.
+
 ## v0.2.20
 
 - Lo gastado en la corrida se ve como porcentaje de tu sesión en una barra, con los tokens abajo en chico. Se actualiza mientras Claude trabaja, no solo al final.

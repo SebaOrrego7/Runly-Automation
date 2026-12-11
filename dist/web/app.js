@@ -35,9 +35,9 @@ async function navegar() {
     location.replace('#/proyecto');
     return;
   }
-  const paso = partes[0] === 'preparar' ? 2 : partes[0] === 'automatizar' || partes[0] === 'armar' ? 3 : partes[0] === 'req' && partes[1] ? 3 : partes[0] === 'evidencias' || partes[0] === 'documentacion' ? 4 : partes[0] === 'proyecto' ? 0 : 1;
+  const paso = partes[0] === 'preparar' ? 2 : partes[0] === 'automatizar' || partes[0] === 'armar' || partes[2] === 'editor' ? 3 : partes[0] === 'req' && partes[1] ? (esExistente() ? 3 : 4) : partes[0] === 'evidencias' || partes[0] === 'documentacion' ? 5 : partes[0] === 'proyecto' ? 0 : 1;
   if (['req', 'preparar', 'automatizar'].includes(partes[0]) && partes[1]) localStorage.setItem('ultimoRequerimiento', partes[1]);
-  marcarPaso(paso);
+  marcarPaso(paso, esExistente());
   vista.innerHTML = `<div class="carga-centrada carga-vista">${spinner('grande')}</div>`;
   vista.classList.remove('vista-entra');
   void vista.offsetWidth;
@@ -61,7 +61,7 @@ async function navegar() {
         ? await vistaEditor(vista, partes[1], parametros)
         : await vistaCasos(vista, partes[1], parametros);
     } else if (partes[0] === 'automatizar' && partes[1]) {
-      limpiarVista = await vistaAutomatizar(vista, partes[1]);
+      limpiarVista = await vistaAutomatizar(vista, partes[1], parametros);
     } else if (partes[0] === 'evidencias') {
       limpiarVista = await vistaEvidencias(vista);
     } else if (partes[0] === 'casos' || partes[0] === 'editor') {
@@ -225,7 +225,7 @@ function pintarProyecto() {
   const existente = esExistente();
   document.title = proyecto()?.nombre ? `${proyecto().nombre} · Runly` : 'Runly';
   document.getElementById('sin-ventana').closest('label').hidden = existente;
-  document.querySelector('.pasos-guia [data-paso="3"] .paso-nombre').textContent = existente ? 'Automatiza' : 'Escribe y ejecuta';
+  document.querySelector('.pasos-guia [data-paso="3"] .paso-nombre').textContent = existente ? 'Automatiza' : 'Crear';
 }
 
 window.addEventListener('proyecto', pintarProyecto);

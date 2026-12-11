@@ -143,7 +143,7 @@ export async function vistaEditor(contenedor, requerimiento, parametros) {
   const enlaceReq = encodeURIComponent(requerimiento);
   const modulos = datosCasos ? [...new Set([...datosCasos.modulos, modulo])] : [];
   contenedor.innerHTML = `<header class="cabecera-vista cabecera-editor">
-      <nav class="migas" aria-label="Ruta"><a href="#/req/${enlaceReq}${casoParametro ? `?caso=${encodeURIComponent(casoParametro)}` : ''}">Casos</a><span aria-hidden="true">/</span>
+      <nav class="migas" aria-label="Ruta"><a href="#/automatizar/${enlaceReq}${casoParametro ? `?caso=${encodeURIComponent(casoParametro)}` : ''}">Crear</a><span aria-hidden="true">/</span>
         <span>${esc(casoParametro ?? ruta.split('/').pop())}</span>${nuevo ? `<span class="chip chip-curso">${featureNuevo ? 'Feature nuevo' : 'Nuevo escenario desde el Excel'}</span>` : ''}</nav>
       <div class="pestanas" role="tablist" aria-label="Modo de edición">
         <button type="button" role="tab" id="pestana-pasos" data-modo="pasos">${icono('list-checks')}Por pasos</button>
@@ -371,7 +371,7 @@ export async function vistaEditor(contenedor, requerimiento, parametros) {
       guardado = true;
       contenedor.querySelector('#ejecutar').disabled = false;
       avisar(`Guardado en ${resultado.ruta}`, 'ok');
-      if (casoParametro) location.hash = `#/req/${enlaceReq}?caso=${encodeURIComponent(casoParametro)}`;
+      if (casoParametro) location.hash = `#/automatizar/${enlaceReq}?caso=${encodeURIComponent(casoParametro)}`;
       else if (nuevo) location.hash = `#/req/${enlaceReq}/editor?ruta=${encodeURIComponent(resultado.ruta)}`;
       else if (modo === 'pasos') pintar();
     } catch (error) {
@@ -387,7 +387,7 @@ export async function vistaEditor(contenedor, requerimiento, parametros) {
     try {
       await api('POST', '/api/ejecutar', { ruta, headless: localStorage.getItem('sinVentana') === 'true' });
       const caso = casoParametro ?? feature?.escenarios[0]?.tags.find((tag) => /\d/.test(tag) && tag !== `@${requerimiento}`)?.slice(1);
-      location.hash = `#/req/${enlaceReq}${caso ? `?caso=${encodeURIComponent(caso)}` : ''}`;
+      location.hash = `#/automatizar/${enlaceReq}${caso ? `?caso=${encodeURIComponent(caso)}` : ''}`;
     } catch (error) {
       avisar(error.message, 'falla');
     }

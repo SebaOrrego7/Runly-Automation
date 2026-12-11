@@ -35,7 +35,7 @@ function filaRequerimiento(requerimiento, oculto = false) {
     ? `<span class="texto-falla">${esc(requerimiento.error)}</span>`
     : `<span class="cifras-chicas">${cifra('circle-check', 'ok', pasaron, 'pasaron')}${cifra('circle-x', 'falla', fallaron, 'fallaron')}${cifra('pencil', 'pendiente', porAutomatizar, 'por automatizar')}</span>`;
   const avance = requerimiento.total ? Math.round((pasaron / requerimiento.total) * 100) : 0;
-  return `<li class="${oculto ? 'oculto-plan' : ''}"><a class="fila-req" href="#/req/${encodeURIComponent(requerimiento.nombre)}">
+  return `<li class="${oculto ? 'oculto-plan' : ''}"><a class="fila-req" href="#/automatizar/${encodeURIComponent(requerimiento.nombre)}">
     <span class="chip chip-req" title="${esc(requerimiento.nombre)}">${esc(requerimiento.nombre)}</span>
     <span class="fila-req-texto"><strong>${esc(requerimiento.titulo || requerimiento.archivo || 'Sin Excel')}</strong>${detalle}</span>
     <span class="avance-req ${avance === 100 ? 'completo' : ''}">${pasaron} de ${requerimiento.total}</span>
@@ -163,7 +163,7 @@ export async function vistaInicio(contenedor, parametros = new URLSearchParams()
 
   function mostrarSubido(plan) {
     if (!plan || parametros.get('nuevo') || !pasoCarga.querySelector('#zona-carga')) return;
-    const destino = `#/req/${encodeURIComponent(plan.nombre)}`;
+    const destino = `#/automatizar/${encodeURIComponent(plan.nombre)}`;
     tituloInicio.textContent = 'Tu Excel de casos';
     textoInicio.textContent = 'Es el que estás usando. Sigue con él o sube otro.';
     contenedor.querySelector('.camino-resultado').hidden = true;
@@ -243,7 +243,7 @@ export async function vistaInicio(contenedor, parametros = new URLSearchParams()
       if (boton.value === 'claude' && !conClaude()) return avisar('Para automatizar hay que activar Claude.', 'info');
       if (nota?.trim()) await agregarApoyo(new File([nota.trim()], 'nota-del-plan.txt'), resultado.requerimiento);
       try {
-        let destino = `#/req/${encodeURIComponent(resultado.requerimiento)}`;
+        let destino = `#/automatizar/${encodeURIComponent(resultado.requerimiento)}`;
         await conCarga(boton, boton.value === 'todos' ? 'Creando pruebas…' : boton.value === 'claude' ? 'Preparando a Claude…' : 'Guardando…', async () => {
           const ruta = `/api/requerimientos/${encodeURIComponent(resultado.requerimiento)}`;
           await api('PUT', `${ruta}/columnas`, columnas);

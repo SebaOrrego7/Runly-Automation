@@ -1,11 +1,9 @@
-import { borrarAMedias, botonBorrar, buscarAMedias } from '../aMedias.js';
-import { api, avisar, conCarga, esc, fechaCorta, rutaArchivo, spinner } from '../api.js';
+import { api, avisar, esc, fechaCorta, rutaArchivo, spinner } from '../api.js';
 import { activarDocumentos, botonDocumentos } from '../documentos.js';
-import { conClaude } from '../asistente.js';
 import { icono, pintarIconos } from '../iconos.js';
 import { rutaDelPdf } from '../nombres.js';
 import { escuchar, vivo } from '../vivo.js';
-import { pestanasPlan } from '../pestanasPlan.js';
+import { etiquetasDe } from './existente.js';
 
 export const ESTADOS = {
   'pasó': { icono: 'circle-check', clase: 'ok', etiqueta: 'Pasó' },
@@ -21,24 +19,19 @@ const FILTROS = [
   ['todos', 'Todos', 'list-checks', 'neutro'],
   ['pasó', 'Pasaron', 'circle-check', 'ok'],
   ['falló', 'Fallaron', 'circle-x', 'falla'],
-  ['por automatizar', 'Por automatizar', 'pencil', 'pendiente'],
 ];
 
-function acciones(datos, requerimiento) {
+const listos = (datos) => datos.casos.filter((caso) => caso.escenarios.length);
+
+function acciones(datos, elegidos) {
   if (vivo.ejecutando) return `<button class="boton boton-peligro" type="button" id="detener">${icono('square')}Detener</button>`;
-  if (!datos.casos.length) return `<a class="boton boton-primario" href="#/">${icono('file-up')}Subir otra vez</a>`;
-  const sinPrueba = datos.casos.some((caso) => caso.estado === 'sin escenario');
-  const faltan = datos.casos.some((caso) => caso.estado === 'falta automatizar');
-  const hayPruebas = datos.casos.some((caso) => caso.escenarios.length);
-  const todoPaso = datos.casos.every((caso) => caso.estado === 'pasó');
-  const sinTerminar = datos.casos.some((caso) => !['pasó', 'no automatizable', 'defecto conocido'].includes(caso.estado));
-  const automatizar = conClaude() && sinTerminar;
-  const principal = automatizar && (sinPrueba || faltan);
+  const casos = listos(datos);
+  if (!casos.length) return '';
+  const fallidos = casos.filter((caso) => caso.estado === 'falló').length;
   return [
-    !conClaude() && faltan ? `<button class="boton" type="button" data-copiar="/runly:terminal" title="Pégalo en Claude para escribir los pasos que faltan">${icono('terminal')}Copiar /runly:terminal</button>` : '',
-    hayPruebas ? `<button class="boton${principal || todoPaso ? '' : ' boton-primario'}" type="button" data-ejecutar="@${esc(requerimiento)}">${icono('play')}Ejecutar todo</button>` : '',
-    automatizar ? `<button class="boton${principal ? ' boton-primario' : ''}" type="button" data-automatizar>Automatizar con Claude</button>` : '',
-    todoPaso ? `<a class="boton boton-primario" href="#/evidencias">${icono('images')}Ver evidencia</a>` : '',
+    fallidos ? `<button class="boton" type="button" data-ejecutar-fallidos>${icono('play')}Solo los que fallaron (${fallidos})</button>` : '',
+    `<button class="boton boton-primario" type="button" data-ejecutar-elegidos${elegidos ? '' : ' disabled'}>${icono('play')}Ejecutar ${elegidos === 1 ? '1 caso' : `${elegidos} casos`}</button>`,
+    casos.every((caso) => caso.estado === 'pasó') ? `<a class="boton" href="#/evidencias">${icono('images')}Ver evidencia</a>` : '',
   ].join('');
 }
 
@@ -66,17 +59,16 @@ function iconoDeResultado(estado) {
 }
 
 function coincide(caso, filtro, busqueda) {
-  if (filtro === 'por automatizar' && !['falta automatizar', 'sin escenario'].includes(caso.estado)) return false;
-  if (!['todos', 'por automatizar'].includes(filtro) && caso.estado !== filtro) return false;
+  if (filtro !== 'todos' && caso.estado !== filtro) return false;
   const texto = `${caso.id} ${caso.nombre}`.toLowerCase();
   return !busqueda || texto.includes(busqueda.toLowerCase());
 }
 
-function filaCaso(caso, seleccionado, aMedias) {
+function filaCaso(caso, seleccionado, marcado) {
   const estado = ESTADOS[caso.estado];
-  return `<li><button type="button" class="fila-caso ${seleccionado ? 'seleccionada' : ''}" data-caso="${esc(caso.id)}" aria-pressed="${seleccionado}">
+  return `<li class="fila-ejecutar"><input type="checkbox" data-marcar="${esc(caso.id)}" aria-label="Ejecutar ${esc(caso.id)}"${marcado ? ' checked' : ''}><button type="button" class="fila-caso ${seleccionado ? 'seleccionada' : ''}" data-caso="${esc(caso.id)}" aria-pressed="${seleccionado}">
     ${icono(estado.icono, estado.clase)}<span class="codigo">${esc(caso.id)}</span><span class="fila-nombre">${esc(caso.nombre || 'Sin nombre')}</span>
-    <span class="oculto-visual">${estado.etiqueta}</span></button>${aMedias ? botonBorrar(caso.id) : ''}</li>`;
+    <span class="oculto-visual">${estado.etiqueta}</span></button></li>`;
 }
 
 function arbolDePasos(escenario, ids, nivel = 0) {
@@ -116,7 +108,7 @@ function panelVivo(propias, conPdf) {
   const sinAutomatizar = fallidos.filter((escenario) => escenario.error?.startsWith('Falta automatizar'));
   const pendientes = sinAutomatizar.length ? `<div class="tarjeta tarjeta-aviso" role="status">${icono('pencil')}<div>
       <strong>${sinAutomatizar.length === 1 ? 'Falta automatizar 1 prueba' : `Faltan automatizar ${sinAutomatizar.length} pruebas`}</strong>
-      <p>Usa «Automatizar con Claude», o ábrelas con «Editar» y escribe los pasos.</p></div></div>` : '';
+      <p>Termínalas en el paso Crear.</p></div></div>` : '';
   const errores = pendientes + fallidos.filter((escenario) => !sinAutomatizar.includes(escenario)).map((escenario) => `<div class="tarjeta tarjeta-error" role="alert">${icono('triangle-alert')}<div>
       <strong>${esc(escenario.titulo)} falló</strong><p>${esc(escenario.error ?? 'Revisa el paso marcado en rojo.')}</p>
       <div class="enlaces">${conPdf.has(escenario.rutaFeature) ? `<a href="${rutaArchivo(rutaDelPdf(escenario))}" target="_blank">Abrir PDF</a>` : ''}
@@ -141,12 +133,10 @@ function detalleCaso(caso, requerimiento, datos) {
       ${escenario.pasosSinDefinir ? `<span class="chip chip-pendiente">${escenario.pasosSinDefinir} pasos por automatizar</span>` : ''}
       ${escenario.error ? `<p class="paso-error">${esc(escenario.error)}</p>` : ''}</div>
       <div class="enlaces">
-        <a href="#/req/${encodeURIComponent(requerimiento)}/editor?ruta=${encodeURIComponent(`src/features/${escenario.rutaFeature}`)}">Editar</a>
         ${escenario.fecha && escenario.pdf ? `<a href="${rutaArchivo(rutaDelPdf(escenario))}" target="_blank">PDF</a>` : ''}
       </div></li>`).join('');
-  const crear = caso.escenarios.length === 0
-    ? `<a class="boton" href="#/req/${encodeURIComponent(requerimiento)}/editor?caso=${encodeURIComponent(caso.id)}">${icono('plus')}Crear prueba</a>`
-    : `<button class="boton" type="button" data-ejecutar="@${esc(caso.id)}${caso.escenarios.every((escenario) => escenario.tags?.includes(`@${requerimiento}`)) ? ` and @${esc(requerimiento)}` : ''}" ${vivo.ejecutando ? 'disabled' : ''}>${icono('play')}Ejecutar caso</button>`;
+  const crear = `<a class="boton${caso.estado === 'falló' ? ' boton-primario' : ''}" href="#/automatizar/${encodeURIComponent(requerimiento)}?caso=${encodeURIComponent(caso.id)}">${icono('pencil')}${caso.estado === 'falló' ? 'Arreglar en Crear' : 'Abrir en Crear'}</a>
+    <button class="boton" type="button" data-ejecutar="${esc(etiquetasDe(caso, requerimiento))}" ${vivo.ejecutando ? 'disabled' : ''}>${icono('play')}Ejecutar caso</button>`;
   return `<section class="tarjeta detalle" aria-labelledby="titulo-caso">
     <div class="detalle-cabeza">
       <div class="detalle-titulo">
@@ -165,43 +155,28 @@ function detalleCaso(caso, requerimiento, datos) {
   </section>`;
 }
 
-function chatDeArreglo(caso) {
-  return `<form class="tarjeta chat-arreglo">
-    <label for="texto-arreglo">${icono('sparkles')}${esc(caso.id)} falló. Dile a Claude cómo arreglarlo</label>
-    <textarea id="texto-arreglo" name="texto" rows="2" maxlength="1000" required placeholder="Ej.: elimina el archivo que ya estaba cargado en el sistema"></textarea>
-    <div><span class="texto-suave">Lo hace en el sistema o en el código y vuelve a probar. Lo ves en vivo.</span>
-      <button class="boton boton-primario" type="submit">${icono('send')}Arreglar</button></div>
-  </form>`;
-}
-
 export async function vistaCasos(contenedor, requerimiento, parametros) {
-  const { automatizacion: corrida } = await api('GET', '/api/automatizacion');
-  const propia = corrida?.requerimiento === requerimiento;
-  if (propia && corrida.enCurso && !parametros.get('ver')) {
-    location.replace(`#/automatizar/${encodeURIComponent(requerimiento)}`);
-    return null;
-  }
   let datos = await api('GET', `/api/requerimientos/${encodeURIComponent(requerimiento)}/casos`);
   let filtro = parametros.get('filtro') ?? 'todos';
   let busqueda = '';
-  let seleccionado = parametros.get('caso') ?? datos.casos[0]?.id;
-
-  let aMedias = {};
-  const totales = (valor) => datos.casos.filter((caso) => coincide(caso, valor, '')).length;
-  contenedor.innerHTML = `${propia ? pestanasPlan(requerimiento, 'casos', corrida.enCurso) : ''}<header class="cabecera-vista">
+  let seleccionado = parametros.get('caso') ?? (listos(datos).find((caso) => caso.estado === 'falló') ?? listos(datos)[0])?.id;
+  const desmarcados = new Set();
+  const marcados = () => listos(datos).filter((caso) => !desmarcados.has(caso.id));
+  const totales = (valor) => listos(datos).filter((caso) => coincide(caso, valor, '')).length;
+  contenedor.innerHTML = `<header class="cabecera-vista">
       <div><span class="chip chip-req">${esc(requerimiento)}</span><h1>${esc(datos.titulo || datos.archivo || requerimiento)}</h1></div>
       <div class="barra">
         ${datos.casos.length > 10 ? `<label class="buscador">${icono('search')}<span class="oculto-visual">Buscar caso</span><input type="search" id="buscar" placeholder="Buscar caso…"></label>` : ''}
         ${botonDocumentos()}
         <a class="boton" href="/api/requerimientos/${encodeURIComponent(requerimiento)}/resultados.csv" download>${icono('download')}Resultados</a>
-        <span id="boton-ejecucion"></span>
+        <span id="elegir-navegador"></span>
+        <span id="boton-ejecucion" class="barra"></span>
       </div>
     </header>
     <div class="cifras" role="radiogroup" aria-label="Filtrar casos" id="filtros"></div>
     <div class="cuerpo-casos">
       <nav class="tarjeta lista-casos" aria-label="Casos"><ul id="lista-casos"></ul></nav>
       <div class="columna-detalle">
-        <div id="arreglo"></div>
         <div id="vivo"></div>
         <div id="detalle"></div>
         <details class="tarjeta notas" id="notas"><summary>${icono('notebook-text')}Notas del avance</summary><div id="texto-notas" class="texto-suave">${spinner('chico')} Cargando…</div></details>
@@ -215,27 +190,12 @@ export async function vistaCasos(contenedor, requerimiento, parametros) {
   };
 
   const pintarLista = () => {
-    const visibles = datos.casos.filter((caso) => coincide(caso, filtro, busqueda));
-    contenedor.querySelector('#lista-casos').innerHTML = visibles.length
-      ? visibles.map((caso) => filaCaso(caso, caso.id === seleccionado, !vivo.ejecutando && caso.estado !== 'pasó' && aMedias[caso.id])).join('')
-      : `<li class="vacio">${datos.casos.length ? 'Ningún caso coincide con el filtro.' : 'El Excel no tiene casos con las columnas elegidas. Vuelve al inicio y súbelo de nuevo para elegir las columnas.'}</li>`;
-  };
-
-  const revisarMedias = async () => {
-    const { automatizacion } = await api('GET', '/api/automatizacion');
-    const ocupada = automatizacion?.enCurso && automatizacion.requerimiento === requerimiento;
-    aMedias = ocupada ? {} : await buscarAMedias(requerimiento, datos.casos.filter((caso) => caso.estado !== 'pasó').map((caso) => caso.id));
-    pintarLista();
-  };
-
-  const pintarArreglo = () => {
-    const caso = datos.casos.find((item) => item.id === seleccionado);
-    const id = conClaude() && !vivo.ejecutando && caso?.estado === 'falló' ? caso.id : '';
-    const caja = contenedor.querySelector('#arreglo');
-    if ((caja.dataset.caso ?? '') === id) return;
-    caja.dataset.caso = id;
-    caja.innerHTML = id ? chatDeArreglo(caso) : '';
-    pintarIconos(caja);
+    const visibles = listos(datos).filter((caso) => coincide(caso, filtro, busqueda));
+    const faltan = datos.casos.length - listos(datos).length;
+    const aviso = faltan ? `<li class="vacio-chico">${faltan === 1 ? '1 caso aún no tiene prueba' : `${faltan} casos aún no tienen prueba`}. <a href="#/automatizar/${encodeURIComponent(requerimiento)}">Ir a Crear</a></li>` : '';
+    contenedor.querySelector('#lista-casos').innerHTML = (visibles.length
+      ? visibles.map((caso) => filaCaso(caso, caso.id === seleccionado, !desmarcados.has(caso.id))).join('')
+      : listos(datos).length ? '<li class="vacio">Ningún caso coincide con el filtro.</li>' : '') + aviso;
   };
 
   const elegirFallido = () => {
@@ -245,13 +205,12 @@ export async function vistaCasos(contenedor, requerimiento, parametros) {
   };
 
   const pintarDetalle = () => {
-    pintarArreglo();
     contenedor.querySelector('#detalle').innerHTML = detalleCaso(datos.casos.find((caso) => caso.id === seleccionado), requerimiento, datos);
   };
 
   const pintarBoton = () => {
     const destino = contenedor.querySelector('#boton-ejecucion');
-    const html = acciones(datos, requerimiento);
+    const html = acciones(datos, marcados().length);
     if (destino.dataset.html === html) return;
     destino.dataset.html = html;
     destino.innerHTML = html;
@@ -290,7 +249,6 @@ export async function vistaCasos(contenedor, requerimiento, parametros) {
       pintarLista();
       pintarDetalle();
       pintarVivo();
-      void revisarMedias().catch(() => {});
     }, 600);
   };
 
@@ -298,7 +256,25 @@ export async function vistaCasos(contenedor, requerimiento, parametros) {
   pintarLista();
   pintarDetalle();
   pintarVivo();
-  void revisarMedias().catch(() => {});
+
+  const pintarNavegador = ({ disponible, elegido, instalados }) => {
+    contenedor.querySelector('#elegir-navegador').innerHTML = disponible ? `<span class="segmentado" role="group" aria-label="Navegador de las pruebas">${[['chrome', 'Chrome'], ['msedge', 'Edge']].map(([canal, nombre]) =>
+      `<button type="button" data-canal="${canal}" aria-pressed="${canal === elegido}"${instalados.includes(canal) ? '' : ' disabled title="No está instalado"'}>${nombre}</button>`).join('')}</span>` : '';
+  };
+  api('GET', '/api/navegador').then(pintarNavegador, () => undefined);
+
+  const ejecutarTags = async (boton, tags, nombre) => {
+    boton.disabled = true;
+    if (JSON.parse(sessionStorage.getItem('conexion') ?? 'null')?.ok === false) avisar('La última revisión de conexión falló. Si el sistema no abre, revisa la VPN.', 'falla');
+    try {
+      await api('POST', '/api/ejecutar', { tags, headless: localStorage.getItem('sinVentana') === 'true' });
+      contenedor.querySelector('#vivo').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+      avisar(`Ejecutando ${nombre}`, 'info');
+    } catch (error) {
+      avisar(error.message, 'falla');
+      boton.disabled = false;
+    }
+  };
 
   contenedor.querySelector('#buscar')?.addEventListener('input', (evento) => {
     busqueda = evento.target.value.trim();
@@ -308,16 +284,14 @@ export async function vistaCasos(contenedor, requerimiento, parametros) {
     filtro = evento.target.value;
     pintarLista();
   });
-  contenedor.querySelector('#lista-casos').addEventListener('click', async (evento) => {
-    const basura = evento.target.closest('[data-borrar-medias]');
-    if (basura) {
-      try {
-        if (await borrarAMedias(requerimiento, basura.dataset.borrarMedias)) recargarDatos();
-      } catch (error) {
-        avisar(error.message, 'falla');
-      }
-      return;
-    }
+  contenedor.querySelector('#lista-casos').addEventListener('change', (evento) => {
+    const id = evento.target.dataset.marcar;
+    if (!id) return;
+    if (evento.target.checked) desmarcados.delete(id);
+    else desmarcados.add(id);
+    pintarBoton();
+  });
+  contenedor.querySelector('#lista-casos').addEventListener('click', (evento) => {
     const boton = evento.target.closest('[data-caso]');
     if (!boton) return;
     seleccionado = boton.dataset.caso;
@@ -325,52 +299,23 @@ export async function vistaCasos(contenedor, requerimiento, parametros) {
     pintarLista();
     pintarDetalle();
   });
-  contenedor.querySelector('#arreglo').addEventListener('submit', async (evento) => {
-    evento.preventDefault();
-    const arreglo = evento.target.elements.texto.value.trim();
-    if (!arreglo) return;
-    await conCarga(evento.target.querySelector('[type="submit"]'), 'Preparando a Claude…', async () => {
-      try {
-        await api('POST', '/api/automatizacion', { requerimiento, modulo: datos.modulos[0] ?? 'general', casos: [seleccionado], arreglo });
-        location.hash = `#/automatizar/${encodeURIComponent(requerimiento)}`;
-      } catch (error) {
-        avisar(error.message, 'falla');
-      }
-    });
-  });
   contenedor.addEventListener('click', async (evento) => {
-    const automatizar = evento.target.closest('[data-automatizar]');
-    if (automatizar) {
-      await conCarga(automatizar, 'Preparando a Claude…', async () => {
-        try {
-          await api('POST', '/api/automatizacion', { requerimiento, modulo: datos.modulos[0] ?? 'general' });
-        } catch (error) {
-          if (error.estado !== 409) {
-            avisar(error.message, 'falla');
-            return;
-          }
-        }
-        location.hash = `#/automatizar/${encodeURIComponent(requerimiento)}`;
-      });
-      return;
-    }
-    const ejecutar = evento.target.closest('[data-ejecutar]');
-    if (ejecutar) {
-      ejecutar.disabled = true;
-      if (JSON.parse(sessionStorage.getItem('conexion') ?? 'null')?.ok === false) avisar('La última revisión de conexión falló. Si el sistema no abre, revisa la VPN.', 'falla');
+    const canal = evento.target.closest('[data-canal]');
+    if (canal) {
       try {
-        await api('POST', '/api/ejecutar', { tags: ejecutar.dataset.ejecutar, headless: localStorage.getItem('sinVentana') === 'true' });
-        contenedor.querySelector('#vivo').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
-        avisar(`Ejecutando ${ejecutar.dataset.ejecutar.split(' ')[0]}`, 'info');
+        pintarNavegador(await api('PUT', '/api/navegador', { canal: canal.dataset.canal }));
       } catch (error) {
         avisar(error.message, 'falla');
-        ejecutar.disabled = false;
       }
     }
-    const copiar = evento.target.closest('[data-copiar]');
-    if (copiar) {
-      await navigator.clipboard.writeText(copiar.dataset.copiar);
-      avisar('Copiado. Pégalo en Claude.', 'ok');
+    const uno = evento.target.closest('[data-ejecutar]');
+    if (uno) await ejecutarTags(uno, uno.dataset.ejecutar, uno.dataset.ejecutar.split(' ')[0]);
+    const varios = evento.target.closest('[data-ejecutar-elegidos], [data-ejecutar-fallidos]');
+    if (varios) {
+      const casos = varios.hasAttribute('data-ejecutar-fallidos') ? listos(datos).filter((caso) => caso.estado === 'falló') : marcados();
+      const todos = casos.map((caso) => caso.id).map((id) => `@${id}`).join(' or ');
+      const delRequerimiento = casos.every((caso) => etiquetasDe(caso, requerimiento).includes(' and '));
+      await ejecutarTags(varios, delRequerimiento ? `(${todos}) and @${requerimiento}` : todos, casos.length === 1 ? casos[0].id : `${casos.length} casos`);
     }
     if (evento.target.closest('#detener')) {
       await api('POST', '/api/detener');

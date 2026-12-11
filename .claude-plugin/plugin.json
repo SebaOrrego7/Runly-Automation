@@ -1,6 +1,6 @@
 {
   "name": "runly",
-  "version": "0.2.20",
+  "version": "0.2.21",
   "description": "Automatiza casos de prueba desde un Excel con Playwright y Claude, con una interfaz local (Runly).",
   "author": {
     "name": "Sebastián Orrego",

@@ -39,7 +39,7 @@ export async function vistaPreparar(contenedor, requerimiento) {
     const nota = evento.target.elements.nota.value.trim();
     try {
       if (nota) await conCarga(evento.submitter, 'Guardando…', () => agregarApoyo(new File([nota], 'nota-del-plan.txt'), requerimiento));
-      location.hash = `#/req/${encodeURIComponent(requerimiento)}`;
+      location.hash = `#/automatizar/${encodeURIComponent(requerimiento)}`;
     } catch (error) {
       avisar(error.message, 'falla');
     }

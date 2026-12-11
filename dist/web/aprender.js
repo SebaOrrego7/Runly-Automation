@@ -108,129 +108,71 @@ export function marcarConceptos(html, ruta) {
   });
 }
 
-const ROLES = {
-  button: 'el botón', textbox: 'el campo', link: 'el enlace', combobox: 'la lista', checkbox: 'la casilla', radio: 'la opción',
-  heading: 'el título', cell: 'la celda', row: 'la fila', tab: 'la pestaña', option: 'la opción', menuitem: 'la opción del menú', dialog: 'la ventana',
+const ETIQUETAS_GLOSA = { dado: 'Paso', gherkin: 'Idioma', acciones: 'Acción', localizador: 'Localizador', validar: 'Verificación', esquema: 'Ejemplos', etiqueta: 'Tags', fixture: 'Page', when: 'Step', variable: 'Variable', evidencia: 'Textos', tipo: 'Tipo', herencia: 'Herencia' };
+const PARA_QUE = {
+  gherkin: 'Permite escribir los pasos en español',
+  etiqueta: 'Sirven para ejecutar solo este caso o solo su módulo',
+  caracteristica: 'Agrupa los casos de una misma función',
+  escenario: 'Cada escenario pasa o falla por separado',
+  esquema: 'El mismo caso se repite con cada fila, sin copiarlo',
+  antecedentes: 'Evita repetir el inicio en cada escenario',
+  dado: 'Dado prepara, Cuando actúa y Entonces comprueba',
+  evidencia: 'Cambiar una frase del PDF no obliga a tocar la page',
+  import: 'Reutiliza lo ya escrito en otro archivo',
+  when: 'Playwright busca esta frase del feature y ejecuta lo de adentro',
+  fixture: 'La page llega lista: no hay que crearla en cada prueba',
+  tipo: 'El editor avisa si le pasas otra cosa',
+  herencia: 'Recibe los clics, las escrituras y las fotos ya hechos',
+  clase: 'Junta en un lugar todo lo de una pantalla',
+  acciones: 'Cada una deja su foto en la evidencia, sin pedirla',
+  validar: 'Es lo que decide si el caso pasa o falla',
+  localizador: 'Si cambia la pantalla, se arregla solo aquí',
+  async: 'La pantalla tarda: así cada paso espera al anterior',
+  funcion: 'Se escribe una vez y la usan varios casos',
+  return: 'Le pasa el dato a quien llamó la acción',
+  condicion: 'Sirve para cuando la pantalla puede mostrar dos cosas',
+  ciclo: 'Evita copiar la misma línea para cada dato',
+  variable: 'Se usa más abajo sin volver a calcularlo',
+  await: 'Sin esto, seguiría antes de que la pantalla responda',
 };
-const ETIQUETAS_GLOSA = { dado: 'Paso', gherkin: 'Idioma', acciones: 'Acción', localizador: 'Localizador', validar: 'Verificación', esquema: 'Ejemplos', etiqueta: 'Tags', fixture: 'Page', when: 'Step', variable: 'Variable', evidencia: 'Texto', tipo: 'Tipo', herencia: 'Herencia' };
-const RESERVADAS = /^(if|for|while|switch|catch|function|return)$/;
 
-function objetivo(linea) {
-  const rol = /getByRole\(\s*['"](\w+)['"]\s*,\s*\{\s*name:\s*['"]([^'"]+)['"]/.exec(linea);
-  if (rol) return `${ROLES[rol[1]] ?? rol[1]} "${rol[2]}"`;
-  const texto = /getByText\(\s*['"]([^'"]+)['"]/.exec(linea);
-  if (texto) return `el texto "${texto[1]}"`;
-  const selector = /locator\(\s*['"]([^'"]+)['"]/.exec(linea);
-  if (selector) return `el elemento ${selector[1]}`;
-  return null;
+function idGherkin(linea) {
+  if (/^#\s*language/.test(linea)) return 'gherkin';
+  if (linea.startsWith('@')) return 'etiqueta';
+  if (/^(Característica|Feature|Funcionalidad):/.test(linea)) return 'caracteristica';
+  if (/^(Escenario|Scenario):/.test(linea)) return 'escenario';
+  if (/^(Antecedentes|Background):/.test(linea)) return 'antecedentes';
+  if (/^(Esquema del escenario|Scenario Outline|Ejemplos|Examples):/.test(linea) || linea.startsWith('|')) return 'esquema';
+  return /^(Dado|Dada|Dados|Dadas|Given|Cuando|When|Entonces|Then|Y|E|And|Pero|But)\s/.test(linea) ? 'dado' : null;
 }
 
-function glosaGherkin(linea) {
-  if (/^#\s*language/.test(linea)) return { id: 'gherkin', texto: 'El archivo está escrito en español' };
-  if (linea.startsWith('@')) {
-    const caso = /@(CP\d+)/i.exec(linea)?.[1];
-    const requerimiento = /@(R\d+)/i.exec(linea)?.[1];
-    const modulo = linea.split(/\s+/).map((tag) => tag.slice(1)).find((tag) => tag && tag !== caso && tag !== requerimiento && !/^(NoAutomatizable|DefectoConocido)$/.test(tag));
-    return { id: 'etiqueta', texto: [caso && `Caso ${caso}`, modulo && `módulo ${modulo}`, requerimiento && `requerimiento ${requerimiento}`].filter(Boolean).join(', ') || 'Etiquetas para encontrar el escenario' };
-  }
-  const seccion = /^(Característica|Feature|Funcionalidad|Escenario|Scenario|Esquema del escenario|Scenario Outline|Ejemplos|Examples|Antecedentes|Background):\s*(.*)$/.exec(linea);
-  if (seccion) {
-    const [, palabra, titulo] = seccion;
-    if (/^(Característica|Feature|Funcionalidad)$/.test(palabra)) return { id: 'caracteristica', texto: `Agrupa los casos de "${titulo}"` };
-    if (/^(Escenario|Scenario)$/.test(palabra)) return { id: 'escenario', texto: `Un caso de prueba: "${titulo}"` };
-    if (/^(Ejemplos|Examples)$/.test(palabra)) return { id: 'esquema', texto: 'Datos: una fila por cada ejecución' };
-    if (/^(Antecedentes|Background)$/.test(palabra)) return { id: 'antecedentes', texto: 'Se ejecuta antes de cada escenario' };
-    return { id: 'esquema', texto: `Caso que se repite con cada fila de Ejemplos: "${titulo}"` };
-  }
-  if (linea.startsWith('|')) return { id: 'esquema', texto: 'Fila de datos' };
-  const paso = /^(Dado|Dada|Dados|Dadas|Given|Cuando|When|Entonces|Then|Y|E|And|Pero|But)\s/.exec(linea);
-  if (!paso) return null;
-  const tipo = /^(Dado|Dada|Dados|Dadas|Given)$/.test(paso[1]) ? 'Contexto: cómo empieza el caso'
-    : /^(Cuando|When)$/.test(paso[1]) ? 'Lo que hace el usuario'
-    : /^(Entonces|Then)$/.test(paso[1]) ? 'Lo que se revisa al final' : 'Sigue el paso anterior';
-  const dato = /"([^"]*)"/.exec(linea)?.[1];
-  return { id: 'dado', texto: dato === undefined ? tipo : `${tipo} (dato: "${dato}")` };
-}
-
-const MOMENTOS = { paso: 'Paso que se anota', ok: 'Se anota si sale bien', falla: 'Se anota si falla', descripcion: 'Describe la acción' };
-
-function glosaDeTextos(linea) {
-  const grupo = /^export const (\w+)\s*=\s*\{/.exec(linea);
-  if (grupo) return `Reúne los textos de ${grupo[1]}`;
-  const armado = /^(\w+)\s*:\s*\(([^)]*)\)[^=]*=>/.exec(linea);
-  if (armado) {
-    const frase = /=>\s*(['"`])((?:\\.|(?!\1).)*)\1/.exec(linea)?.[2];
-    if (frase !== undefined) return `${MOMENTOS[armado[1]] ?? `"${armado[1]}"`}: "${frase}"`;
-    const datos = armado[2].split(',').map((parametro) => parametro.split(':')[0].trim()).filter(Boolean);
-    return `Textos de "${armado[1]}"${datos.length ? `, armados con ${datos.join(', ')}` : ''}`;
-  }
-  const bloque = /^(\w+)\s*:\s*\{(.*)$/.exec(linea);
-  if (bloque) {
-    const primero = /(['"`])((?:\\.|(?!\1).)*)\1/.exec(bloque[2])?.[2];
-    return `Textos de "${bloque[1]}"${primero ? `: "${primero}"` : ''}`;
-  }
-  const entrada = /^(\w+)\s*:\s*(['"`])((?:\\.|(?!\2).)*)\2,?$/.exec(linea);
-  if (entrada) return MOMENTOS[entrada[1]] ? `${MOMENTOS[entrada[1]]}: "${entrada[3]}"` : `"${entrada[1]}" es "${entrada[3]}"`;
-  return null;
-}
-
-function glosaTs(linea) {
-  if (!linea || /^[})\];,]+$/.test(linea) || linea.startsWith('//') || linea.startsWith('*') || linea.startsWith('/*')) return null;
-  const importado = /^import\s+(?:type\s+)?\{\s*([^}]*)\}\s*from\s*['"]([^'"]+)['"]/.exec(linea);
-  if (importado) return { id: 'import', texto: `Trae ${importado[1].trim()} de ${importado[2].split('/').at(-1)}` };
-  if (linea.startsWith('import')) return { id: 'import', texto: 'Trae código de otro archivo' };
-  const step = /\b(Given|When|Then)\(\s*['"]([^'"]+)['"]/.exec(linea);
-  if (step) return { id: 'when', texto: `Une el paso "${step[2]}" con su código` };
-  const presentada = /^(\w+)\s*:\s*async\s*\(\{[^}]*\},\s*use\)/.exec(linea);
-  if (presentada) return { id: 'fixture', texto: `Crea ${presentada[1]} para quien la pida` };
-  const entregada = /^await use\(new (\w+)\(/.exec(linea);
-  if (entregada) return { id: 'fixture', texto: `Entrega ${entregada[1]} a la prueba` };
-  const declarado = /^(\w+)\s*:\s*([A-Z]\w*);$/.exec(linea);
-  if (declarado) return { id: 'tipo', texto: `${declarado[1]} es de tipo ${declarado[2]}` };
-  if (/^super\(/.test(linea)) return { id: 'herencia', texto: 'Prepara lo que hereda de la clase base' };
-  const herencia = /class\s+(\w+)\s+extends\s+(\w+)/.exec(linea);
-  if (herencia) return { id: 'herencia', texto: `La pantalla ${herencia[1]}; hereda las acciones de ${herencia[2]}` };
-  const clase = /class\s+(\w+)/.exec(linea);
-  if (clase) return { id: 'clase', texto: `Molde de ${clase[1]}` };
-  const accion = /\.(click|sendKeys|selectText)\(\s*([^,)]*)/.exec(linea);
-  if (accion) {
-    const destino = objetivo(linea) ?? accion[2].replace(/^this\./, '').trim();
-    if (accion[1] === 'click') return { id: 'acciones', texto: `Hace clic en ${destino} y deja la foto` };
-    if (accion[1] === 'selectText') return { id: 'acciones', texto: `Elige una opción en ${destino} y deja la foto` };
-    const valor = /,\s*([^)]+)\)\s*;?\s*$/.exec(linea)?.[1]?.trim() ?? 'el dato';
-    return { id: 'acciones', texto: `Escribe ${valor} en ${destino} y deja la foto` };
-  }
-  const validacion = /validarVisible\(\s*['"]([^'"]+)['"]/.exec(linea);
-  if (validacion) return { id: 'validar', texto: `Revisa: "${validacion[1]}"; si no se ve, falla` };
-  if (/\bvalidar\(/.test(linea)) return { id: 'validar', texto: 'Revisa una condición; si no se cumple, falla' };
-  const guardado = /^(?:private\s+|public\s+|protected\s+)?(?:readonly\s+)?(?:const\s+|let\s+)?(\w+)\s*=/.exec(linea);
-  const destino = objetivo(linea);
-  if (guardado && destino) return { id: 'localizador', texto: `Guarda dónde está ${destino}` };
-  if (destino) return { id: 'localizador', texto: `Busca ${destino}` };
-  const metodo = /^(?:async\s+)?(\w+)\s*\(([^)]*)\)\s*(?::\s*[^{]+)?\{$/.exec(linea);
-  if (metodo && !RESERVADAS.test(metodo[1])) {
-    const recibe = metodo[2].split(',').map((parametro) => parametro.split(':')[0].trim()).filter(Boolean);
-    return { id: linea.startsWith('async') ? 'async' : 'funcion', texto: `Acción "${metodo[1]}"${recibe.length ? ` (recibe ${recibe.join(', ')})` : ''}` };
-  }
-  const pedido = /^await\s+(\w+Page)\.(\w+)\(/.exec(linea);
-  if (pedido) return { id: 'fixture', texto: `Le pide a ${pedido[1]} que haga "${pedido[2]}"` };
-  if (/^return\b/.test(linea)) return { id: 'return', texto: 'Entrega el resultado' };
-  if (/^if\s*\(/.test(linea)) return { id: 'condicion', texto: 'Decide según una condición' };
-  if (/^for\s*\(/.test(linea)) return { id: 'ciclo', texto: 'Repite para cada elemento' };
-  if (guardado) return { id: 'variable', texto: `Guarda "${guardado[1]}" para usarlo después` };
-  const propia = /^await this\.(\w+)\(/.exec(linea);
-  if (propia) return { id: 'acciones', texto: `Usa la acción "${propia[1]}"` };
-  if (/^await expect\b/.test(linea)) return { id: 'validar', texto: 'Revisa lo que debe verse; si no, falla' };
-  if (/^await\b/.test(linea)) return { id: 'await', texto: 'Espera a que esto termine antes de seguir' };
-  return null;
+function idTs(linea) {
+  if (/^([})\];,]+$|\/\/|\*|\/\*)/.test(linea)) return null;
+  if (linea.startsWith('import')) return 'import';
+  if (/\b(Given|When|Then)\(\s*['"]/.test(linea)) return 'when';
+  if (/^\w+\s*:\s*async\s*\(\{[^}]*\},\s*use\)|^await use\(new /.test(linea)) return 'fixture';
+  if (/^\w+\s*:\s*[A-Z]\w*;$/.test(linea)) return 'tipo';
+  if (/^super\(|class\s+\w+\s+extends\s/.test(linea)) return 'herencia';
+  if (/class\s+\w+/.test(linea)) return 'clase';
+  if (/\.(click|sendKeys|selectText)\(/.test(linea)) return 'acciones';
+  if (/\bvalidar\w*\(|^await expect\b/.test(linea)) return 'validar';
+  if (/getByRole\(|getByText\(|getByLabel\(|getByPlaceholder\(|locator\(/.test(linea)) return 'localizador';
+  const metodo = /^(?:async\s+)?(\w+)\s*\([^)]*\)\s*(?::\s*[^{]+)?\{$/.exec(linea);
+  if (metodo && !/^(if|for|while|switch|catch|function|return)$/.test(metodo[1])) return linea.startsWith('async') ? 'async' : 'funcion';
+  if (/^await\s+\w+Page\./.test(linea)) return 'fixture';
+  if (/^return\b/.test(linea)) return 'return';
+  if (/^if\s*\(/.test(linea)) return 'condicion';
+  if (/^for\s*\(/.test(linea)) return 'ciclo';
+  if (/^(?:private\s+|public\s+|protected\s+)?(?:readonly\s+)?(?:const\s+|let\s+)?\w+\s*=/.test(linea)) return 'variable';
+  return /^await\b/.test(linea) ? 'await' : null;
 }
 
 export function glosaDeLinea(linea, ruta) {
   const limpia = linea.trim();
   if (!limpia) return null;
-  if (ruta.endsWith('.feature')) return glosaGherkin(limpia);
-  const textos = /Mensajes\.[cm]?[jt]s$/.test(ruta) ? glosaDeTextos(limpia) : null;
-  return textos ? { id: 'evidencia', texto: textos } : glosaTs(limpia);
+  const textos = /Mensajes\.[cm]?[jt]s$/.test(ruta) && /^(export const \w+\s*=\s*\{|\w+\s*:)/.test(limpia);
+  const id = ruta.endsWith('.feature') ? idGherkin(limpia) : textos ? 'evidencia' : idTs(limpia);
+  return id ? { id, texto: PARA_QUE[id] } : null;
 }
 
 const conFormato = (texto) => esc(texto)
@@ -240,10 +182,13 @@ const conFormato = (texto) => esc(texto)
 
 export function codigoConNotas(lineas, htmlLineas, ruta, escribiendo) {
   const ultima = lineas.length - 1;
+  const explicados = new Set();
   const filas = lineas.map((linea, indice) => {
     const glosa = glosaDeLinea(linea, ruta);
+    const nueva = Boolean(glosa) && !explicados.has(glosa.id);
+    if (nueva) explicados.add(glosa.id);
     const actual = escribiendo && indice === ultima;
-    return `<div class="linea-codigo${actual ? ' actual' : ''}"${glosa ? ` data-concepto="${glosa.id}"` : ''}><span class="numero-linea" aria-hidden="true">${indice + 1}</span><code>${marcarConceptos(htmlLineas[indice] ?? '', ruta) || ' '}${actual ? '<span class="cursor-codigo"></span>' : ''}</code>${glosa ? `<button type="button" class="glosa" data-c="${glosa.id}"><b>${esc(ETIQUETAS_GLOSA[glosa.id] ?? (CONCEPTOS[glosa.id]?.titulo ?? '').split(/ \(|, /)[0])}</b> ${esc(glosa.texto)}</button>` : '<span class="glosa vacia"></span>'}</div>`;
+    return `<div class="linea-codigo${actual ? ' actual' : ''}"${glosa ? ` data-concepto="${glosa.id}"` : ''}><span class="numero-linea" aria-hidden="true">${indice + 1}</span><code>${marcarConceptos(htmlLineas[indice] ?? '', ruta) || ' '}${actual ? '<span class="cursor-codigo"></span>' : ''}</code>${nueva ? `<button type="button" class="glosa" data-c="${glosa.id}"><b>${esc(ETIQUETAS_GLOSA[glosa.id] ?? (CONCEPTOS[glosa.id]?.titulo ?? '').split(/ \(|, /)[0])}</b> ${esc(glosa.texto)}</button>` : '<span class="glosa vacia"></span>'}</div>`;
   });
   return `<p class="intro-archivo">${icono('graduation-cap')}<span><b>${esc(ruta.split('/').at(-1))}</b> · ${esc(explicarCapa(ruta).texto)}</span></p>${filas.join('')}`;
 }
