@@ -27,7 +27,23 @@ function leerRuta() {
   return { partes: camino.split('/').filter(Boolean).map(decodeURIComponent), parametros: new URLSearchParams(consulta) };
 }
 
+let rutaActual = '';
+let preguntando = false;
+
 async function navegar() {
+  if (preguntando) return;
+  if (limpiarVista?.puedeSalir && location.hash !== rutaActual) {
+    preguntando = true;
+    const destino = location.hash;
+    const salir = await limpiarVista.puedeSalir();
+    preguntando = false;
+    if (!salir) {
+      history.pushState(null, '', rutaActual);
+      return;
+    }
+    history.replaceState(null, '', destino);
+  }
+  rutaActual = location.hash;
   limpiarVista?.();
   limpiarVista = null;
   const { partes, parametros } = leerRuta();

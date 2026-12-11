@@ -1,7 +1,7 @@
 import { api, avisar, esc, spinner } from '../api.js';
 import { conectarEditorGherkin, editorGherkin } from '../gherkin.js';
 import { icono, pintarIconos } from '../iconos.js';
-import { vivo } from '../vivo.js';
+import { confirmar } from '../confirmar.js';
 
 const PALABRAS = [['Given', 'Dado'], ['When', 'Cuando'], ['Then', 'Entonces'], ['And', 'Y'], ['But', 'Pero']];
 
@@ -138,7 +138,6 @@ export async function vistaEditor(contenedor, requerimiento, parametros) {
   let modo = featureNuevo || !feature ? 'texto' : 'pasos';
   let editorTexto = null;
   let cambios = false;
-  let guardado = !nuevo;
 
   const enlaceReq = encodeURIComponent(requerimiento);
   const casoVuelta = casoParametro ?? parametros.get('volver');
@@ -168,7 +167,6 @@ export async function vistaEditor(contenedor, requerimiento, parametros) {
           <div class="acciones columna">
             <button class="boton boton-primario" type="button" id="guardar">${icono('save')}Guardar</button>
             <button class="boton" type="button" id="revisar">${icono('shield-check')}Revisar pasos</button>
-            <button class="boton" type="button" id="ejecutar" ${guardado ? '' : 'disabled'}>${icono('play')}Ejecutar</button>
           </div>
           <div id="resultado-revision" aria-live="polite"></div>
         </section>
@@ -348,7 +346,7 @@ export async function vistaEditor(contenedor, requerimiento, parametros) {
     try {
       await analizarAhora();
       const resultado = await api('POST', '/api/features/revisar');
-      const pendiente = cambios ? ' Guarda para ejecutar los cambios.' : '';
+      const pendiente = cambios ? ' Falta guardar los cambios.' : '';
       if (sinDefinir.size) salida.innerHTML = `<div class="tarjeta-error-chica">${icono('pencil')}<div>${sinDefinir.size === 1 ? 'Falta automatizar este paso:' : `Faltan automatizar ${sinDefinir.size} pasos:`}<ul>${[...sinDefinir].map((paso) => `<li>${esc(paso || '(paso vacío)')}</li>`).join('')}</ul></div></div>`;
       else if (resultado.ok || resultado.salida.includes('Missing step definitions')) salida.innerHTML = `<p class="ok">${icono('circle-check')}Los pasos de este escenario están listos.${pendiente}</p>`;
       else salida.innerHTML = `<div class="tarjeta-error-chica">${icono('triangle-alert')}<pre>${esc(resultado.salida.slice(-2000))}</pre></div>`;
@@ -369,26 +367,10 @@ export async function vistaEditor(contenedor, requerimiento, parametros) {
       texto = resultado.texto;
       sinDefinir = new Set(resultado.pasosSinDefinir);
       cambios = false;
-      guardado = true;
-      contenedor.querySelector('#ejecutar').disabled = false;
       avisar(`Guardado en ${resultado.ruta}`, 'ok');
       if (casoParametro) location.hash = `#/automatizar/${enlaceReq}?caso=${encodeURIComponent(casoParametro)}`;
       else if (nuevo) location.hash = `#/req/${enlaceReq}/editor?ruta=${encodeURIComponent(resultado.ruta)}`;
       else if (modo === 'pasos') pintar();
-    } catch (error) {
-      avisar(error.message, 'falla');
-    }
-  });
-
-  contenedor.querySelector('#ejecutar').addEventListener('click', async () => {
-    if (vivo.ejecutando) {
-      avisar('Ya hay una ejecución en curso.', 'falla');
-      return;
-    }
-    try {
-      await api('POST', '/api/ejecutar', { ruta, headless: localStorage.getItem('sinVentana') === 'true' });
-      const caso = casoParametro ?? feature?.escenarios[0]?.tags.find((tag) => /\d/.test(tag) && tag !== `@${requerimiento}`)?.slice(1);
-      location.hash = `#/automatizar/${enlaceReq}${caso ? `?caso=${encodeURIComponent(caso)}` : ''}`;
     } catch (error) {
       avisar(error.message, 'falla');
     }
@@ -410,8 +392,10 @@ export async function vistaEditor(contenedor, requerimiento, parametros) {
   pintarCatalogo();
   pintar();
   if (!feature) await analizarAhora();
-  return () => {
+  const limpiar = () => {
     window.removeEventListener('beforeunload', avisarSalida);
     document.removeEventListener('keydown', atajos);
   };
+  limpiar.puedeSalir = async () => !cambios || confirmar({ titulo: '¿Salir sin guardar?', texto: 'Los cambios de este escenario se pierden.', aceptar: 'Salir sin guardar', cancelar: 'Seguir editando', peligro: true });
+  return limpiar;
 }

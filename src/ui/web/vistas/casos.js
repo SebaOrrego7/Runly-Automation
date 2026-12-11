@@ -1,5 +1,6 @@
 import { api, avisar, esc, fechaCorta, rutaArchivo, spinner } from '../api.js';
 import { activarDocumentos, botonDocumentos } from '../documentos.js';
+import { incompleto, pasosPendientes } from '../ejecutables.js';
 import { icono, pintarIconos } from '../iconos.js';
 import { rutaDelPdf } from '../nombres.js';
 import { escuchar, vivo } from '../vivo.js';
@@ -22,16 +23,17 @@ const FILTROS = [
 ];
 
 const listos = (datos) => datos.casos.filter((caso) => caso.escenarios.length);
+const ejecutables = (datos) => listos(datos).filter((caso) => !incompleto(caso));
 
 function acciones(datos, elegidos) {
   if (vivo.ejecutando) return `<button class="boton boton-peligro" type="button" id="detener">${icono('square')}Detener</button>`;
-  const casos = listos(datos);
+  const casos = ejecutables(datos);
   if (!casos.length) return '';
   const fallidos = casos.filter((caso) => caso.estado === 'falló').length;
   return [
     fallidos ? `<button class="boton" type="button" data-ejecutar-fallidos>${icono('play')}Solo los que fallaron (${fallidos})</button>` : '',
     `<button class="boton boton-primario" type="button" data-ejecutar-elegidos${elegidos ? '' : ' disabled'}>${icono('play')}Ejecutar ${elegidos === 1 ? '1 caso' : `${elegidos} casos`}</button>`,
-    casos.every((caso) => caso.estado === 'pasó') ? `<a class="boton" href="#/evidencias">${icono('images')}Ver evidencia</a>` : '',
+    listos(datos).every((caso) => caso.estado === 'pasó') ? `<a class="boton" href="#/evidencias">${icono('images')}Ver evidencia</a>` : '',
   ].join('');
 }
 
@@ -66,7 +68,7 @@ function coincide(caso, filtro, busqueda) {
 
 function filaCaso(caso, seleccionado, marcado) {
   const estado = ESTADOS[caso.estado];
-  return `<li class="fila-ejecutar"><input type="checkbox" data-marcar="${esc(caso.id)}" aria-label="Ejecutar ${esc(caso.id)}"${marcado ? ' checked' : ''}><button type="button" class="fila-caso ${seleccionado ? 'seleccionada' : ''}" data-caso="${esc(caso.id)}" aria-pressed="${seleccionado}">
+  return `<li class="fila-ejecutar"><input type="checkbox" data-marcar="${esc(caso.id)}" aria-label="Ejecutar ${esc(caso.id)}"${incompleto(caso) ? ' disabled title="Le faltan pasos: termínalo en Crear"' : marcado ? ' checked' : ''}><button type="button" class="fila-caso ${seleccionado ? 'seleccionada' : ''}" data-caso="${esc(caso.id)}" aria-pressed="${seleccionado}">
     ${icono(estado.icono, estado.clase)}<span class="codigo">${esc(caso.id)}</span><span class="fila-nombre">${esc(caso.nombre || 'Sin nombre')}</span>
     <span class="oculto-visual">${estado.etiqueta}</span></button></li>`;
 }
@@ -130,13 +132,13 @@ function detalleCaso(caso, requerimiento, datos) {
   const escenarios = caso.escenarios.map((escenario) => `<li class="escenario-guardado">
       ${iconoDeResultado(escenario.resultado)}<div><strong>${esc(escenario.titulo)}</strong>
       <span class="texto-suave">${esc(escenario.rutaFeature)}${escenario.fecha ? ` · ${fechaCorta(escenario.fecha)}` : ''}</span>
-      ${escenario.pasosSinDefinir ? `<span class="chip chip-pendiente">${escenario.pasosSinDefinir} pasos por automatizar</span>` : ''}
+      ${escenario.pasosSinDefinir ? `<span class="chip chip-pendiente">${pasosPendientes(escenario.pasosSinDefinir)}</span>` : ''}
       ${escenario.error ? `<p class="paso-error">${esc(escenario.error)}</p>` : ''}</div>
       <div class="enlaces">
         ${escenario.fecha && escenario.pdf ? `<a href="${rutaArchivo(rutaDelPdf(escenario))}" target="_blank">PDF</a>` : ''}
       </div></li>`).join('');
-  const crear = `<a class="boton${caso.estado === 'falló' ? ' boton-primario' : ''}" href="#/automatizar/${encodeURIComponent(requerimiento)}?caso=${encodeURIComponent(caso.id)}">${icono('pencil')}${caso.estado === 'falló' ? 'Arreglar en Crear' : 'Abrir en Crear'}</a>
-    <button class="boton" type="button" data-ejecutar="${esc(etiquetasDe(caso, requerimiento))}" ${vivo.ejecutando ? 'disabled' : ''}>${icono('play')}Ejecutar caso</button>`;
+  const crear = `<a class="boton${caso.estado === 'falló' || incompleto(caso) ? ' boton-primario' : ''}" href="#/automatizar/${encodeURIComponent(requerimiento)}?caso=${encodeURIComponent(caso.id)}">${icono('pencil')}${caso.estado === 'falló' ? 'Arreglar en Crear' : 'Abrir en Crear'}</a>
+    <button class="boton" type="button" data-ejecutar="${esc(etiquetasDe(caso, requerimiento))}" ${incompleto(caso) ? 'disabled title="Le faltan pasos: termínalo en Crear"' : vivo.ejecutando ? 'disabled' : ''}>${icono('play')}Ejecutar caso</button>`;
   return `<section class="tarjeta detalle" aria-labelledby="titulo-caso">
     <div class="detalle-cabeza">
       <div class="detalle-titulo">
@@ -161,7 +163,7 @@ export async function vistaCasos(contenedor, requerimiento, parametros) {
   let busqueda = '';
   let seleccionado = parametros.get('caso') ?? (listos(datos).find((caso) => caso.estado === 'falló') ?? listos(datos)[0])?.id;
   const desmarcados = new Set();
-  const marcados = () => listos(datos).filter((caso) => !desmarcados.has(caso.id));
+  const marcados = () => ejecutables(datos).filter((caso) => !desmarcados.has(caso.id));
   const totales = (valor) => listos(datos).filter((caso) => coincide(caso, valor, '')).length;
   contenedor.innerHTML = `<header class="cabecera-vista">
       <div><span class="chip chip-req">${esc(requerimiento)}</span><h1>${esc(datos.titulo || datos.archivo || requerimiento)}</h1></div>
@@ -312,7 +314,7 @@ export async function vistaCasos(contenedor, requerimiento, parametros) {
     if (uno) await ejecutarTags(uno, uno.dataset.ejecutar, uno.dataset.ejecutar.split(' ')[0]);
     const varios = evento.target.closest('[data-ejecutar-elegidos], [data-ejecutar-fallidos]');
     if (varios) {
-      const casos = varios.hasAttribute('data-ejecutar-fallidos') ? listos(datos).filter((caso) => caso.estado === 'falló') : marcados();
+      const casos = varios.hasAttribute('data-ejecutar-fallidos') ? ejecutables(datos).filter((caso) => caso.estado === 'falló') : marcados();
       const todos = casos.map((caso) => caso.id).map((id) => `@${id}`).join(' or ');
       const delRequerimiento = casos.every((caso) => etiquetasDe(caso, requerimiento).includes(' and '));
       await ejecutarTags(varios, delRequerimiento ? `(${todos}) and @${requerimiento}` : todos, casos.length === 1 ? casos[0].id : `${casos.length} casos`);

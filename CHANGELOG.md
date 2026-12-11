@@ -1,5 +1,16 @@
 # Cambios
 
+## v0.2.25
+
+- El color de Runly es naranja también en casillas, selección e íconos (antes se veía rojo, como un error).
+- En Crear, sin código todavía, el panel central muestra lo que dice el Excel; cuando todos pasan, lo avisa con un enlace a la evidencia.
+- Títulos más claros y animaciones cortas solo al cambiar algo.
+- Al elegir un caso en Crear, su nombre viaja de la lista al panel central.
+- El editor pregunta antes de salir con cambios sin guardar y ya no tiene botón Ejecutar: se ejecuta en el paso 4.
+- Ejecutar no deja correr casos con pasos por automatizar.
+- En Crear se ve qué hará el chat, el modo "Con Claude" se puede cancelar y cada caso muestra un ícono de estado.
+- Texto legible sobre el color principal y en la animación; en pantallas chicas el chat y los casos van arriba.
+
 ## v0.2.24
 
 - Actualizar reintenta si la descarga falla por un bloqueo pasajero y, si no puede, dice por qué.

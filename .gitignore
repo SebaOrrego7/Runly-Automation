@@ -59,6 +59,7 @@ proyectos.json
 
 # Herramientas de diseño y documentos de planificación de Claude
 .impeccable/
+PRODUCT.md
 docs/superpowers/
 
 # Documentos del requerimiento subidos en .zip (pueden pesar mucho o traer datos sensibles)

@@ -34,10 +34,11 @@ const EN_VIVO = {
   pendiente: ['neutro', 'En espera'],
 };
 
-function filaCaso(caso, elegido, vivo, aMedias) {
-  const [clase, texto] = EN_VIVO[vivo] ?? aspecto(caso).slice(1);
+function filaCaso(caso, elegido, vivo, aMedias, recien) {
+  const [nombreIcono, ...fijo] = aspecto(caso);
+  const [clase, texto] = EN_VIVO[vivo] ?? fijo;
   return `<li><button type="button" class="fila-moderna" data-caso="${esc(caso.id)}" aria-pressed="${caso.id === elegido}" title="${esc(caso.nombre)}">
-    <span class="punto-estado ${clase}" role="img" aria-label="${texto}"></span>
+    <span class="estado-icono ${clase}${recien ? ' recien' : ''}" role="img" aria-label="${texto}" title="${texto}">${EN_VIVO[vivo] ? '<i class="punto-estado ' + clase + '"></i>' : icono(nombreIcono)}</span>
     <span class="codigo-caso">${esc(caso.id)}</span>
     <span class="nombre-caso">${esc(caso.nombre || 'Sin nombre')}</span>
     ${EN_VIVO[vivo] ? `<span class="estado-fila">${texto}</span>` : ''}
@@ -71,7 +72,7 @@ function detalle(caso, requerimiento, corriendo, ocupado, motivo) {
   return `<div class="etiquetas-caso"><span class="codigo-caso">${esc(caso.id)}</span><span class="pastilla ${clase}">${icono(nombreIcono)}${corriendo === caso.id ? 'Ejecutando…' : texto}</span></div>
     <h2>${esc(caso.nombre || 'Sin nombre')}</h2>
     <div class="barra">
-      <button class="boton boton-primario" type="button" id="con-claude" ${ocupado ? 'disabled title="Claude está trabajando"' : ''}>${icono('sparkles')}${['pasó', 'falló'].includes(caso.estado) ? 'Crear de nuevo' : 'Crear'}</button>
+      <button class="boton" type="button" id="con-claude" ${ocupado ? 'disabled title="Claude está trabajando"' : ''}>${icono('sparkles')}${['pasó', 'falló'].includes(caso.estado) ? 'Crear de nuevo' : 'Crear'}</button>
       ${conPrueba ? `<details class="menu-editar"><summary class="boton">${icono('pencil')}Editar</summary>
         <div><a class="boton" href="${aMano}">${icono('pencil')}A mano</a>
         <button class="boton" type="button" id="editar-con-claude" ${ocupado ? 'disabled title="Claude está trabajando"' : ''}>${icono('sparkles')}Con Claude</button></div></details>`
@@ -101,6 +102,8 @@ export async function crearPlan(requerimiento, parametros) {
   let firmaEstados = '';
   let aMedias = {};
   let editando = '';
+  const vistos = new Map();
+  const recienTerminados = new Map();
 
   async function revisarMedias() {
     aMedias = await buscarAMedias(requerimiento, casos.filter((caso) => caso.estado !== 'pasó').map((caso) => caso.id)).catch(() => ({}));
@@ -171,6 +174,55 @@ export async function crearPlan(requerimiento, parametros) {
     seccion.querySelector('#nota-auto input').focus();
   }
 
+  function dejarDeEditar() {
+    if (!editando) return;
+    editando = '';
+    pintar();
+  }
+
+  function esRecien(item) {
+    if (vistos.has(item.id) && vistos.get(item.id) !== item.estado && ['pasó', 'falló'].includes(item.estado)) recienTerminados.set(item.id, Date.now());
+    vistos.set(item.id, item.estado);
+    return Date.now() - (recienTerminados.get(item.id) ?? 0) < 600;
+  }
+
+  function pintarExcel(caso, enCurso) {
+    const panel = seccion.querySelector('#caso-en-espera');
+    if (!panel || enCurso || !caso?.pasos?.trim() || panel.dataset.caso === `excel:${caso.id}`) return;
+    panel.dataset.caso = `excel:${caso.id}`;
+    panel.classList.add('con-pasos');
+    panel.innerHTML = `<strong>${esc(caso.id)} · ${esc(caso.nombre || 'Sin nombre')}</strong><span>Lo que dice el Excel</span>${pasosDe(caso)}
+      ${caso.esperado?.trim() ? `<span>Debe verse: ${esc(caso.esperado)}</span>` : ''}`;
+  }
+
+  function viajar(origen) {
+    if (!origen || !document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return pintar();
+    origen.style.viewTransitionName = 'caso-elegido';
+    let destino = null;
+    document.documentElement.classList.add('viajando');
+    const viaje = document.startViewTransition(() => {
+      origen.style.viewTransitionName = '';
+      pintar();
+      destino = seccion.querySelector('#caso-en-espera.con-pasos strong') ?? seccion.querySelector('#detalle-plan h2');
+      if (destino) destino.style.viewTransitionName = 'caso-elegido';
+    });
+    viaje.finished.finally(() => {
+      if (destino) destino.style.viewTransitionName = '';
+      document.documentElement.classList.remove('viajando');
+    });
+  }
+
+  function pintarModo(caso, enCurso) {
+    const modo = seccion.querySelector('#modo-chat');
+    const cambiando = !enCurso && caso && editando === caso.id;
+    modo.querySelector('span').textContent = enCurso ? 'Le hablas a Claude mientras trabaja.'
+      : !caso ? ''
+        : cambiando ? `Claude cambiará ${caso.id}. Gasta tokens.`
+          : porArreglar(caso) ? `Claude arreglará ${caso.id}. Gasta tokens.`
+            : `Pista: se guarda y Claude la lee al crear ${caso.id}.`;
+    modo.querySelector('button').hidden = !cambiando;
+  }
+
   async function decir(formulario) {
     const entrada = formulario.elements.texto;
     const texto = entrada.value.trim();
@@ -213,11 +265,14 @@ export async function crearPlan(requerimiento, parametros) {
 
     seccion.querySelector('#titulo-auto').textContent = titulo || requerimiento;
     seccion.querySelector('#contador').textContent = `${pasaron}/${casos.length}`;
-    seccion.querySelector('#barra-auto').innerHTML = `<span class="ok" style="inline-size:${(pasaron / casos.length) * 100}%"></span><span class="falla" style="inline-size:${(fallaron / casos.length) * 100}%"></span>`;
+    const barra = seccion.querySelector('#barra-auto');
+    if (!barra.querySelector('.falla')) barra.innerHTML = '<span class="ok" style="inline-size:0"></span><span class="falla" style="inline-size:0"></span>';
+    barra.querySelector('.ok').style.inlineSize = `${(pasaron / (casos.length || 1)) * 100}%`;
+    barra.querySelector('.falla').style.inlineSize = `${(fallaron / (casos.length || 1)) * 100}%`;
 
     const lista = seccion.querySelector('#lista-casos');
     const enfocado = lista.contains(document.activeElement) ? document.activeElement.dataset.caso : '';
-    lista.innerHTML = casos.map((item) => filaCaso(item, elegido, enCurso ? enCorrida(item.id)?.estado : '', !enCurso && !corriendo && item.estado !== 'pasó' && aMedias[item.id])).join('');
+    lista.innerHTML = casos.map((item) => filaCaso(item, elegido, enCurso ? enCorrida(item.id)?.estado : '', !enCurso && !corriendo && item.estado !== 'pasó' && aMedias[item.id], esRecien(item))).join('');
     if (enfocado) lista.querySelector(`[data-caso="${CSS.escape(enfocado)}"]`)?.focus();
 
     const lanzar = seccion.querySelector('#automatizar-pendientes');
@@ -237,6 +292,11 @@ export async function crearPlan(requerimiento, parametros) {
     seccion.querySelector('#nota-auto input').placeholder = enCurso ? 'Dile algo a Claude…' : porArreglar(caso) ? (caso.id === editando ? `Qué cambiar en ${caso.id}…` : `Cómo arreglar ${caso.id}…`) : `Pista para ${caso?.id ?? 'el caso'}…`;
     seccion.querySelector('.consumo-auto').hidden = !enCurso && !automatizacion.tokens;
     seccion.querySelector('.panel-archivos').hidden = !automatizacion.archivos?.length;
+    pintarModo(caso, enCurso);
+    pintarExcel(caso, enCurso);
+    const listo = seccion.querySelector('#todo-listo');
+    listo.hidden = enCurso || !casos.length || Boolean(pendientes);
+    listo.querySelector('strong').textContent = casos.length === 1 ? 'El caso pasa.' : `Los ${casos.length} casos pasan.`;
     pintarIconos(seccion);
   }
 
@@ -257,6 +317,17 @@ export async function crearPlan(requerimiento, parametros) {
     }, true);
     seccion.querySelector('#cola-casos').outerHTML = '<ul class="casos-existentes" id="lista-casos" aria-label="Casos"></ul>';
     seccion.querySelector('.bitacora-auto').open = false;
+    seccion.querySelector('#controles-auto').insertAdjacentHTML('beforebegin', '<p class="modo-chat" id="modo-chat"><span role="status"></span><button type="button" class="enlace-boton" hidden>Cancelar</button></p>');
+    seccion.querySelector('#modo-chat button').addEventListener('click', dejarDeEditar);
+    seccion.querySelector('.vista-mini').insertAdjacentHTML('beforeend', '<p class="mini-quieto">El navegador de Claude aparece aquí cuando crees un caso.</p>');
+    seccion.addEventListener('keydown', (evento) => {
+      if (evento.key !== 'Escape') return;
+      seccion.querySelector('.menu-editar')?.removeAttribute('open');
+      dejarDeEditar();
+    });
+    seccion.addEventListener('click', (evento) => {
+      if (!evento.target.closest('.menu-editar')) seccion.querySelector('.menu-editar')?.removeAttribute('open');
+    });
     seccion.querySelector('#controles-auto').after(seccion.querySelector('#lista-casos'));
     seccion.querySelector('#lista-casos').after(detallePlan);
     detallePlan.insertAdjacentHTML('afterend', `<div class="barra" id="acciones-plan">
@@ -264,6 +335,7 @@ export async function crearPlan(requerimiento, parametros) {
       <a class="boton" href="/api/requerimientos/${encodeURIComponent(requerimiento)}/resultados.csv" download>${icono('download')}Resultados</a>
     </div>`);
     seccion.querySelector('#acciones-plan').after(seccion.querySelector('.consumo-auto'));
+    seccion.querySelector('#acciones-plan').insertAdjacentHTML('beforebegin', `<p class="todo-listo" id="todo-listo" role="status" hidden>${icono('circle-check')}<span><strong></strong> <a href="#/documentacion/${encodeURIComponent(requerimiento)}">Ver la evidencia</a></span></p>`);
 
     seccion.querySelector('#lista-casos').addEventListener('click', async (evento) => {
       const basura = evento.target.closest('[data-borrar-medias]');
@@ -281,7 +353,7 @@ export async function crearPlan(requerimiento, parametros) {
       editando = '';
       siguiendo = actual()?.id === elegido;
       history.replaceState(null, '', `${base}${encodeURIComponent(requerimiento)}?caso=${encodeURIComponent(elegido)}`);
-      pintar();
+      viajar(fila.querySelector('.nombre-caso'));
     });
     detallePlan.addEventListener('click', (evento) => {
       const boton = evento.target.closest('button');
