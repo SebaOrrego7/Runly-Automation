@@ -254,6 +254,9 @@ document.querySelector('.marca').addEventListener('click', async (evento) => {
   const nuevo = await confirmar({ titulo: '¿Quieres empezar uno nuevo?', texto: 'No se borra nada: tus planes siguen en la lista del inicio.', aceptar: 'Empezar uno nuevo', cancelar: 'No, seguir aquí', dibujo: 'plus' });
   if (nuevo) location.hash = '#/proyecto';
 });
-window.addEventListener('hashchange', navegar);
+window.addEventListener('hashchange', () => {
+  if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return void navegar();
+  document.startViewTransition(() => navegar());
+});
 await cargarProyecto().then(pintarProyecto).catch((error) => console.error(error));
 await navegar();

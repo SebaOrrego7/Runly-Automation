@@ -1,5 +1,13 @@
 # Cambios
 
+## v0.2.32
+
+- Rediseño visual: tres niveles de superficie en vez de bordes, colores de estado más claros y acento naranja solo en la acción principal y el paso actual.
+- Barra de pasos con círculos unidos por una línea; los 5 pasos y sus textos no cambian.
+- Inicio en dos columnas: zona de carga con botón Elegir archivo, qué obtienes con miniaturas, planes con barra de avance y ayudas en lista.
+- Los links secundarios ya no van en color de acento y el texto base sube a 15 px.
+- Al cambiar de pantalla hay una transición suave.
+
 ## v0.2.31
 
 - La barra de pasos tiene un indicador que se desliza al cambiar de paso.

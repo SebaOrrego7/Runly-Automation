@@ -39,7 +39,8 @@ function filaRequerimiento(requerimiento, oculto = false) {
     <span class="chip chip-req" title="${esc(requerimiento.nombre)}">${esc(requerimiento.nombre)}</span>
     <span class="fila-req-texto"><strong>${esc(requerimiento.titulo || requerimiento.archivo || 'Sin Excel')}</strong>${detalle}</span>
     <span class="avance-req ${avance === 100 ? 'completo' : ''}">${pasaron} de ${requerimiento.total}</span>
-    ${icono('arrow-right', 'flecha')}
+    <span class="segmentos-req" role="img" aria-label="${pasaron} pasaron, ${fallaron} fallaron, ${porAutomatizar} por automatizar">${[['ok', pasaron], ['falla', fallaron], ['pend', Math.max(0, requerimiento.total - pasaron - fallaron)]].map(([clase, n]) => n ? `<i class="seg-${clase}" style="flex-grow:${n}"></i>` : '').join('')}</span>
+    <span class="continuar-req">Continuar${icono('arrow-right', 'flecha')}</span>
   </a><button class="boton-icono" type="button" data-plan="${esc(requerimiento.nombre)}" aria-label="${oculto ? 'Volver a mostrar' : 'Quitar de la lista'}" title="${oculto ? 'Volver a mostrar' : 'Quitar de la lista'}">${icono(oculto ? 'plus' : 'x')}</button></li>`;
 }
 
@@ -49,6 +50,7 @@ function zonaDeCarga() {
     <span class="zona-icono">${icono('file-up')}</span>
     <strong>Arrastra aquí el Excel de casos y tus documentos</strong>
     <span class="texto-suave">o <span class="enlace-falso">haz clic para elegirlo</span> · Excel o CSV, o PDF y Word (los lee Claude)</span>
+    <span class="boton boton-primario boton-grande zona-boton">Elegir archivo</span>
     <input type="file" accept=".xlsx,.xlsm,.pdf,.docx,.csv,.md,.txt,.json,.html,.png,.jpg,.jpeg" id="archivo-excel" class="oculto-visual" multiple>
   </label>`;
 }
@@ -127,19 +129,18 @@ function confirmacion(resultado) {
 }
 
 export async function vistaInicio(contenedor, parametros = new URLSearchParams()) {
-  contenedor.innerHTML = `    <section class="paso-centrado" aria-labelledby="titulo-inicio">
+  contenedor.innerHTML = `<div class="inicio"><div class="inicio-principal"><section class="paso-centrado" aria-labelledby="titulo-inicio">
       <h1 id="titulo-inicio">Empecemos por el Excel de casos</h1>
       <p class="texto-suave">Súbelo y te guiamos paso a paso hasta ejecutar las pruebas con su evidencia.</p>
       <p class="carpeta-actual">${icono('folder-open')}<code title="${esc(proyecto()?.ruta ?? '')}"><bdi>${esc(proyecto()?.ruta ?? '')}</bdi></code><a href="#/proyecto">Cambiar</a></p>
       <div id="paso-carga" class="paso-carga">${zonaDeCarga()}</div>
       <ol class="camino-resultado" aria-label="Qué obtienes">
-        <li>${icono('file-spreadsheet')}Tu Excel de casos</li><li class="separador-camino" aria-hidden="true">${icono('arrow-right')}</li>
-        <li>${icono('list-checks')}${esExistente() ? 'Pruebas con tu estructura' : 'Pruebas en Dado / Cuando / Entonces'}</li><li class="separador-camino" aria-hidden="true">${icono('arrow-right')}</li>
-        <li>${icono('file-text')}${esExistente() ? 'Reporte de Playwright' : 'PDF con una captura por paso'}</li>
+        <li><span class="mini mini-tabla" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><span class="camino-texto"><b class="camino-n">1</b>${icono('file-spreadsheet')}Tu Excel de casos</span></li>
+        <li><span class="mini mini-gherkin" aria-hidden="true"><i class="g-sec">Escenario</i><i class="g-paso">Dado que…</i><i class="g-paso">Cuando…</i><i class="g-paso">Entonces…</i></span><span class="camino-texto"><b class="camino-n">2</b>${icono('list-checks')}${esExistente() ? 'Pruebas con tu estructura' : 'Pruebas en Dado / Cuando / Entonces'}</span></li>
+        <li><span class="mini mini-hojas" aria-hidden="true"><i></i><i></i></span><span class="camino-texto"><b class="camino-n">3</b>${icono('file-text')}${esExistente() ? 'Reporte de Playwright' : 'PDF con una captura por paso'}</span></li>
       </ol>
-      ${recorridoVisto() ? '' : `<button class="enlace-boton primera-vez" type="button" id="ver-recorrido">${icono('route')}¿Primera vez? Mira el recorrido de 1 minuto</button>`}
-      ${conClaude() ? '' : `<button class="enlace-boton primera-vez" type="button" id="usar-claude">${icono('sparkles')}¿Quieres que Claude automatice los casos? Actívalo aquí</button>`}
-    </section>
+    </section></div>
+    <aside class="inicio-lateral">
     <section class="recientes" id="recientes" aria-labelledby="titulo-recientes" hidden>
       <div class="cabeza-recientes">
         <h2 id="titulo-recientes"><button type="button" class="titulo-plegable" id="plegar-recientes" data-ver disabled>${icono('history')}O sigue con uno que ya empezaste<span class="flecha-recientes">${icono('chevron-down')}</span></button></h2>
@@ -147,7 +148,12 @@ export async function vistaInicio(contenedor, parametros = new URLSearchParams()
       </div>
       <ul class="lista-req" id="lista-req"></ul>
       <div class="pie-historial" id="pie-historial"></div>
-    </section>`;
+    </section>
+    <div class="ayudas-inicio">
+      ${recorridoVisto() ? '' : `<button class="enlace-boton primera-vez" type="button" id="ver-recorrido">${icono('route')}¿Primera vez? Mira el recorrido de 1 minuto</button>`}
+      ${conClaude() ? '' : `<button class="enlace-boton primera-vez" type="button" id="usar-claude">${icono('sparkles')}¿Quieres que Claude automatice los casos? Actívalo aquí</button>`}
+    </div>
+    </aside></div>`;
   const pasoCarga = contenedor.querySelector('#paso-carga');
   const tituloInicio = contenedor.querySelector('#titulo-inicio');
   const textoInicio = tituloInicio.nextElementSibling;
