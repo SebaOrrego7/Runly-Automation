@@ -385,18 +385,30 @@ async function versionPublicada() {
     return "";
   }
 }
+var motivo = "";
 function conClaude(argumentos) {
   const comando = comandoClaude();
-  if (!comando) return false;
+  if (!comando) {
+    motivo = "no encontr\xE9 Claude Code";
+    return false;
+  }
   const [programa, ...base] = comando;
-  return (0, import_node_child_process3.spawnSync)(programa, [...base, ...argumentos], { stdio: "ignore", windowsHide: true, timeout: 9e4 }).status === 0;
+  const resultado = (0, import_node_child_process3.spawnSync)(programa, [...base, ...argumentos], { encoding: "utf8", windowsHide: true, timeout: 9e4 });
+  if (resultado.status === 0) return true;
+  const salida = `${resultado.stdout ?? ""}${resultado.stderr ?? ""}`;
+  motivo = /[^\n]*(error|denied|fatal)[^\n]*/i.exec(salida)?.[0].trim().slice(-200) ?? resultado.error?.message ?? "";
+  return false;
+}
+function actualizarPlugin(ejecutar3) {
+  const conReintentos = (argumentos) => [1, 2, 3].some(() => ejecutar3(argumentos));
+  return conReintentos(["plugin", "marketplace", "update", "runly"]) && conReintentos(["plugin", "update", "runly@runly"]);
 }
 function masRecienteInstalada(carpeta2, actual3) {
   return fs3.readdirSync(carpeta2).filter((version) => fs3.existsSync(path4.join(carpeta2, version, "dist", "runly.cjs"))).reduce((mayor, version) => esMasNueva(version, mayor) ? version : mayor, actual3);
 }
 function actualizarAhora(guion, ejecutar3 = conClaude) {
-  if (!ejecutar3(["plugin", "marketplace", "update", "runly"]) || !ejecutar3(["plugin", "update", "runly@runly"])) {
-    return "No se pudo actualizar desde aqu\xED. Escribe en Claude Code: /plugin marketplace update runly y luego /plugin update runly@runly.";
+  if (!actualizarPlugin(ejecutar3)) {
+    return `No se pudo actualizar desde aqu\xED${motivo ? ` (${motivo})` : ""}. Escribe en Claude Code: /plugin marketplace update runly y luego /plugin update runly@runly.`;
   }
   const instalado = INSTALADO.exec(guion);
   return instalado ? `Runly qued\xF3 en la versi\xF3n ${masRecienteInstalada(instalado[1], instalado[2])}.` : "Runly qued\xF3 actualizado.";
@@ -408,9 +420,7 @@ async function buscarVersionNueva(guion, publicada = versionPublicada, ejecutar3
   const remota = await publicada();
   if (esMasNueva(remota, masRecienteInstalada(carpeta2, actual3))) {
     console.log(`Actualizando Runly a la versi\xF3n ${remota}\u2026`);
-    if (!ejecutar3(["plugin", "marketplace", "update", "runly"]) || !ejecutar3(["plugin", "update", "runly@runly"])) {
-      console.log("No se pudo actualizar. Sigo con la versi\xF3n instalada.");
-    }
+    if (!actualizarPlugin(ejecutar3)) console.log(`No se pudo actualizar${motivo ? ` (${motivo})` : ""}. Sigo con la versi\xF3n instalada.`);
   }
   const elegida = masRecienteInstalada(carpeta2, actual3);
   return elegida === actual3 ? null : path4.join(carpeta2, elegida, "dist", "runly.cjs");
@@ -513,9 +523,9 @@ function celdas(linea) {
 }
 function analizarFeature(texto2) {
   const feature = { nombre: "", descripcion: "", tags: [], escenarios: [] };
-  let motivo = null;
+  let motivo2 = null;
   const marcar = (razon) => {
-    motivo ??= razon;
+    motivo2 ??= razon;
   };
   let tagsPendientes = [];
   let comandoPendiente;
@@ -597,15 +607,15 @@ function analizarFeature(texto2) {
       continue;
     }
     if (paso?.[1] === "*") marcar("Usa * como palabra de paso.");
-    else if (motivo === null) marcar(`No se reconoce la l\xEDnea: ${linea}`);
+    else if (motivo2 === null) marcar(`No se reconoce la l\xEDnea: ${linea}`);
   }
   feature.descripcion = descripcion.join("\n");
   if (!feature.nombre) marcar("No tiene la l\xEDnea Feature.");
-  return { feature, motivo };
+  return { feature, motivo: motivo2 };
 }
 function leerFeature(texto2) {
-  const { feature, motivo } = analizarFeature(texto2);
-  return motivo ? { soloTexto: true, motivo } : feature;
+  const { feature, motivo: motivo2 } = analizarFeature(texto2);
+  return motivo2 ? { soloTexto: true, motivo: motivo2 } : feature;
 }
 function escribirPasos(pasos) {
   return pasos.map((paso) => `    ${paso.palabra.padEnd(ANCHO_PALABRA)}${paso.texto}`);
@@ -2496,9 +2506,9 @@ function resumenDeCucumber(texto2) {
   }
   const malo = pasos.find((paso) => ["failed", "pending", "undefined", "ambiguous"].includes(paso.result?.status ?? ""));
   const explicacion = { pending: "paso pendiente de escribir", undefined: "paso sin definici\xF3n", ambiguous: "paso definido dos veces" };
-  const motivo = malo ? `${(malo.keyword ?? "").trim()} ${malo.name ?? ""}: ${explicacion[malo.result?.status ?? ""] ?? (malo.result?.error_message ? motivoCorto2(malo.result.error_message) : "fall\xF3")}`.trim() : "";
+  const motivo2 = malo ? `${(malo.keyword ?? "").trim()} ${malo.name ?? ""}: ${explicacion[malo.result?.status ?? ""] ?? (malo.result?.error_message ? motivoCorto2(malo.result.error_message) : "fall\xF3")}`.trim() : "";
   const imagen2 = pasos.flatMap((paso) => paso.embeddings ?? []).filter((item) => (item.mime_type ?? item.media?.type) === "image/png").at(-1);
-  return { motivo: motivo.slice(0, 300), imagen: imagen2 ? Buffer.from(imagen2.data, "base64") : null };
+  return { motivo: motivo2.slice(0, 300), imagen: imagen2 ? Buffer.from(imagen2.data, "base64") : null };
 }
 
 // src/ui/servidor/ayudante.ts
@@ -2704,8 +2714,8 @@ function celda2(valor) {
 function csvDeResultados(casos) {
   const filas = casos.map((caso) => {
     const fecha = caso.fecha ?? (caso.escenarios ?? []).map((escenario) => escenario.fecha ?? "").sort().at(-1) ?? "";
-    const motivo = caso.motivo ?? caso.escenarios?.find((escenario) => escenario.error)?.error ?? "";
-    return [caso.id, caso.nombre, caso.estado.charAt(0).toUpperCase() + caso.estado.slice(1), fecha.slice(0, 10), motivo, caso.pasos, caso.esperado];
+    const motivo2 = caso.motivo ?? caso.escenarios?.find((escenario) => escenario.error)?.error ?? "";
+    return [caso.id, caso.nombre, caso.estado.charAt(0).toUpperCase() + caso.estado.slice(1), fecha.slice(0, 10), motivo2, caso.pasos, caso.esperado];
   });
   return `\uFEFF${[["ID", "Nombre", "Estado", "Fecha", "Motivo", "Pasos", "Resultado esperado"], ...filas].map((fila) => fila.map(celda2).join(";")).join("\r\n")}\r
 `;
@@ -3460,7 +3470,7 @@ async function correrCaso(perfil, requerimiento, caso, archivos3) {
   const vacia = sinPruebas(salida);
   const paso = codigo === 0 && !vacia;
   const resumen3 = resumenDeCucumber(leer4(RAIZ, `${carpeta2}/resultado.json`));
-  const motivo = paso ? "" : vacia ? "No se encontr\xF3 ning\xFAn escenario con los tags de este caso." : resumen3.motivo || motivoCorto2(salida);
+  const motivo2 = paso ? "" : vacia ? "No se encontr\xF3 ning\xFAn escenario con los tags de este caso." : resumen3.motivo || motivoCorto2(salida);
   let captura;
   if (!paso && resumen3.imagen) {
     captura = `${carpeta2}/falla.png`;
@@ -3468,9 +3478,9 @@ async function correrCaso(perfil, requerimiento, caso, archivos3) {
   }
   recordarEvidencia(RAIZ);
   const pdfs = pdfsDesde(inicio);
-  anotarResultado(requerimiento, caso, paso ? "pas\xF3" : "fall\xF3", archivos3, { motivo, captura, pdfs });
+  anotarResultado(requerimiento, caso, paso ? "pas\xF3" : "fall\xF3", archivos3, { motivo: motivo2, captura, pdfs });
   const reporte = fs24.existsSync(path26.join(RAIZ, carpeta2, "index.html")) ? `${carpeta2}/index.html` : void 0;
-  return { paso, motivo, captura, reporte, pdfs, consola: salida.slice(-3e3) };
+  return { paso, motivo: motivo2, captura, reporte, pdfs, consola: salida.slice(-3e3) };
 }
 function registrarAyudante(enrutador) {
   enrutador.ruta("GET", "/api/ayudante/:req/:id", ({ parametros }, res) => {
@@ -5159,10 +5169,10 @@ async function recorrer(opciones, elegidos, comando, vivo) {
         continue;
       }
       proteger([respondida.texto]);
-      const motivo = await trabajarCaso(caso2, `Respuesta del usuario a tu pregunta "${pregunta}": ${respondida.texto}
+      const motivo2 = await trabajarCaso(caso2, `Respuesta del usuario a tu pregunta "${pregunta}": ${respondida.texto}
 
 Sigue con el caso ${caso2.id}.`, opciones, comando);
-      if (motivo) pausarPor(motivo, caso2, cola, probarPrimero);
+      if (motivo2) pausarPor(motivo2, caso2, cola, probarPrimero);
       continue;
     }
     const esperando = actual2.casos.find((item) => item.estado === "esperando");
@@ -5237,10 +5247,10 @@ ${texto2}`).join("");
       const completo = correccion || !(opciones.arreglo || perfil) ? pedido : pedido + ayudaDe(caso.id);
       mostrarArchivosDelCaso(caso.id, [...datos.escenarios.map((escenario) => `src/features/${escenario.rutaFeature}`), ...datos.archivos ?? []]);
       const conAcceso = correccion || [completo, ...instruccionDeAcceso(acceso2?.nombres ?? [], planEnTexto(opciones.requerimiento))].join("\n\n");
-      const motivo = await trabajarCaso(caso, conAcceso, opciones, comando, lote.map(({ id }) => id));
+      const motivo2 = await trabajarCaso(caso, conAcceso, opciones, comando, lote.map(({ id }) => id));
       recordarEvidencia(RAIZ);
-      if (motivo) {
-        pausarPor(motivo, caso, cola, probarPrimero);
+      if (motivo2) {
+        pausarPor(motivo2, caso, cola, probarPrimero);
         continue;
       }
       mostrarArchivosDelCaso(caso.id, [...caso.archivos].sort((uno, otro) => Number(uno.endsWith(".feature")) - Number(otro.endsWith(".feature"))));
@@ -5265,11 +5275,11 @@ ${texto2}`).join("");
   actual2 = null;
   return terminado;
 }
-function pausarPor(motivo, caso, cola, probarPrimero) {
+function pausarPor(motivo2, caso, cola, probarPrimero) {
   if (!actual2) return;
   cola.unshift(caso);
   if (sesiones.has(caso.id) || caso.archivos.length > 0) probarPrimero.add(caso.id);
-  actual2.pausa = motivo;
+  actual2.pausa = motivo2;
   contar("En pausa");
 }
 function pausar(pausa, nuevoAlFallar) {
@@ -5449,7 +5459,7 @@ function pasosEjecutados(requerimiento, raiz = RAIZ) {
   const carpeta2 = carpetaDeHistorial(raiz);
   return new Map([...ultimosPorTag(requerimiento, raiz)].map(([tag, ejemplos]) => [tag, ejemplos.flatMap((resultado, ejemplo) => (resultado.steps ?? []).filter((paso) => !/^((before|after)\b|(screenshot|error-context|trace|video|stdout|stderr)$)/i.test(paso.name ?? "")).map((paso) => ({ descripcion: ejemplos.length > 1 ? `Ejemplo ${ejemplo + 1}: ${frase(paso.name ?? "")}` : paso.name ?? "", resultado: paso.status === "passed" ? "Aprobado" : paso.status === "skipped" ? "No ejecutado" : "Fall\xF3", captura: imagenDe(paso, carpeta2), duracion: paso.start && paso.stop ? `${((paso.stop - paso.start) / 1e3).toFixed(1).replace(".", ",")} s` : "" }))).map((paso, indice) => ({ numero: indice + 1, ...paso }))]));
 }
-var sinPrefijoTecnico = (motivo) => motivo.replace(/^\s*(Assertion)?Error:\s*/i, "");
+var sinPrefijoTecnico = (motivo2) => motivo2.replace(/^\s*(Assertion)?Error:\s*/i, "");
 function pantallaFinal(raiz, requerimiento, caso) {
   const base = path33.join(raiz, "target", "runly", "resultados", caso.replace(/[^\w-]/g, ""));
   try {
@@ -5542,8 +5552,8 @@ function conclusion(plan) {
   if (pendientes) return { veredicto: "Incompleto", resultado: "Sin ejecutar", porcentaje, texto: aprobados ? `Sin fallos en lo ejecutado (${casos(aprobados)}). ${pendientes === 1 ? "Falta 1" : `Faltan ${pendientes}`} por ejecutar.` : "Todav\xEDa no se ejecuta ning\xFAn caso." };
   return { veredicto: "Aprobado", resultado: "Aprobado", porcentaje, texto: plan.casos.length === 1 ? "El caso pas\xF3." : `Los ${plan.casos.length} casos pasaron.` };
 }
-var motivoCorto = (motivo) => {
-  const linea = motivo.split(/\r?\n/).find((parte) => parte.trim()) ?? "";
+var motivoCorto = (motivo2) => {
+  const linea = motivo2.split(/\r?\n/).find((parte) => parte.trim()) ?? "";
   return linea.length > 220 ? `${linea.slice(0, 219)}\u2026` : linea;
 };
 var ESTADOS = {

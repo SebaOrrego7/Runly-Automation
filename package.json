@@ -1,6 +1,6 @@
 {
   "name": "runly",
-  "version": "0.2.23",
+  "version": "0.2.24",
   "private": true,
   "license": "SEE LICENSE IN LICENSE",
   "description": "Runly: extensión de Claude Code para automatizar pruebas desde un plan de pruebas.",

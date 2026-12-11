@@ -1,5 +1,9 @@
 # Cambios
 
+## v0.2.24
+
+- Actualizar reintenta si la descarga falla por un bloqueo pasajero y, si no puede, dice por qué.
+
 ## v0.2.23
 
 - Editar un caso pregunta cómo: a mano, o con Claude escribiendo en el chat qué cambiar.

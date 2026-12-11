@@ -48,3 +48,14 @@ test('actualizar a mano dice qué hacer si no puede correr Claude', () => {
   assert.match(actualizarAhora('repo', () => false), /\/plugin marketplace update runly/);
   assert.equal(actualizarAhora('repo', () => true), 'Runly quedó actualizado.');
 });
+
+test('si la descarga falla de forma pasajera, insiste antes de rendirse', () => {
+  const pedidos: string[] = [];
+  const mensaje = actualizarAhora('repo', (argumentos) => {
+    pedidos.push(argumentos.join(' '));
+    return pedidos.length > 1;
+  });
+
+  assert.equal(mensaje, 'Runly quedó actualizado.');
+  assert.deepEqual(pedidos, ['plugin marketplace update runly', 'plugin marketplace update runly', 'plugin update runly@runly']);
+});

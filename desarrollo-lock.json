@@ -1,12 +1,12 @@
 {
   "name": "runly",
-  "version": "0.2.23",
+  "version": "0.2.24",
   "lockfileVersion": 3,
   "requires": true,
   "packages": {
     "": {
       "name": "runly",
-      "version": "0.2.23",
+      "version": "0.2.24",
       "license": "SEE LICENSE IN LICENSE",
       "devDependencies": {
         "@fontsource/funnel-display": "^5.3.1",

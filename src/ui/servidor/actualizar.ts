@@ -23,11 +23,25 @@ async function versionPublicada(): Promise<string> {
   }
 }
 
+let motivo = '';
+
 function conClaude(argumentos: string[]): boolean {
   const comando = comandoClaude();
-  if (!comando) return false;
+  if (!comando) {
+    motivo = 'no encontré Claude Code';
+    return false;
+  }
   const [programa, ...base] = comando;
-  return spawnSync(programa, [...base, ...argumentos], { stdio: 'ignore', windowsHide: true, timeout: 90_000 }).status === 0;
+  const resultado = spawnSync(programa, [...base, ...argumentos], { encoding: 'utf8', windowsHide: true, timeout: 90_000 });
+  if (resultado.status === 0) return true;
+  const salida = `${resultado.stdout ?? ''}${resultado.stderr ?? ''}`;
+  motivo = /[^\n]*(error|denied|fatal)[^\n]*/i.exec(salida)?.[0].trim().slice(-200) ?? resultado.error?.message ?? '';
+  return false;
+}
+
+function actualizarPlugin(ejecutar: (argumentos: string[]) => boolean): boolean {
+  const conReintentos = (argumentos: string[]): boolean => [1, 2, 3].some(() => ejecutar(argumentos));
+  return conReintentos(['plugin', 'marketplace', 'update', 'runly']) && conReintentos(['plugin', 'update', 'runly@runly']);
 }
 
 function masRecienteInstalada(carpeta: string, actual: string): string {
@@ -37,8 +51,8 @@ function masRecienteInstalada(carpeta: string, actual: string): string {
 }
 
 export function actualizarAhora(guion: string, ejecutar = conClaude): string {
-  if (!ejecutar(['plugin', 'marketplace', 'update', 'runly']) || !ejecutar(['plugin', 'update', 'runly@runly'])) {
-    return 'No se pudo actualizar desde aquí. Escribe en Claude Code: /plugin marketplace update runly y luego /plugin update runly@runly.';
+  if (!actualizarPlugin(ejecutar)) {
+    return `No se pudo actualizar desde aquí${motivo ? ` (${motivo})` : ''}. Escribe en Claude Code: /plugin marketplace update runly y luego /plugin update runly@runly.`;
   }
   const instalado = INSTALADO.exec(guion);
   return instalado ? `Runly quedó en la versión ${masRecienteInstalada(instalado[1], instalado[2])}.` : 'Runly quedó actualizado.';
@@ -51,9 +65,7 @@ export async function buscarVersionNueva(guion: string, publicada = versionPubli
   const remota = await publicada();
   if (esMasNueva(remota, masRecienteInstalada(carpeta, actual))) {
     console.log(`Actualizando Runly a la versión ${remota}…`);
-    if (!ejecutar(['plugin', 'marketplace', 'update', 'runly']) || !ejecutar(['plugin', 'update', 'runly@runly'])) {
-      console.log('No se pudo actualizar. Sigo con la versión instalada.');
-    }
+    if (!actualizarPlugin(ejecutar)) console.log(`No se pudo actualizar${motivo ? ` (${motivo})` : ''}. Sigo con la versión instalada.`);
   }
   const elegida = masRecienteInstalada(carpeta, actual);
   return elegida === actual ? null : path.join(carpeta, elegida, 'dist', 'runly.cjs');
