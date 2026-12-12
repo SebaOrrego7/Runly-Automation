@@ -1,5 +1,14 @@
 # Cambios
 
+## v0.2.33
+
+- Crear en tres columnas: casos y la casa de Runly a la izquierda, el caso elegido al centro y el navegador más chico a la derecha.
+- Vuelven las pestañas Feature, Steps y Page, junto a una nueva pestaña Excel con los pasos del caso.
+- "Debe verse" queda en un recuadro verde bajo el código y el chat con Claude ocupa una sola franja abajo.
+- "Crear N casos" y "Resultados" pasan a la barra de arriba, junto a la barra de lo gastado; al pasar el cursor muestra cuánto te queda en la sesión y en la semana.
+- Nueva franja "Evidencia por paso" con la captura de cada paso mientras Claude prueba el caso, y la línea del Feature que se está probando se marca.
+- Animaciones suaves en el caso en curso, el paso actual y el botón principal; se apagan con movimiento reducido.
+
 ## v0.2.32
 
 - Rediseño visual: tres niveles de superficie en vez de bordes, colores de estado más claros y acento naranja solo en la acción principal y el paso actual.

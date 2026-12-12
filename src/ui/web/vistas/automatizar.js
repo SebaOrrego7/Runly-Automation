@@ -35,6 +35,7 @@ const AGENTES = [
 const PALABRAS_TS = /^(import|export|from|const|let|var|async|await|return|class|extends|new|this|function|if|else|for|of|in|type|interface|readonly|private|public|static|true|false|null|undefined)$/;
 const TOKENS_TS = /(\/\/[^\n]*|\/\*[\s\S]*?\*\/)|('(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\])*`)|(\b\d+(?:\.\d+)?\b)|(\b[A-Za-z_]\w*\b)/g;
 const MIRANDO = /pantalla|sistema/i;
+const PALABRA_CLAVE = /^(given|when|then|and|but|dado|dada|dados|dadas|cuando|entonces|y|e|pero|\*)\s+/i;
 
 
 function resaltarTs(texto) {
@@ -272,7 +273,6 @@ export async function vistaAutomatizar(contenedor, requerimiento, parametros = n
     }
     boton.disabled = false;
   });
-  activarDivisores(contenedor.querySelector('.automatizar'));
   const barra = contenedor.querySelector('#barra-auto');
   const codigo = contenedor.querySelector('#codigo-vivo');
   const nombreArchivo = contenedor.querySelector('#archivo-vivo');
@@ -286,6 +286,8 @@ export async function vistaAutomatizar(contenedor, requerimiento, parametros = n
   let recienTocado = '';
   let ultimoEscritor = 'feature';
   let ultimaPantalla = automatizacion.pantalla?.imagen ?? '';
+  const evidencias = [];
+  let casoDeEvidencia = '';
 
   let transmitiendo = false;
   const vistaMini = contenedor.querySelector('.vista-mini');
@@ -346,6 +348,7 @@ export async function vistaAutomatizar(contenedor, requerimiento, parametros = n
     nombreArchivo.textContent = guardado?.ruta.split('/').at(-1) ?? '';
     contenedor.querySelector('#editar-codigo').hidden = !guardado;
     if (guardado) codigo.innerHTML = resaltar(guardado.ruta, guardado.texto);
+    marcarPasos();
     aprender?.pintar();
   }
 
@@ -374,9 +377,61 @@ export async function vistaAutomatizar(contenedor, requerimiento, parametros = n
       codigo.innerHTML = resaltar(ruta, texto.slice(0, mostrado), true);
       codigo.scrollTop = codigo.scrollHeight;
       if (mostrado < texto.length) escritura = setTimeout(avanzar, 18);
-      else codigo.innerHTML = resaltar(ruta, texto);
+      else {
+        codigo.innerHTML = resaltar(ruta, texto);
+        marcarPasos();
+      }
     };
     avanzar();
+  }
+
+  function limpiarPaso(texto) {
+    return texto.trim().replace(PALABRA_CLAVE, '').replace(/\s+/g, ' ').toLowerCase();
+  }
+
+  function marcarPasos() {
+    if (!plan) return;
+    const lineas = [...codigo.querySelectorAll('.linea-codigo')];
+    for (const linea of lineas) linea.classList.remove('paso-hecho', 'paso-ahora', 'paso-fallo');
+    if (capaVisible !== 'feature') return;
+    for (const paso of evidencias) {
+      const buscado = limpiarPaso(paso.titulo);
+      const linea = buscado && lineas.find((item) => limpiarPaso(item.querySelector('code')?.textContent ?? '') === buscado);
+      linea?.classList.add(`paso-${paso.estado}`);
+    }
+  }
+
+  function pintarEvidencia() {
+    const destino = contenedor.querySelector('#evidencia-pasos');
+    if (!destino) return;
+    contenedor.querySelector('#caso-evidencia').textContent = casoDeEvidencia;
+    destino.innerHTML = evidencias.length
+      ? evidencias.map((paso, indice) => {
+        const imagen = paso.captura ? rutaArchivo(paso.captura) : '';
+        const pie = paso.estado === 'ahora' ? `Paso ${indice + 1}, ahora` : `Paso ${indice + 1}`;
+        return `<li class="evidencia ${paso.estado}" title="${esc(paso.titulo)}">${imagen ? `<button type="button" class="miniatura-paso" data-captura="${imagen}" data-titulo="${esc(paso.titulo)}"><img src="${imagen}" alt="${esc(paso.titulo)}" loading="lazy"></button>` : '<span class="miniatura-paso sin-captura"></span>'}<span class="pie-paso">${paso.estado === 'hecho' ? icono('circle-check') : paso.estado === 'fallo' ? icono('circle-x') : ''}${pie}</span></li>`;
+      }).join('')
+      : '<li class="vacio-chico">Las capturas de cada paso aparecen aquí cuando Claude pruebe el caso.</li>';
+    pintarIconos(destino);
+  }
+
+  function anotarPaso(evento) {
+    const caso = automatizacion.casos.find((item) => EN_CURSO.includes(item.estado));
+    const repite = evento.estado === 'inicio' && evidencias[0]?.id === evento.idPaso;
+    if ((caso && caso.id !== casoDeEvidencia) || repite) {
+      casoDeEvidencia = caso?.id ?? casoDeEvidencia;
+      evidencias.length = 0;
+    }
+    let paso = evidencias.find((item) => item.id === evento.idPaso);
+    if (!paso) {
+      paso = { id: evento.idPaso, titulo: '' };
+      evidencias.push(paso);
+    }
+    if (evento.titulo) paso.titulo = evento.titulo;
+    paso.estado = evento.estado === 'fin' ? (evento.resultado === 'failed' ? 'fallo' : 'hecho') : 'ahora';
+    if (evento.captura) paso.captura = `target/ui/${evento.captura}`;
+    pintarEvidencia();
+    marcarPasos();
   }
 
   let casosDelPlan = null;
@@ -737,6 +792,8 @@ export async function vistaAutomatizar(contenedor, requerimiento, parametros = n
       actualizar();
     },
   });
+  activarDivisores(contenedor.querySelector('.automatizar'));
+  pintarEvidencia();
   actualizar();
   plan?.alAbrir();
   refrescarCuota();
@@ -749,6 +806,7 @@ export async function vistaAutomatizar(contenedor, requerimiento, parametros = n
     }
     if (evento.tipo === 'paso' && !evento.padre && automatizacion.enCurso) {
       mostrarPantalla(evento.captura ? `target/ui/${evento.captura}` : '', evento.titulo);
+      if (plan && evento.idPaso) anotarPaso(evento);
       return;
     }
     if (evento.tipo !== 'automatizacion') return;

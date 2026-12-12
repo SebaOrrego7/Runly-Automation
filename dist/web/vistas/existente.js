@@ -186,13 +186,23 @@ export async function crearPlan(requerimiento, parametros) {
     return Date.now() - (recienTerminados.get(item.id) ?? 0) < 600;
   }
 
-  function pintarExcel(caso, enCurso) {
-    const panel = seccion.querySelector('#caso-en-espera');
-    if (!panel || enCurso || !caso?.pasos?.trim() || panel.dataset.caso === `excel:${caso.id}`) return;
-    panel.dataset.caso = `excel:${caso.id}`;
-    panel.classList.add('con-pasos');
-    panel.innerHTML = `<strong>${esc(caso.id)} · ${esc(caso.nombre || 'Sin nombre')}</strong><span>Lo que dice el Excel</span>${pasosDe(caso)}
-      ${caso.esperado?.trim() ? `<span>Debe verse: ${esc(caso.esperado)}</span>` : ''}`;
+  function pintarExcel(caso) {
+    const panel = seccion.querySelector('#excel-vivo');
+    const firma = caso ? `${caso.id}:${caso.pasos ?? ''}` : '';
+    if (panel.dataset.caso === firma) return;
+    panel.dataset.caso = firma;
+    panel.innerHTML = !caso ? '' : caso.pasos?.trim() ? `<p class="titulo-excel">Lo que dice el Excel</p>${pasosDe(caso)}` : '<p class="texto-suave">Este caso no tiene pasos en el Excel.</p>';
+    const debe = seccion.querySelector('#debe-verse');
+    debe.hidden = !caso?.esperado?.trim();
+    debe.querySelector('span').textContent = caso?.esperado ?? '';
+  }
+
+  function ver(vista) {
+    if (seccion.dataset.vista === vista) return;
+    seccion.dataset.vista = vista;
+    const excel = seccion.querySelector('.pestana-excel');
+    excel.setAttribute('aria-selected', String(vista === 'excel'));
+    if (vista === 'excel') for (const pestana of seccion.querySelectorAll('.pestana-codigo:not(.pestana-excel)')) pestana.setAttribute('aria-selected', 'false');
   }
 
   function viajar(origen) {
@@ -203,7 +213,7 @@ export async function crearPlan(requerimiento, parametros) {
     const viaje = document.startViewTransition(() => {
       origen.style.viewTransitionName = '';
       pintar();
-      destino = seccion.querySelector('#caso-en-espera.con-pasos strong') ?? seccion.querySelector('#detalle-plan h2');
+      destino = seccion.querySelector('#detalle-plan h2');
       if (destino) destino.style.viewTransitionName = 'caso-elegido';
     });
     viaje.finished.finally(() => {
@@ -300,10 +310,10 @@ export async function crearPlan(requerimiento, parametros) {
     seccion.querySelector('#pausar-auto').hidden = !enCurso;
     seccion.querySelector('#detener-auto').hidden = !enCurso;
     seccion.querySelector('#nota-auto input').placeholder = enCurso ? 'Dile algo a Claude…' : porArreglar(caso) ? (caso.id === editando ? `Qué cambiar en ${caso.id}…` : `Cómo arreglar ${caso.id}…`) : `Pista para ${caso?.id ?? 'el caso'}…`;
-    seccion.querySelector('.consumo-auto').hidden = !enCurso && !automatizacion.tokens;
+    seccion.querySelector('.consumo-auto').hidden = !enCurso && !automatizacion.tokens && !seccion.querySelector('#cuota-auto').childElementCount;
     seccion.querySelector('.panel-archivos').hidden = !automatizacion.archivos?.length;
     pintarModo(caso, enCurso);
-    pintarExcel(caso, enCurso);
+    pintarExcel(caso);
     const listo = seccion.querySelector('#todo-listo');
     listo.hidden = enCurso || !casos.length || Boolean(pendientes);
     listo.querySelector('strong').textContent = casos.length === 1 ? 'El caso pasa.' : `Los ${casos.length} casos pasan.`;
@@ -313,8 +323,7 @@ export async function crearPlan(requerimiento, parametros) {
   function montar(nuevaSeccion, nuevoEnlace) {
     seccion = nuevaSeccion;
     enlace = nuevoEnlace;
-    seccion.classList.add('crear');
-    seccion.querySelector('.zona-navegador').append(seccion.querySelector('#oficina-auto'));
+    seccion.classList.add('crear', 'tres');
     seccion.querySelector('.bitacora-auto').hidden = true;
     seccion.querySelector('.panel-codigo .pestanas-codigo').after(seccion.querySelector('.panel-archivos'));
     const detallePlan = Object.assign(document.createElement('div'), { id: 'detalle-plan', className: 'tarjeta panel-detalle' });
@@ -338,14 +347,45 @@ export async function crearPlan(requerimiento, parametros) {
     seccion.addEventListener('click', (evento) => {
       if (!evento.target.closest('.menu-editar')) seccion.querySelector('.menu-editar')?.removeAttribute('open');
     });
-    seccion.querySelector('#controles-auto').after(seccion.querySelector('#lista-casos'));
-    seccion.querySelector('#lista-casos').after(detallePlan);
-    detallePlan.insertAdjacentHTML('afterend', `<div class="barra" id="acciones-plan">
-      <button class="boton boton-primario" type="button" id="automatizar-pendientes"></button>
+    const lado = seccion.querySelector('.lado-auto');
+    const centro = seccion.querySelector('.zona-codigo');
+    const panelCodigo = centro.querySelector('.panel-codigo');
+    const tope = seccion.querySelector('.tope-auto');
+    lado.prepend(seccion.querySelector('#lista-casos'));
+    lado.append(seccion.querySelector('#oficina-auto'));
+    centro.prepend(detallePlan, seccion.querySelector('#pausa-auto'), seccion.querySelector('#preguntas-auto'), seccion.querySelector('#resumen-auto'));
+    panelCodigo.insertAdjacentHTML('afterend', `<p class="debe-verse" id="debe-verse" hidden>${icono('circle-check')}<strong>Debe verse</strong><span></span></p>
+      <p class="todo-listo" id="todo-listo" role="status" hidden>${icono('circle-check')}<span><strong></strong> <a href="#/documentacion/${encodeURIComponent(requerimiento)}">Ver la evidencia</a></span></p>`);
+    centro.append(seccion.querySelector('#controles-auto'));
+    tope.insertAdjacentHTML('beforeend', `<div class="barra" id="acciones-plan">
       <a class="boton" href="/api/requerimientos/${encodeURIComponent(requerimiento)}/resultados.csv" download>${icono('download')}Resultados</a>
+      <button class="boton boton-primario" type="button" id="automatizar-pendientes"></button>
     </div>`);
-    seccion.querySelector('#acciones-plan').after(seccion.querySelector('.consumo-auto'));
-    seccion.querySelector('#acciones-plan').insertAdjacentHTML('beforebegin', `<p class="todo-listo" id="todo-listo" role="status" hidden>${icono('circle-check')}<span><strong></strong> <a href="#/documentacion/${encodeURIComponent(requerimiento)}">Ver la evidencia</a></span></p>`);
+    const consumo = tope.querySelector('.consumo-auto');
+    const gastoAuto = consumo.querySelector('#gasto-auto');
+    const globo = Object.assign(document.createElement('div'), { id: 'globo-consumo', className: 'globo-consumo' });
+    globo.append(consumo.querySelector('#cuota-auto'));
+    globo.insertAdjacentHTML('beforeend', `<p class="nota-consumo">${esc(gastoAuto.title)}</p>`);
+    gastoAuto.removeAttribute('title');
+    consumo.append(globo);
+    consumo.tabIndex = 0;
+    consumo.setAttribute('aria-describedby', 'globo-consumo');
+    const pestanas = panelCodigo.querySelector('.pestanas-codigo');
+    pestanas.insertAdjacentHTML('afterbegin', `<button type="button" role="tab" class="pestana-codigo pestana-excel" data-capa="excel" aria-selected="false">${icono('file-spreadsheet')}Excel</button>`);
+    panelCodigo.querySelector('#codigo-vivo').insertAdjacentHTML('afterend', '<div class="excel-vivo" id="excel-vivo" role="tabpanel" aria-label="Lo que dice el Excel"></div>');
+    pestanas.addEventListener('click', (evento) => {
+      const pestana = evento.target.closest('.pestana-codigo');
+      if (pestana?.dataset.capa === 'excel') ver('excel');
+      else if (pestana?.classList.contains('con-codigo')) ver('codigo');
+    });
+    new MutationObserver(() => {
+      if (enlace.hayCodigo() && !panelCodigo.querySelector('#caso-en-espera')) ver('codigo');
+    }).observe(panelCodigo.querySelector('#codigo-vivo'), { childList: true });
+    seccion.querySelector('.zona-navegador').insertAdjacentHTML('beforeend', `<section class="tarjeta evidencia-auto" aria-labelledby="titulo-evidencia">
+      <h2 id="titulo-evidencia">${icono('images')}Evidencia por paso<span class="caso-evidencia" id="caso-evidencia"></span></h2>
+      <ol class="evidencia-pasos" id="evidencia-pasos"></ol>
+    </section>`);
+    ver(ocupado() && enlace.hayCodigo() ? 'codigo' : 'excel');
 
     seccion.querySelector('#lista-casos').addEventListener('click', async (evento) => {
       const basura = evento.target.closest('[data-borrar-medias]');

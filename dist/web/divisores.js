@@ -29,13 +29,17 @@ export function activarDivisores(seccion) {
   principal.after(lado);
   principal.querySelector('.zona-codigo').before(codigo);
 
-  const claveLado = () => (seccion.classList.contains('plan') ? 'plan' : 'lado');
+  const claveLado = () => (seccion.classList.contains('plan') ? 'plan' : seccion.classList.contains('tres') ? 'casos' : 'lado');
+  const claveParte = () => (seccion.classList.contains('tres') ? 'parteTres' : 'parte');
+  const alaIzquierda = () => columna.getBoundingClientRect().left < principal.getBoundingClientRect().left;
   const poner = (nombre, valor) => (valor ? seccion.style.setProperty(nombre, valor) : seccion.style.removeProperty(nombre));
   const aplicar = () => {
     poner('--ancho-lado', medidas.lado && `${medidas.lado}px`);
     poner('--ancho-plan', medidas.plan && `${medidas.plan}px`);
-    poner('--parte-a', medidas.parte && `${medidas.parte}fr`);
-    poner('--parte-b', medidas.parte && `${(1 - medidas.parte).toFixed(3)}fr`);
+    poner('--ancho-casos', medidas.casos && `${medidas.casos}px`);
+    const parte = medidas[claveParte()];
+    poner('--parte-a', parte && `${parte}fr`);
+    poner('--parte-b', parte && `${(1 - parte).toFixed(3)}fr`);
   };
   const guardar = () => localStorage.setItem(CLAVE, JSON.stringify(medidas));
   const fijarLado = (ancho) => {
@@ -44,13 +48,14 @@ export function activarDivisores(seccion) {
     aplicar();
   };
   const fijarParte = (parte) => {
-    medidas.parte = Number(entre(parte, 0.2, 0.8).toFixed(3));
+    medidas[claveParte()] = Number(entre(parte, 0.2, 0.8).toFixed(3));
     aplicar();
   };
   const acostado = () => codigo.offsetWidth > codigo.offsetHeight;
   const parteActual = () => {
-    const navegador = principal.querySelector(':scope > .zona-navegador:not([hidden])') ?? principal.firstElementChild;
-    return acostado() ? navegador.offsetHeight / principal.offsetHeight : navegador.offsetWidth / principal.offsetWidth;
+    const caja = principal.getBoundingClientRect();
+    const marca = codigo.getBoundingClientRect();
+    return acostado() ? (marca.top - caja.top) / caja.height : (marca.left - caja.left) / caja.width;
   };
 
   const arrastrable = (divisor, mover, restaurar, tecla) => {
@@ -93,16 +98,16 @@ export function activarDivisores(seccion) {
     });
   };
 
-  const haciaLaDerecha = () => (seccion.classList.contains('plan') ? 1 : -1);
+  const haciaLaDerecha = () => (alaIzquierda() ? 1 : -1);
   arrastrable(lado, (evento) => {
     const caja = seccion.getBoundingClientRect();
     const escala = caja.width / seccion.offsetWidth;
-    const desde = seccion.classList.contains('plan') ? evento.clientX - caja.left : caja.right - evento.clientX;
+    const desde = alaIzquierda() ? evento.clientX - caja.left : caja.right - evento.clientX;
     fijarLado(desde / escala - 6);
   }, () => delete medidas[claveLado()], (sentido) => fijarLado(columna.offsetWidth + sentido * haciaLaDerecha() * 24));
   arrastrable(codigo, (evento) => {
     const caja = principal.getBoundingClientRect();
     fijarParte(acostado() ? (evento.clientY - caja.top) / caja.height : (evento.clientX - caja.left) / caja.width);
-  }, () => delete medidas.parte, (sentido) => fijarParte(parteActual() + sentido * 0.04));
+  }, () => delete medidas[claveParte()], (sentido) => fijarParte(parteActual() + sentido * 0.04));
   aplicar();
 }
