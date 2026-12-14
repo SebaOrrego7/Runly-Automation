@@ -45,6 +45,7 @@ process.stdin.on('data', (parte) => entrada += parte).on('end', () => {
   const modelo = process.argv[process.argv.indexOf('--model') + 1];
   const caso = (entrada.match(/CP\\d+/) || ['?'])[0];
   fs.appendFileSync(${JSON.stringify(registro)}, tipo + ' ' + caso + ' ' + modelo + reanuda + '\\n');
+  fs.writeFileSync(${JSON.stringify(registro + '.argv.')} + tipo, process.argv.join(' ') + ' cache5m=' + process.env.FORCE_PROMPT_CACHING_5M);
   fs.writeFileSync(${JSON.stringify(registro + '.')} + tipo, entrada);
   const sesion = reanuda ? process.argv[process.argv.indexOf('--resume') + 1] : 'sesion-' + caso;
   const llamadasDeLaSesion = ${JSON.stringify(registro + '.')} + sesion;
@@ -134,8 +135,8 @@ test('escribe juntos los casos nuevos, no reescribe lo que ya funciona, corrige 
   assert.deepEqual(estado.archivos, [{ ruta: 'src/pages/R/inicio/InicioPage.ts', caso: 'CP003', lineas: 10 }]);
   const llamadas = fs.readFileSync(registro, 'utf8').trim().split('\n');
   assert.deepEqual(llamadas, [
-    'escribir CP001 haiku',
-    'responder CP004 haiku ↺',
+    'escribir CP001 sonnet',
+    'responder CP004 sonnet ↺',
     'corregir CP002 sonnet',
     'corregir CP003 sonnet', 'corregir CP003 opus ↺',
   ]);
@@ -175,7 +176,7 @@ console.log('1 passed');`);
   const estado = await trabajo;
   assert.equal(estado.casos[0].estado, 'listo');
   assert.equal(estado.pausa, undefined);
-  assert.deepEqual(fs.readFileSync(registro, 'utf8').trim().split('\n'), ['escribir CP001 haiku']);
+  assert.deepEqual(fs.readFileSync(registro, 'utf8').trim().split('\n'), ['escribir CP001 sonnet']);
 });
 
 test('revisa la conexión antes de empezar: sin VPN pausa sin gastar en Claude, y al seguir vuelve a revisar', async () => {
@@ -404,3 +405,37 @@ if (!fs.existsSync(${JSON.stringify(marca)})) {
   assert.match(claude.llamadas()[1].entrada, /Indicación del usuario: Está entrando con el rol equivocado/);
   assert.equal(estado.casos[0].estado, 'listo');
 });
+
+test('escribe con poco razonamiento y corrige con el normal', async () => {
+  fs.writeFileSync(registro, '');
+  await automatizar({
+    requerimiento: REQUERIMIENTO,
+    modulo: 'inicio',
+    casos: ['CP003'],
+    alFallar: 'seguir',
+    comandoAsistente: [process.execPath, claudeFalso],
+    comandoPruebas: [process.execPath, pruebasFalsas],
+    comprobarConexion: conexionOk,
+  });
+  assert.match(fs.readFileSync(`${registro}.argv.escribir`, 'utf8'), /--effort low/);
+  assert.match(fs.readFileSync(`${registro}.argv.escribir`, 'utf8'), / cache5m=1$/);
+  assert.doesNotMatch(fs.readFileSync(`${registro}.argv.corregir`, 'utf8'), /--effort/);
+});
+
+test('ejecuta de una vez los casos escritos juntos', async () => {
+  fs.writeFileSync(registro, '');
+  const ejecuciones = path.join(temporal, 'ejecuciones.log');
+  const pasan = path.join(temporal, 'pasan.js');
+  fs.writeFileSync(pasan, `require('fs').appendFileSync(${JSON.stringify(ejecuciones)}, process.argv[process.argv.indexOf('--tags') + 1] + '\\n'); console.log('passed');`);
+  const estado = await automatizar({
+    requerimiento: REQUERIMIENTO,
+    modulo: 'inicio',
+    casos: ['CP001', 'CP002', 'CP003'],
+    comandoAsistente: [process.execPath, claudeFalso],
+    comandoPruebas: [process.execPath, pasan],
+    comprobarConexion: conexionOk,
+  });
+  assert.deepEqual(estado.casos.map((caso) => caso.estado), ['listo', 'listo', 'listo']);
+  assert.deepEqual(fs.readFileSync(ejecuciones, 'utf8').trim().split('\n'), ['(@CP001) or (@CP002) or (@CP003)']);
+});
+

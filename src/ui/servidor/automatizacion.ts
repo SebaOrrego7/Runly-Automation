@@ -60,7 +60,6 @@ export interface CasoAutomatizado {
   estado: EstadoAutomatizacion;
   intentos: number;
   modelo?: string;
-  escalera?: string[];
   motivo?: string;
   pregunta?: Pregunta;
   archivos: string[];
@@ -156,15 +155,9 @@ interface Respuesta {
 const ARCHIVO = path.join(RAIZ, 'target', 'ui', 'automatizacion.json');
 const CARPETA_PREGUNTAS = path.join(RAIZ, 'target', 'ui', 'preguntas');
 const INTENTOS = 3;
-const LOTE = 6;
+const LOTE = 12;
 export const MODELOS = ['sonnet', 'sonnet', 'opus'];
-const MODELOS_SENCILLOS = ['haiku', 'sonnet', 'opus'];
-const PASOS_SENCILLOS = 10;
 
-export function modelosPara(caso: { pasos?: string; esperado?: string }): string[] {
-  const pasos = (caso.pasos ?? '').split('\n').filter((linea) => linea.trim()).length;
-  return pasos > 0 && pasos <= PASOS_SENCILLOS && caso.esperado?.trim() ? MODELOS_SENCILLOS : MODELOS;
-}
 const HERRAMIENTAS = ['Read', 'Edit', 'Write', 'Glob', 'Grep'];
 const PROTEGIDOS = ['.claude/**', '.git/**', '.mcp.json', 'package.json', 'package-lock.json', 'npm-shrinkwrap.json', '.npmrc', '**/.npmrc', 'runly.json', 'node_modules/**'].map((ruta) => `Edit(${ruta})`);
 const TERMINADOS: EstadoAutomatizacion[] = ['listo', 'fallo', 'detenido'];
@@ -187,6 +180,7 @@ let alFallar: AlFallar = 'pausar';
 let modoVivo: ModoEnVivo = 'sin-ventana';
 const sesiones = new Map<string, string>();
 const escritosEnLote = new Set<string>();
+const ejecutarSueltos = new Set<string>();
 const delLote = new Set<string>();
 const costoPorSesion = new Map<string, number>();
 
@@ -437,7 +431,7 @@ async function medirParte(recien = false): Promise<void> {
 function correr(comando: string[], argumentos: string[], entrada: string, caso: CasoAutomatizado): Promise<Respuesta> {
   return new Promise((resolver) => {
     const [programa, ...base] = comando;
-    proceso = spawn(programa, [...base, ...argumentos], { cwd: RAIZ, windowsHide: true, env: { ...process.env, FORCE_COLOR: '0', [EN_VIVO]: modoVivo } });
+    proceso = spawn(programa, [...base, ...argumentos], { cwd: RAIZ, windowsHide: true, env: { ...process.env, FORCE_COLOR: '0', FORCE_PROMPT_CACHING_5M: '1', [EN_VIVO]: modoVivo } });
     const respuesta: Respuesta = { sesion: null, error: null, pregunta: null, imagen: null };
     const tokensPrevios = actual?.tokens ?? 0;
     const porMensaje = new Map<string, number>();
@@ -548,7 +542,7 @@ export function pasoFallido(eventos: string): PasoFallido | null {
   return fallido ? { numero: fallido.numero, titulo: fallido.titulo, captura: fallido.captura } : null;
 }
 
-function probar(id: string, comandoPruebas?: string[]): Promise<{ paso: boolean; salida: string; fallido: PasoFallido | null; pasos: PasoVisto[] }> {
+function probar(ids: string | string[], comandoPruebas?: string[]): Promise<{ paso: boolean; salida: string; fallido: PasoFallido | null; pasos: PasoVisto[] }> {
   return new Promise((resolver) => {
     let salida = '';
     const escuchar = (evento: { tipo?: string; texto?: string }): void => {
@@ -570,7 +564,9 @@ function probar(id: string, comandoPruebas?: string[]): Promise<{ paso: boolean;
     });
     const perfil = perfilExistente();
     agregarClavesNuevas(RAIZ, Boolean(perfil));
-    if (!perfil) ejecutar(['--tags', tagsDelCaso(id)], comandoPruebas, { [EN_VIVO]: modoVivo });
+    const id = Array.isArray(ids) ? ids[0] : ids;
+    const etiquetas = Array.isArray(ids) ? ids.map((uno) => `(${tagsDelCaso(uno)})`).join(' or ') : tagsDelCaso(ids);
+    if (!perfil) ejecutar(['--tags', etiquetas], comandoPruebas, { [EN_VIVO]: modoVivo });
     else if (comandoPruebas) ejecutar([], comandoPruebas);
     else ejecutar([], [lineaDePrueba(perfil, id, RAIZ, actual?.requerimiento)], { PLAYWRIGHT_HTML_OUTPUT_DIR: carpetaDelReporte(id), PLAYWRIGHT_HTML_OPEN: 'never', ...entornoEnVivo() }, true);
   });
@@ -625,8 +621,8 @@ function apiDelMotor(): string {
   ].join('\n');
 }
 
-function argumentosDeClaude(modelo: string): string[] {
-  return ['-p', '--output-format', 'stream-json', '--verbose', '--model', modelo, '--permission-mode', 'acceptEdits',
+function argumentosDeClaude(modelo: string, ligero: boolean): string[] {
+  return [...(ligero ? ['--effort', 'low'] : []), '-p', '--output-format', 'stream-json', '--verbose', '--model', modelo, '--permission-mode', 'acceptEdits',
     '--setting-sources', 'project', '--disable-slash-commands', '--system-prompt', instruccionDeSistema(),
     '--tools', HERRAMIENTAS.join(','), '--allowedTools', [...HERRAMIENTAS, 'mcp__runly'].join(','),
     '--disallowedTools', [...SECRETOS, ...PROTEGIDOS, ...['csv', 'txt', 'md', 'json', 'html'].map((tipo) => `Read(planillas/*/*.${tipo})`), 'Yield'].join(','),
@@ -701,8 +697,7 @@ async function trabajarCaso(caso: CasoAutomatizado, entradaInicial: string, opci
   let ultimosPasos: PasoVisto[] | undefined;
   while (caso.intentos < INTENTOS && !detenido) {
     caso.intentos += 1;
-    const escalera = caso.escalera ?? MODELOS;
-    caso.modelo = escalera[Math.min(caso.intentos, escalera.length) - 1];
+    caso.modelo = MODELOS[Math.min(caso.intentos, MODELOS.length) - 1];
     caso.estado = caso.intentos === 1 ? 'escribiendo' : 'corrigiendo';
     contar(caso.intentos === 1 ? `Empezando ${caso.id}` : `Corrigiendo ${caso.id} (intento ${caso.intentos} de ${INTENTOS})`);
     const perfil = perfilExistente();
@@ -714,7 +709,7 @@ async function trabajarCaso(caso: CasoAutomatizado, entradaInicial: string, opci
     const copia = perfil ? copias.get(caso.id)! : null;
     entrada = conClavesAlDia(entrada);
     const midiendo = opciones.comandoAsistente ? undefined : setInterval(() => void medirParte(), CADA_CUANTO_SE_MIDE);
-    const respuesta = await correr(comando, [...argumentosDeClaude(caso.modelo), ...(sesion ? ['--resume', sesion] : [])], entrada, caso);
+    const respuesta = await correr(comando, [...argumentosDeClaude(caso.modelo, caso.intentos === 1 && !perfil && !opciones.arreglo), ...(sesion ? ['--resume', sesion] : [])], entrada, caso);
     clearInterval(midiendo);
     if (interrumpida && !detenido) {
       interrumpida = false;
@@ -789,6 +784,11 @@ async function trabajarCaso(caso: CasoAutomatizado, entradaInicial: string, opci
       continue;
     }
     if (faltas.length) contar(`${caso.id} quedó sin cumplir una regla: ${faltas[0]}`);
+    if (!perfil && !notas.length && caso.intentos === 1 && lote.some((id) => escritosEnLote.has(id))) {
+      caso.estado = 'ejecutando';
+      escritosEnLote.add(caso.id);
+      return;
+    }
     caso.estado = 'ejecutando';
     contar(`Ejecutando ${caso.id} en el navegador`);
     let resultado = await probar(caso.id, opciones.comandoPruebas);
@@ -867,6 +867,7 @@ export async function automatizar(opciones: Opciones): Promise<Automatizacion> {
   respuestas = [];
   sesiones.clear();
   escritosEnLote.clear();
+  ejecutarSueltos.clear();
   delLote.clear();
   costoPorSesion.clear();
   copias.clear();
@@ -884,7 +885,7 @@ export async function automatizar(opciones: Opciones): Promise<Automatizacion> {
   actual = {
     requerimiento: opciones.requerimiento,
     modulo: opciones.modulo,
-    casos: elegidos.map((caso) => ({ id: caso.id, nombre: caso.nombre, estado: 'pendiente', intentos: 0, archivos: [], escalera: modelosPara(caso) })),
+    casos: elegidos.map((caso) => ({ id: caso.id, nombre: caso.nombre, estado: 'pendiente', intentos: 0, archivos: [] })),
     archivos: mismo ? anterior.archivos : [],
     codigo: mismo ? anterior.codigo : undefined,
     pantalla: mismo ? anterior.pantalla : undefined,
@@ -1043,6 +1044,32 @@ async function recorrer(opciones: Opciones, elegidos: ReturnType<typeof casosCon
     if (caso && !TERMINADOS.includes(caso.estado)) {
       const datos = porId.get(caso.id)!;
       let correccion = '';
+      const juntos = escritosEnLote.has(caso.id) && !ejecutarSueltos.has(caso.id) && !perfilExistente()
+        ? [caso, ...cola.filter((otro) => escritosEnLote.has(otro.id) && !ejecutarSueltos.has(otro.id) && !TERMINADOS.includes(otro.estado))]
+        : [];
+      if (juntos.length > 1) {
+        for (const uno of juntos) uno.estado = 'ejecutando';
+        contar(`Ejecutando ${juntos.length} casos en el navegador`);
+        const tanda = await probar(juntos.map(({ id }) => id), opciones.comandoPruebas);
+        if (detenido) break;
+        if (!tanda.paso) {
+          for (const uno of juntos) ejecutarSueltos.add(uno.id);
+          cola.unshift(caso);
+          continue;
+        }
+        recordarEvidencia(RAIZ);
+        for (const uno of juntos) {
+          escritosEnLote.delete(uno.id);
+          probarPrimero.delete(uno.id);
+          uno.intentos = 1;
+          uno.estado = 'listo';
+          mostrarArchivosDelCaso(uno.id, porId.get(uno.id)!.escenarios.map((escenario) => `src/features/${escenario.rutaFeature}`));
+          olvidarTrabajo(opciones.requerimiento, uno.id);
+          contar(`${uno.id} pasó`);
+          if (cola.includes(uno)) cola.splice(cola.indexOf(uno), 1);
+        }
+        continue;
+      }
       if (escritosEnLote.delete(caso.id)) {
         probarPrimero.delete(caso.id);
         caso.estado = 'ejecutando';
@@ -1087,7 +1114,7 @@ async function recorrer(opciones: Opciones, elegidos: ReturnType<typeof casosCon
       const perfil = perfilExistente();
       const esNuevo = (item: CasoAutomatizado): boolean => !perfil && !opciones.arreglo && item.intentos === 0 && item.estado === 'pendiente'
         && !sesiones.has(item.id) && !probarPrimero.has(item.id) && !porId.get(item.id)!.escenarios.some((escenario) => escenario.error);
-      const lote = !correccion && esNuevo(caso) ? cola.filter((otro) => esNuevo(otro) && otro.escalera?.join() === caso.escalera?.join()).slice(0, LOTE - 1) : [];
+      const lote = !correccion && esNuevo(caso) ? cola.filter((otro) => esNuevo(otro)).slice(0, LOTE - 1) : [];
       const ayudaDe = (id: string): string => {
         const pista = leerPistas(opciones.requerimiento)[id];
         const falla = opciones.arreglo ? undefined : porId.get(id)!.escenarios.find((escenario) => escenario.error)?.error;
@@ -1111,6 +1138,10 @@ async function recorrer(opciones: Opciones, elegidos: ReturnType<typeof casosCon
         continue;
       }
       mostrarArchivosDelCaso(caso.id, [...caso.archivos].sort((uno, otro) => Number(uno.endsWith('.feature')) - Number(otro.endsWith('.feature'))));
+      if (escritosEnLote.has(caso.id)) {
+        cola.unshift(caso);
+        continue;
+      }
       if (caso.estado === 'fallo' && alFallar === 'pausar' && cola.length > 0) {
         actual.pausa = `${caso.id} falló: ${caso.motivo ?? 'revisa el motivo'}. ¿Sigo con los demás?`;
         contar('En pausa');

@@ -1,5 +1,15 @@
 # Cambios
 
+## v0.2.33
+
+- Menos gasto y tokens al automatizar proyectos nuevos: los casos se escriben y se ejecutan juntos, el primer intento usa poco razonamiento y la memoria de Claude se guarda 5 minutos.
+- Escribe con Sonnet desde el primer intento y sube a Opus solo en el tercero.
+- Botón Capturar en Crear, con un editor para anotar la imagen.
+- Al pasar el cursor por el gasto se ven las cuotas de Claude.
+- En Documentación, el HTML es el reporte Allure.
+- Revisa columnas muestra las reglas para Claude y la cuenta conectada.
+- La vista de proyecto nuevo ofrece subir un Excel o cambiar de proyecto.
+
 ## v0.2.32
 
 - Rediseño visual: tres niveles de superficie en vez de bordes, colores de estado más claros y acento naranja solo en la acción principal y el paso actual.

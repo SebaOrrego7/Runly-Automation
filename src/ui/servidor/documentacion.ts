@@ -1,3 +1,4 @@
+import { execFile } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -455,10 +456,25 @@ export function quitarFormato(): void {
   for (const nombre of ['plantilla.html', 'formato.json']) fs.rmSync(path.join(carpetaDelFormato(), nombre), { force: true });
 }
 
+async function allureAlDia(): Promise<boolean> {
+  const reporte = path.join(RAIZ, 'target', 'Reporte-Allure.html');
+  const resultados = path.join(RAIZ, 'target', 'otros', 'allure', 'resultados');
+  const generador = path.join(RAIZ, 'src', 'evidencia', 'generarReporte.ts');
+  const tsx = path.join(RAIZ, 'node_modules', 'tsx', 'dist', 'cli.mjs');
+  const fecha = (ruta: string): number => (fs.existsSync(ruta) ? fs.statSync(ruta).mtimeMs : 0);
+  const nuevos = fecha(resultados) && fs.readdirSync(resultados).some((nombre) => nombre.endsWith('-result.json') && fecha(path.join(resultados, nombre)) > fecha(reporte));
+  if (nuevos && fs.existsSync(generador) && fs.existsSync(tsx)) {
+    await new Promise<void>((resolver) => execFile(process.execPath, [tsx, generador], { cwd: RAIZ, windowsHide: true, timeout: 120_000 }, () => resolver()));
+  }
+  if (fs.existsSync(reporte)) return true;
+  if (fs.existsSync(generador)) throw new ErrorDeUsuario('Todavía no hay reporte Allure. Ejecuta un caso y vuelve a intentarlo.');
+  return false;
+}
+
 export async function generarDocumento(requerimiento: string, salida: Salida, propio: boolean): Promise<string> {
   const plan = datosDelPlan(requerimiento);
   if (!plan.casos.length) throw new ErrorDeUsuario('Este plan no tiene casos.');
-  if (salida === 'html' && !propio && fs.existsSync(path.join(RAIZ, 'target', 'Reporte-Allure.html'))) return 'target/Reporte-Allure.html';
+  if (salida === 'html' && await allureAlDia()) return 'target/Reporte-Allure.html';
   const extension = { html: 'html', pdf: 'pdf', word: propio ? 'doc' : 'docx', excel: 'xlsx' }[salida];
   const relativa = `target/runly/documentacion/${requerimiento}/${requerimiento}-evidencia.${extension}`;
   const destino = path.join(RAIZ, relativa);

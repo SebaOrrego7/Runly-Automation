@@ -451,7 +451,7 @@ ${AYUDA}`, codigo: 1 };
 }
 
 // src/ui/servidor/servidor.ts
-var import_node_child_process12 = require("node:child_process");
+var import_node_child_process13 = require("node:child_process");
 var fs37 = __toESM(require("node:fs"));
 var import_node_http = require("node:http");
 var path38 = __toESM(require("node:path"));
@@ -1786,6 +1786,7 @@ function registrarNavegadorElegido(enrutador) {
 }
 
 // src/ui/servidor/documentacion.ts
+var import_node_child_process10 = require("node:child_process");
 var fs32 = __toESM(require("node:fs"));
 var os8 = __toESM(require("node:os"));
 var path33 = __toESM(require("node:path"));
@@ -4337,14 +4338,8 @@ function gastoDelMes(sumar = 0) {
 var ARCHIVO = path32.join(RAIZ, "target", "ui", "automatizacion.json");
 var CARPETA_PREGUNTAS = path32.join(RAIZ, "target", "ui", "preguntas");
 var INTENTOS = 3;
-var LOTE = 6;
+var LOTE = 12;
 var MODELOS = ["sonnet", "sonnet", "opus"];
-var MODELOS_SENCILLOS = ["haiku", "sonnet", "opus"];
-var PASOS_SENCILLOS = 10;
-function modelosPara(caso) {
-  const pasos = (caso.pasos ?? "").split("\n").filter((linea) => linea.trim()).length;
-  return pasos > 0 && pasos <= PASOS_SENCILLOS && caso.esperado?.trim() ? MODELOS_SENCILLOS : MODELOS;
-}
 var HERRAMIENTAS = ["Read", "Edit", "Write", "Glob", "Grep"];
 var PROTEGIDOS = [".claude/**", ".git/**", ".mcp.json", "package.json", "package-lock.json", "npm-shrinkwrap.json", ".npmrc", "**/.npmrc", "runly.json", "node_modules/**"].map((ruta) => `Edit(${ruta})`);
 var TERMINADOS = ["listo", "fallo", "detenido"];
@@ -4366,6 +4361,7 @@ var alFallar = "pausar";
 var modoVivo = "sin-ventana";
 var sesiones = /* @__PURE__ */ new Map();
 var escritosEnLote = /* @__PURE__ */ new Set();
+var ejecutarSueltos = /* @__PURE__ */ new Set();
 var delLote = /* @__PURE__ */ new Set();
 var costoPorSesion = /* @__PURE__ */ new Map();
 function costoNuevo(sesion, acumulado) {
@@ -4593,7 +4589,7 @@ async function medirParte(recien = false) {
 function correr(comando, argumentos, entrada, caso) {
   return new Promise((resolver) => {
     const [programa, ...base] = comando;
-    proceso = (0, import_node_child_process9.spawn)(programa, [...base, ...argumentos], { cwd: RAIZ, windowsHide: true, env: { ...process.env, FORCE_COLOR: "0", [EN_VIVO]: modoVivo } });
+    proceso = (0, import_node_child_process9.spawn)(programa, [...base, ...argumentos], { cwd: RAIZ, windowsHide: true, env: { ...process.env, FORCE_COLOR: "0", FORCE_PROMPT_CACHING_5M: "1", [EN_VIVO]: modoVivo } });
     const respuesta = { sesion: null, error: null, pregunta: null, imagen: null };
     const tokensPrevios = actual2?.tokens ?? 0;
     const porMensaje = /* @__PURE__ */ new Map();
@@ -4691,7 +4687,7 @@ function pasosDelEscenario(eventos) {
   }
   return [...principales.values()];
 }
-function probar(id, comandoPruebas) {
+function probar(ids, comandoPruebas) {
   return new Promise((resolver) => {
     let salida = "";
     const escuchar2 = (evento) => {
@@ -4713,7 +4709,9 @@ function probar(id, comandoPruebas) {
     });
     const perfil = perfilExistente();
     agregarClavesNuevas(RAIZ, Boolean(perfil));
-    if (!perfil) ejecutar(["--tags", tagsDelCaso(id)], comandoPruebas, { [EN_VIVO]: modoVivo });
+    const id = Array.isArray(ids) ? ids[0] : ids;
+    const etiquetas = Array.isArray(ids) ? ids.map((uno) => `(${tagsDelCaso(uno)})`).join(" or ") : tagsDelCaso(ids);
+    if (!perfil) ejecutar(["--tags", etiquetas], comandoPruebas, { [EN_VIVO]: modoVivo });
     else if (comandoPruebas) ejecutar([], comandoPruebas);
     else ejecutar([], [lineaDePrueba(perfil, id, RAIZ, actual2?.requerimiento)], { PLAYWRIGHT_HTML_OUTPUT_DIR: carpetaDelReporte(id), PLAYWRIGHT_HTML_OPEN: "never", ...entornoEnVivo() }, true);
   });
@@ -4762,8 +4760,9 @@ function apiDelMotor() {
     "MensajeValidacion = { paso, ok, falla }. Los textos de evidencia van en <Modulo>Mensajes.ts junto a la p\xE1gina, no sueltos dentro de ella."
   ].join("\n");
 }
-function argumentosDeClaude(modelo) {
+function argumentosDeClaude(modelo, ligero) {
   return [
+    ...ligero ? ["--effort", "low"] : [],
     "-p",
     "--output-format",
     "stream-json",
@@ -4855,8 +4854,7 @@ async function trabajarCaso(caso, entradaInicial, opciones, comando, lote = []) 
   let ultimosPasos;
   while (caso.intentos < INTENTOS && !detenido) {
     caso.intentos += 1;
-    const escalera = caso.escalera ?? MODELOS;
-    caso.modelo = escalera[Math.min(caso.intentos, escalera.length) - 1];
+    caso.modelo = MODELOS[Math.min(caso.intentos, MODELOS.length) - 1];
     caso.estado = caso.intentos === 1 ? "escribiendo" : "corrigiendo";
     contar(caso.intentos === 1 ? `Empezando ${caso.id}` : `Corrigiendo ${caso.id} (intento ${caso.intentos} de ${INTENTOS})`);
     const perfil = perfilExistente();
@@ -4868,7 +4866,7 @@ async function trabajarCaso(caso, entradaInicial, opciones, comando, lote = []) 
     const copia = perfil ? copias.get(caso.id) : null;
     entrada = conClavesAlDia(entrada);
     const midiendo = opciones.comandoAsistente ? void 0 : setInterval(() => void medirParte(), CADA_CUANTO_SE_MIDE);
-    const respuesta = await correr(comando, [...argumentosDeClaude(caso.modelo), ...sesion ? ["--resume", sesion] : []], entrada, caso);
+    const respuesta = await correr(comando, [...argumentosDeClaude(caso.modelo, caso.intentos === 1 && !perfil && !opciones.arreglo), ...sesion ? ["--resume", sesion] : []], entrada, caso);
     clearInterval(midiendo);
     if (interrumpida && !detenido) {
       interrumpida = false;
@@ -4942,6 +4940,11 @@ Corr\xEDgelo sin ejecutar las pruebas.`, REGLA_PREGUNTA, ...notasPendientes()].j
       continue;
     }
     if (faltas.length) contar(`${caso.id} qued\xF3 sin cumplir una regla: ${faltas[0]}`);
+    if (!perfil && !notas.length && caso.intentos === 1 && lote.some((id) => escritosEnLote.has(id))) {
+      caso.estado = "ejecutando";
+      escritosEnLote.add(caso.id);
+      return;
+    }
     caso.estado = "ejecutando";
     contar(`Ejecutando ${caso.id} en el navegador`);
     let resultado = await probar(caso.id, opciones.comandoPruebas);
@@ -5017,6 +5020,7 @@ async function automatizar(opciones) {
   respuestas = [];
   sesiones.clear();
   escritosEnLote.clear();
+  ejecutarSueltos.clear();
   delLote.clear();
   costoPorSesion.clear();
   copias.clear();
@@ -5034,7 +5038,7 @@ async function automatizar(opciones) {
   actual2 = {
     requerimiento: opciones.requerimiento,
     modulo: opciones.modulo,
-    casos: elegidos.map((caso) => ({ id: caso.id, nombre: caso.nombre, estado: "pendiente", intentos: 0, archivos: [], escalera: modelosPara(caso) })),
+    casos: elegidos.map((caso) => ({ id: caso.id, nombre: caso.nombre, estado: "pendiente", intentos: 0, archivos: [] })),
     archivos: mismo ? anterior.archivos : [],
     codigo: mismo ? anterior.codigo : void 0,
     pantalla: mismo ? anterior.pantalla : void 0,
@@ -5188,6 +5192,30 @@ Sigue con el caso ${caso2.id}.`, opciones, comando);
     if (caso && !TERMINADOS.includes(caso.estado)) {
       const datos = porId.get(caso.id);
       let correccion = "";
+      const juntos = escritosEnLote.has(caso.id) && !ejecutarSueltos.has(caso.id) && !perfilExistente() ? [caso, ...cola.filter((otro) => escritosEnLote.has(otro.id) && !ejecutarSueltos.has(otro.id) && !TERMINADOS.includes(otro.estado))] : [];
+      if (juntos.length > 1) {
+        for (const uno of juntos) uno.estado = "ejecutando";
+        contar(`Ejecutando ${juntos.length} casos en el navegador`);
+        const tanda = await probar(juntos.map(({ id }) => id), opciones.comandoPruebas);
+        if (detenido) break;
+        if (!tanda.paso) {
+          for (const uno of juntos) ejecutarSueltos.add(uno.id);
+          cola.unshift(caso);
+          continue;
+        }
+        recordarEvidencia(RAIZ);
+        for (const uno of juntos) {
+          escritosEnLote.delete(uno.id);
+          probarPrimero.delete(uno.id);
+          uno.intentos = 1;
+          uno.estado = "listo";
+          mostrarArchivosDelCaso(uno.id, porId.get(uno.id).escenarios.map((escenario) => `src/features/${escenario.rutaFeature}`));
+          olvidarTrabajo(opciones.requerimiento, uno.id);
+          contar(`${uno.id} pas\xF3`);
+          if (cola.includes(uno)) cola.splice(cola.indexOf(uno), 1);
+        }
+        continue;
+      }
       if (escritosEnLote.delete(caso.id)) {
         probarPrimero.delete(caso.id);
         caso.estado = "ejecutando";
@@ -5231,7 +5259,7 @@ Sigue con el caso ${caso2.id}.`, opciones, comando);
       }
       const perfil = perfilExistente();
       const esNuevo = (item) => !perfil && !opciones.arreglo && item.intentos === 0 && item.estado === "pendiente" && !sesiones.has(item.id) && !probarPrimero.has(item.id) && !porId.get(item.id).escenarios.some((escenario) => escenario.error);
-      const lote = !correccion && esNuevo(caso) ? cola.filter((otro) => esNuevo(otro) && otro.escalera?.join() === caso.escalera?.join()).slice(0, LOTE - 1) : [];
+      const lote = !correccion && esNuevo(caso) ? cola.filter((otro) => esNuevo(otro)).slice(0, LOTE - 1) : [];
       const ayudaDe = (id) => {
         const pista = leerPistas(opciones.requerimiento)[id];
         const falla = opciones.arreglo ? void 0 : porId.get(id).escenarios.find((escenario) => escenario.error)?.error;
@@ -5257,6 +5285,10 @@ ${texto2}`).join("");
         continue;
       }
       mostrarArchivosDelCaso(caso.id, [...caso.archivos].sort((uno, otro) => Number(uno.endsWith(".feature")) - Number(otro.endsWith(".feature"))));
+      if (escritosEnLote.has(caso.id)) {
+        cola.unshift(caso);
+        continue;
+      }
       if (caso.estado === "fallo" && alFallar === "pausar" && cola.length > 0) {
         actual2.pausa = `${caso.id} fall\xF3: ${caso.motivo ?? "revisa el motivo"}. \xBFSigo con los dem\xE1s?`;
         contar("En pausa");
@@ -5794,10 +5826,24 @@ ${texto2.slice(0, 3e4)}
 function quitarFormato() {
   for (const nombre of ["plantilla.html", "formato.json"]) fs32.rmSync(path33.join(carpetaDelFormato(), nombre), { force: true });
 }
+async function allureAlDia() {
+  const reporte = path33.join(RAIZ, "target", "Reporte-Allure.html");
+  const resultados = path33.join(RAIZ, "target", "otros", "allure", "resultados");
+  const generador = path33.join(RAIZ, "src", "evidencia", "generarReporte.ts");
+  const tsx = path33.join(RAIZ, "node_modules", "tsx", "dist", "cli.mjs");
+  const fecha = (ruta) => fs32.existsSync(ruta) ? fs32.statSync(ruta).mtimeMs : 0;
+  const nuevos = fecha(resultados) && fs32.readdirSync(resultados).some((nombre) => nombre.endsWith("-result.json") && fecha(path33.join(resultados, nombre)) > fecha(reporte));
+  if (nuevos && fs32.existsSync(generador) && fs32.existsSync(tsx)) {
+    await new Promise((resolver) => (0, import_node_child_process10.execFile)(process.execPath, [tsx, generador], { cwd: RAIZ, windowsHide: true, timeout: 12e4 }, () => resolver()));
+  }
+  if (fs32.existsSync(reporte)) return true;
+  if (fs32.existsSync(generador)) throw new ErrorDeUsuario("Todav\xEDa no hay reporte Allure. Ejecuta un caso y vuelve a intentarlo.");
+  return false;
+}
 async function generarDocumento(requerimiento, salida, propio) {
   const plan = datosDelPlan(requerimiento);
   if (!plan.casos.length) throw new ErrorDeUsuario("Este plan no tiene casos.");
-  if (salida === "html" && !propio && fs32.existsSync(path33.join(RAIZ, "target", "Reporte-Allure.html"))) return "target/Reporte-Allure.html";
+  if (salida === "html" && await allureAlDia()) return "target/Reporte-Allure.html";
   const extension = { html: "html", pdf: "pdf", word: propio ? "doc" : "docx", excel: "xlsx" }[salida];
   const relativa = `target/runly/documentacion/${requerimiento}/${requerimiento}-evidencia.${extension}`;
   const destino = path33.join(RAIZ, relativa);
@@ -5895,7 +5941,7 @@ function registrarEvidencias(enrutador) {
 }
 
 // src/ui/servidor/features.ts
-var import_node_child_process10 = require("node:child_process");
+var import_node_child_process11 = require("node:child_process");
 var fs34 = __toESM(require("node:fs"));
 var path35 = __toESM(require("node:path"));
 function rutaDeFeature(relativa) {
@@ -5913,7 +5959,7 @@ function analizar(texto2) {
 }
 function revisarConBddgen() {
   return new Promise((resolver) => {
-    const proceso2 = (0, import_node_child_process10.spawn)(process.execPath, [path35.join(RAIZ, "node_modules", "playwright-bdd", "dist", "cli", "index.js"), "test"], {
+    const proceso2 = (0, import_node_child_process11.spawn)(process.execPath, [path35.join(RAIZ, "node_modules", "playwright-bdd", "dist", "cli", "index.js"), "test"], {
       cwd: RAIZ,
       windowsHide: true,
       env: { ...process.env, FORCE_COLOR: "0", PASOS_FALTANTES: "fail-on-gen" }
@@ -6030,7 +6076,7 @@ function copiarPlantilla(origen, destino) {
 }
 
 // src/ui/servidor/proyecto.ts
-var import_node_child_process11 = require("node:child_process");
+var import_node_child_process12 = require("node:child_process");
 var fs36 = __toESM(require("node:fs"));
 var os9 = __toESM(require("node:os"));
 var path37 = __toESM(require("node:path"));
@@ -6039,7 +6085,7 @@ function crearProyecto(carpeta2, instalar = INSTALAR2) {
   fs36.mkdirSync(carpeta2, { recursive: true });
   copiarPlantilla(DIR_PLANTILLA, carpeta2);
   return new Promise((resolver, rechazar) => {
-    const proceso2 = (0, import_node_child_process11.spawn)(instalar, { cwd: carpeta2, shell: true, windowsHide: true });
+    const proceso2 = (0, import_node_child_process12.spawn)(instalar, { cwd: carpeta2, shell: true, windowsHide: true });
     let salida = "";
     const juntar = (parte) => {
       salida = (salida + parte.toString()).slice(-600);
@@ -6057,7 +6103,7 @@ function abrirEn(carpeta2) {
   const registro2 = path37.join(carpeta2, "target", "ui", "servidor.json");
   fs36.rmSync(registro2, { force: true });
   const guion = process.argv[1];
-  (0, import_node_child_process11.spawn)(process.execPath, [...guion.endsWith(".ts") ? ["--import", "tsx"] : [], guion, "--oculto", "--sin-abrir", "--sin-actualizar"], {
+  (0, import_node_child_process12.spawn)(process.execPath, [...guion.endsWith(".ts") ? ["--import", "tsx"] : [], guion, "--oculto", "--sin-abrir", "--sin-actualizar"], {
     cwd: carpeta2,
     detached: true,
     windowsHide: true,
@@ -6380,7 +6426,7 @@ async function relevarAnterior() {
 function abrirEnNavegador(url) {
   const comando = process.platform === "win32" ? "cmd" : process.platform === "darwin" ? "open" : "xdg-open";
   const argumentos = process.platform === "win32" ? ["/c", "start", "", url] : [url];
-  (0, import_node_child_process12.spawn)(comando, argumentos, { detached: true, stdio: "ignore", windowsHide: true }).unref();
+  (0, import_node_child_process13.spawn)(comando, argumentos, { detached: true, stdio: "ignore", windowsHide: true }).unref();
 }
 function versionDeRunly() {
   for (const ruta of ["..", path38.join("..", "..", "..")]) {
@@ -6420,7 +6466,7 @@ async function arrancar() {
   if (!process.argv.includes("--sin-actualizar") && !process.env.RUNLY_SIN_ACTUALIZAR) {
     const nueva = await buscarVersionNueva(process.argv[1]).catch(() => null);
     if (nueva) {
-      process.exitCode = (0, import_node_child_process12.spawnSync)(process.execPath, [nueva, ...process.argv.slice(2), "--sin-actualizar"], { stdio: "inherit", windowsHide: true }).status ?? 1;
+      process.exitCode = (0, import_node_child_process13.spawnSync)(process.execPath, [nueva, ...process.argv.slice(2), "--sin-actualizar"], { stdio: "inherit", windowsHide: true }).status ?? 1;
       return;
     }
   }
@@ -6447,7 +6493,7 @@ async function arrancar() {
       avisos.once("reiniciar", () => void cerrar().then(() => {
         const registro2 = fs37.openSync(path38.join(path38.dirname(ARCHIVO_SERVIDOR), "servidor.log"), "a");
         const guion = process.argv[1];
-        (0, import_node_child_process12.spawn)(process.execPath, [...guion.endsWith(".ts") ? ["--import", "tsx"] : [], guion, "--oculto", "--sin-abrir", "--sin-actualizar", "--puerto", String(puerto)], {
+        (0, import_node_child_process13.spawn)(process.execPath, [...guion.endsWith(".ts") ? ["--import", "tsx"] : [], guion, "--oculto", "--sin-abrir", "--sin-actualizar", "--puerto", String(puerto)], {
           cwd: RAIZ,
           detached: true,
           windowsHide: true,

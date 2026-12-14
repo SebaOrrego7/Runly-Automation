@@ -1,4 +1,3 @@
-import { modelosPara } from '../ui/servidor/automatizacion';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { instruccionExistente, lineaDePrueba, sinPruebas } from '../ui/servidor/existente';
@@ -57,8 +56,3 @@ test('la pregunta de Claude se parte en frase corta y detalle', () => {
   assert.equal(partida.detalle, larga.trim());
 });
 
-test('empieza con Haiku solo en casos cortos y con resultado esperado', () => {
-  assert.equal(modelosPara({ pasos: '1. Entrar\n2. Salir', esperado: 'Se ve el inicio' })[0], 'haiku');
-  assert.equal(modelosPara({ pasos: '1. Entrar', esperado: '' })[0], 'sonnet');
-  assert.equal(modelosPara({ pasos: Array(11).fill('Paso').join('\n'), esperado: 'Algo' })[0], 'sonnet');
-});

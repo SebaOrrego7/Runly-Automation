@@ -52,8 +52,11 @@ function cuestionario(datos) {
 export async function vistaProyecto(contenedor) {
   const datos = await cargarProyecto();
   if (datos.guardado?.tipo === 'plantilla' && datos.instalado) {
-    contenedor.innerHTML = `<section class="paso-centrado"><h1>Tu proyecto</h1><p class="texto-suave">Usa la plantilla de Runly. No hay nada que configurar.</p><p class="carpeta-actual">${icono('folder-open')}<code title="${esc(datos.ruta)}"><bdi>${esc(datos.ruta)}</bdi></code></p>
-      <div class="acciones"><button class="boton boton-grande" type="button" id="otra-carpeta">Abrir otra carpeta…</button><a class="boton boton-primario boton-grande" href="#/?nuevo=1">Subir un Excel</a></div></section>`;
+    contenedor.innerHTML = `<section class="paso-centrado nuevo-plan" aria-labelledby="titulo-nuevo-plan"><h1 id="titulo-nuevo-plan">Nuevo plan</h1><p class="texto-suave">¿Dónde quieres trabajar?</p>
+      <div class="dos-opciones">
+        <a class="opcion-grande" href="#/?nuevo=1"><span class="opcion-icono">${icono('file-up')}</span><strong>Subir un Excel aquí</strong><span class="texto-suave">El plan se guarda en este proyecto.</span><code title="${esc(datos.ruta)}">${esc(datos.nombre)}</code></a>
+        <button class="opcion-grande" type="button" id="otra-carpeta"><span class="opcion-icono">${icono('folder-open')}</span><strong>Cambiar de proyecto</strong><span class="texto-suave">Elige otra carpeta de tu equipo. Lo que tienes aquí no se borra.</span><span class="opcion-accion">Elegir carpeta…</span></button>
+      </div></section>`;
     contenedor.querySelector('#otra-carpeta').addEventListener('click', async (evento) => {
       const boton = evento.currentTarget;
       const elegida = await elegirCarpeta(datos.ruta, { abrir: true });

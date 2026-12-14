@@ -1,6 +1,7 @@
 import { api, avisar, conCarga, esc, spinner, subirDocumento, subirExcel } from '../api.js';
 import { activarDocumentos, agregarApoyo, campoDocumentos } from '../documentos.js';
 import { conClaude, elegirAsistente } from '../asistente.js';
+import { activarReglas, campoReglas } from '../reglas.js';
 import { icono, pintarIconos } from '../iconos.js';
 import { esExistente, proyecto } from '../proyecto.js';
 import { activarPrevia, campoPrevia } from '../previa.js';
@@ -112,7 +113,9 @@ function confirmacion(resultado) {
       ${esExistente() ? '<p class="texto-suave">Claude escribirá las pruebas siguiendo la estructura de tu proyecto.</p>' : `<label class="campo">Módulo (carpeta) donde se guardan las pruebas<input name="modulo" value="${esc(moduloSugerido(resultado.archivo, resultado.requerimiento))}" autocomplete="off"></label>`}
       ${!documento ? `<p class="aviso-sin-esperado" role="status" ${resultado.columnas?.esperado ? 'hidden' : ''}>${icono('triangle-alert')}No encontré una columna de resultado esperado. Sin ella una prueba puede pasar sin comprobar nada: elígela arriba o escribe abajo qué debe verse.</p>` : ''}
       ${campoDocumentos()}
+      <div id="reglas-confirmacion"></div>
       <label class="nota-plan">¿Algo que Claude deba saber? (opcional)<textarea name="nota" rows="3" placeholder="Cómo se entra, qué datos usar, qué debe verse al final"></textarea></label>
+      <p class="cuenta-plan" id="cuenta-plan" hidden></p>
       <div class="acciones acciones-paso">
         <a class="boton boton-volver" href="#/">${icono('arrow-left')}Volver</a>
         ${esExistente() || conClaude() ? '' : '<button class="boton boton-fantasma" type="submit" value="revisar">Revisar uno por uno</button>'}
@@ -230,12 +233,40 @@ export async function vistaInicio(contenedor, parametros = new URLSearchParams()
     pintarIconos(contenedor);
   }
 
+  async function mostrarReglas() {
+    const hueco = contenedor.querySelector('#reglas-confirmacion');
+    try {
+      const reglas = await api('GET', '/api/reglas');
+      hueco.innerHTML = campoReglas(reglas);
+      pintarIconos(hueco);
+      activarReglas(hueco, reglas);
+    } catch (error) {
+      avisar(error.message, 'falla');
+    }
+  }
+
+  async function mostrarCuenta() {
+    const linea = contenedor.querySelector('#cuenta-plan');
+    const estado = await api('GET', '/api/asistente').catch(() => null);
+    if (!linea || !estado) return;
+    linea.hidden = false;
+    const texto = estado.sesion ? `Claude conectado${estado.cuenta ? ` como <strong>${esc(estado.cuenta)}</strong>` : ''}` : 'Claude sin sesión iniciada';
+    linea.innerHTML = `${icono(estado.sesion ? 'circle-check' : 'circle-dashed')}<span>${texto}</span><button type="button" class="enlace-boton">${estado.sesion ? 'Cambiar de cuenta' : 'Iniciar sesión'}</button>`;
+    linea.querySelector('button').addEventListener('click', async () => {
+      await elegirAsistente({ cuenta: true });
+      document.getElementById('modo-actual').textContent = conClaude() ? 'Con Claude' : 'Sin asistente';
+      await mostrarCuenta();
+    });
+  }
+
   function mostrarConfirmacion(resultado) {
     localStorage.setItem('ultimoRequerimiento', resultado.requerimiento);
     marcarPaso(2);
     contenedor.innerHTML = confirmacion(resultado);
     pintarIconos(contenedor);
     activarDocumentos(contenedor, resultado.requerimiento);
+    void mostrarReglas();
+    void mostrarCuenta();
     const campoUrl = contenedor.querySelector('[name="url"]');
     void api('GET', '/api/url-del-sistema').then(({ url }) => {
       campoUrl.value ||= resultado.urls?.[0] ?? url;

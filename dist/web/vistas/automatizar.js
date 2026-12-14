@@ -7,6 +7,7 @@ import { activarAprender, codigoConNotas, panelAprender } from '../aprender.js';
 import { cifraDeTokens, dolares, gastoDeLaCorrida } from '../consumo.js';
 import { abrirControl } from '../controlNavegador.js';
 import { activarDivisores } from '../divisores.js';
+import { capturarImagen } from '../editorCaptura.js';
 import { crearOficina } from '../oficina.js';
 import { abrirPasosVistos } from '../pasosVistos.js';
 import { escuchar } from '../vivo.js';
@@ -206,7 +207,7 @@ export async function vistaAutomatizar(contenedor, requerimiento, parametros = n
         <div class="barra-auto" id="barra-auto" role="progressbar" aria-valuemin="0"><span></span></div>
       </div>
       <section class="consumo-auto" aria-label="Consumo">
-        <div class="corrida-auto" id="gasto-auto" title="Costo que informa Claude Code, a precio de lista. Con plan Pro o Max no se cobra aparte: se descuenta de tu cuota. La mayoría de los tokens son relectura de caché, mucho más barata."></div>
+        <div class="corrida-auto" id="gasto-auto" tabindex="0" title="Costo que informa Claude Code, a precio de lista. Con plan Pro o Max no se cobra aparte: se descuenta de tu cuota. La mayoría de los tokens son relectura de caché, mucho más barata."></div>
         <div class="cuota-auto" id="cuota-auto"></div>
       </section>
     </header>
@@ -216,6 +217,7 @@ export async function vistaAutomatizar(contenedor, requerimiento, parametros = n
         <div class="barra-mini">
           <span class="direccion-mini">${icono('globe')}<span id="paso-mini">Navegador</span></span>
           <span class="vivo-mini">En vivo</span>
+          <button class="boton boton-navegador" type="button" data-capturar title="Toma una captura del navegador y márcala">${icono('camera')}Capturar</button>
           <button class="boton boton-navegador" type="button" data-usar-navegador title="Usa tú el navegador de Claude: inicia sesión o resuelve algo a mano">${icono('mouse-pointer-click')}Usar navegador</button>
         </div>
         <div class="vista-mini" data-titulo="Navegador" title="Clic para agrandar">
@@ -273,6 +275,7 @@ export async function vistaAutomatizar(contenedor, requerimiento, parametros = n
     boton.disabled = false;
   });
   activarDivisores(contenedor.querySelector('.automatizar'));
+  contenedor.querySelector('[data-capturar]').addEventListener('click', () => capturarImagen(contenedor.querySelector('#imagen-mini'), `captura-${requerimiento}`));
   const barra = contenedor.querySelector('#barra-auto');
   const codigo = contenedor.querySelector('#codigo-vivo');
   const nombreArchivo = contenedor.querySelector('#archivo-vivo');
