@@ -276,21 +276,25 @@ export async function vistaInicio(contenedor, parametros = new URLSearchParams()
       evento.preventDefault();
       const { modulo, url, nota, soloCambios, ...columnas } = Object.fromEntries(new FormData(evento.target));
       const boton = evento.submitter;
-      if (boton.value === 'claude' && !conClaude()) await elegirAsistente();
-      if (boton.value === 'claude' && !conClaude()) return avisar('Para automatizar hay que activar Claude.', 'info');
+      let accion = boton.value;
+      if (accion === 'claude' && !conClaude()) {
+        const eleccion = await elegirAsistente();
+        if (!eleccion) return;
+        if (eleccion === 'manual') accion = 'revisar';
+      }
       if (nota?.trim()) await agregarApoyo(new File([nota.trim()], 'nota-del-plan.txt'), resultado.requerimiento);
       try {
         let destino = `#/automatizar/${encodeURIComponent(resultado.requerimiento)}`;
-        await conCarga(boton, boton.value === 'todos' ? 'Creando pruebas…' : boton.value === 'claude' ? 'Preparando a Claude…' : 'Guardando…', async () => {
+        await conCarga(boton, accion === 'todos' ? 'Creando pruebas…' : accion === 'claude' ? 'Preparando a Claude…' : 'Guardando…', async () => {
           const ruta = `/api/requerimientos/${encodeURIComponent(resultado.requerimiento)}`;
           await api('PUT', `${ruta}/columnas`, columnas);
           if (url) await api('PUT', '/api/url-del-sistema', { url });
-          if (boton.value === 'todos') {
+          if (accion === 'todos') {
             const { creados } = await api('POST', `${ruta}/escenarios`, { modulo });
             avisar(`Se crearon ${creados.length} pruebas en el módulo ${modulo || 'general'}`, 'ok');
           }
-          if (boton.value === 'claude' && esExistente()) destino += '?elegir=1';
-          else if (boton.value === 'claude') {
+          if (accion === 'claude' && esExistente()) destino += '?elegir=1';
+          else if (accion === 'claude') {
             await api('POST', '/api/automatizacion', { requerimiento: resultado.requerimiento, modulo, casos: soloCambios ? paraAutomatizar(resultado.cambios) : undefined });
             destino = `#/automatizar/${encodeURIComponent(resultado.requerimiento)}`;
           }

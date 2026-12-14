@@ -63,10 +63,36 @@ function abrirConsola(titulo: string, comando: string[]): void {
 
 const ENLACE = /https:\/\/(?:[\w-]+\.)*(?:claude\.ai|claude\.com|anthropic\.com)\/\S+/;
 const SIN_ACCESO = { acceso: '', enlace: '' };
-let acceso: { proceso: ChildProcess; acceso: 'esperando' | 'listo' | 'fallo'; enlace: string } | null = null;
+let acceso: { proceso: ChildProcess; acceso: 'esperando' | 'listo' | 'fallo'; enlace: string; privada?: boolean } | null = null;
 
-export function estadoDelAcceso(): { acceso: string; enlace: string } {
-  return acceso ? { acceso: acceso.acceso, enlace: acceso.enlace } : SIN_ACCESO;
+export function estadoDelAcceso(): { acceso: string; enlace: string; privada?: boolean } {
+  return acceso ? { acceso: acceso.acceso, enlace: acceso.enlace, ...(acceso.privada ? { privada: true } : {}) } : SIN_ACCESO;
+}
+
+export function navegadorPrivado(plataforma: NodeJS.Platform = process.platform, env: NodeJS.ProcessEnv = process.env, existe: (ruta: string) => boolean = fs.existsSync): string[] | null {
+  if (plataforma === 'win32') {
+    const carpetas = [env.ProgramFiles, env['ProgramFiles(x86)'], env.LOCALAPPDATA].filter((carpeta): carpeta is string => Boolean(carpeta));
+    for (const [programa, modo] of [['Google\\Chrome\\Application\\chrome.exe', '--incognito'], ['Microsoft\\Edge\\Application\\msedge.exe', '--inprivate']]) {
+      const ruta = carpetas.map((carpeta) => path.win32.join(carpeta, programa)).find(existe);
+      if (ruta) return [ruta, modo];
+    }
+    return null;
+  }
+  if (plataforma === 'darwin') {
+    return existe('/Applications/Google Chrome.app') ? ['open', '-na', 'Google Chrome', '--args', '--incognito'] : null;
+  }
+  const ruta = ['/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find(existe);
+  return ruta ? [ruta, '--incognito'] : null;
+}
+
+function abridorPrivado(): ((enlace: string) => boolean) | undefined {
+  const navegador = navegadorPrivado();
+  if (!navegador) return undefined;
+  const [programa, ...argumentos] = navegador;
+  return (enlace) => {
+    spawn(programa, [...argumentos, enlace], { detached: true, stdio: 'ignore' }).on('error', () => undefined).unref();
+    return true;
+  };
 }
 
 export function cancelarAcceso(): void {
@@ -74,10 +100,10 @@ export function cancelarAcceso(): void {
   acceso = null;
 }
 
-export function iniciarAcceso([programa, ...base]: string[]): Promise<void> {
+export function iniciarAcceso([programa, ...base]: string[], abrirAparte?: (enlace: string) => boolean): Promise<void> {
   cancelarAcceso();
   return new Promise((resolver) => {
-    const proceso = spawn(programa, [...base, 'auth', 'login'], { windowsHide: true, timeout: 10 * 60_000 });
+    const proceso = spawn(programa, [...base, 'auth', 'login'], { windowsHide: true, timeout: 10 * 60_000, env: abrirAparte ? { ...process.env, BROWSER: process.execPath } : process.env });
     const este: NonNullable<typeof acceso> = { proceso, acceso: 'esperando', enlace: '' };
     acceso = este;
     const espera = setTimeout(resolver, 8_000);
@@ -91,6 +117,7 @@ export function iniciarAcceso([programa, ...base]: string[]): Promise<void> {
       const enlace = ENLACE.exec(salida)?.[0];
       if (!enlace || este.enlace) return;
       este.enlace = enlace;
+      este.privada = abrirAparte?.(enlace);
       listo();
     };
     proceso.stdout?.on('data', leer);
@@ -123,7 +150,7 @@ export function registrarAsistente(enrutador: Enrutador, automatizacion: () => P
   });
 
   enrutador.ruta('POST', '/api/asistente', async ({ req }, res) => {
-    const { accion, codigo } = await leerJson<{ accion?: string; codigo?: string }>(req);
+    const { accion, codigo, otra } = await leerJson<{ accion?: string; codigo?: string; otra?: boolean }>(req);
     const comando = comandoClaude();
     if ((accion === 'iniciar' || accion === 'cerrar') && !puedeCambiarCuenta(automatizacion())) throw new ErrorDeUsuario('Claude está trabajando: pausa o detén la automatización antes de cambiar de cuenta.', 409);
     if (accion === 'instalar') {
@@ -131,7 +158,7 @@ export function registrarAsistente(enrutador: Enrutador, automatizacion: () => P
       abrirConsola('Instalar Claude', [process.platform === 'win32' ? 'npm.cmd' : 'npm', 'install', '-g', '@anthropic-ai/claude-code']);
     } else if (accion === 'iniciar') {
       if (!comando) throw new ErrorDeUsuario('Primero instala Claude.');
-      await iniciarAcceso(comando);
+      await iniciarAcceso(comando, otra ? abridorPrivado() : undefined);
     } else if (accion === 'codigo') {
       entregarCodigo(String(codigo ?? '').trim());
     } else if (accion === 'cancelar') {

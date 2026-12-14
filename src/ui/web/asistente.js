@@ -22,6 +22,15 @@ function estadoClaude(estado) {
     return `<p class="estado-asistente">${icono('circle-dashed')}Claude no está instalado en este equipo.</p>
       <button class="boton boton-primario" type="button" data-accion="instalar">${icono('arrow-down')}Instalar Claude</button>`;
   }
+  const codigo = '<div class="fila-codigo"><input type="text" data-codigo aria-label="Código" placeholder="Código" autocomplete="off" spellcheck="false"><button class="boton boton-primario" type="button" data-entrar>Entrar</button></div>';
+  if (estado.acceso === 'esperando' && estado.privada) {
+    return `<div class="esperando-acceso">
+      <p class="estado-asistente">${spinner('chico')}Entra con la otra cuenta en la ventana privada que se abrió y pega aquí el código.</p>
+      ${codigo}
+      <div class="acciones"><button class="boton boton-secundario" type="button" data-copiar="${esc(estado.enlace)}">${icono('copy')}Copiar enlace</button>
+      <button class="boton boton-fantasma" type="button" data-accion="cancelar">Cancelar</button></div>
+    </div>`;
+  }
   if (estado.acceso === 'esperando') {
     return `<div class="esperando-acceso">
       <p class="estado-asistente">${spinner('chico')}Termina de entrar en el navegador que se abrió.</p>
@@ -29,7 +38,7 @@ function estadoClaude(estado) {
         <summary>¿Otra cuenta o no se abrió?</summary>
         <p class="texto-suave">Copia el enlace, ábrelo en una ventana privada y pega aquí el código que te den.</p>
         <div class="acciones"><button class="boton boton-secundario" type="button" data-copiar="${esc(estado.enlace)}">${icono('copy')}Copiar enlace</button></div>
-        <div class="fila-codigo"><input type="text" data-codigo aria-label="Código" placeholder="Código" autocomplete="off" spellcheck="false"><button class="boton boton-primario" type="button" data-entrar>Entrar</button></div>
+        ${codigo}
       </details>
       <div class="acciones"><button class="boton boton-fantasma" type="button" data-accion="cancelar">Cancelar</button></div>
     </div>`;
@@ -37,12 +46,13 @@ function estadoClaude(estado) {
   const fallo = estado.acceso === 'fallo' ? `<p class="estado-asistente">${icono('triangle-alert')}No se pudo iniciar sesión. Intenta de nuevo.</p>` : '';
   if (!estado.sesion) {
     return `${fallo}<p class="estado-asistente">${icono('circle-dashed')}Falta iniciar sesión con tu cuenta de Claude.</p>
-      <button class="boton boton-primario" type="button" data-accion="iniciar">${icono('user-round')}Iniciar sesión</button>`;
+      <div class="acciones"><button class="boton boton-primario" type="button" data-accion="iniciar">${icono('user-round')}Iniciar sesión</button>
+      <button class="boton boton-fantasma" type="button" data-accion="iniciar" data-otra>Usar otra cuenta</button></div>`;
   }
   return `${fallo}<p class="estado-asistente conectado">${icono('circle-check')}Conectado${estado.cuenta ? ` como <strong>${esc(estado.cuenta)}</strong>` : ''}</p>
     <p class="texto-suave nota-cuenta">La cuenta es la de Claude Code en todo este equipo.</p>
     <div class="acciones">
-      <button class="boton boton-secundario" type="button" data-accion="iniciar">${icono('user-round')}Cambiar de cuenta</button>
+      <button class="boton boton-secundario" type="button" data-accion="iniciar" data-otra>${icono('user-round')}Cambiar de cuenta</button>
       <button class="boton boton-fantasma" type="button" data-accion="cerrar">${icono('log-out')}Cerrar sesión</button>
       <button class="boton boton-primario boton-grande" type="button" data-elegir-modo="claude">Continuar${icono('arrow-right')}</button>
     </div>`;
@@ -87,24 +97,24 @@ export function elegirAsistente({ cuenta = false } = {}) {
       }
     }
 
-    function cerrar(modo) {
+    function cerrar(modo, elegido = modo) {
       clearInterval(sondeo);
       if (panel.querySelector('.esperando-acceso')) api('POST', '/api/asistente', { accion: 'cancelar' }).catch(() => undefined);
       localStorage.setItem(CLAVE, modo);
       dialogo.close();
       dialogo.remove();
-      resolver(modo);
+      resolver(elegido);
     }
 
     dialogo.addEventListener('cancel', (evento) => {
       evento.preventDefault();
-      cerrar(modoAsistente() ?? 'manual');
+      cerrar(modoAsistente() ?? 'manual', null);
     });
     dialogo.addEventListener('click', async (evento) => {
       const opcion = evento.target.closest('[data-opcion-modo]');
       const elegir = evento.target.closest('[data-elegir-modo]');
       const accion = evento.target.closest('[data-accion]');
-      if (evento.target.closest('[data-cerrar]')) cerrar(modoAsistente() ?? 'manual');
+      if (evento.target.closest('[data-cerrar]')) cerrar(modoAsistente() ?? 'manual', null);
       if (elegir) cerrar(elegir.dataset.elegirModo);
       if (opcion) {
         dialogo.querySelectorAll('.opcion-grande').forEach((boton) => boton.setAttribute('aria-pressed', String(boton === opcion)));
@@ -129,7 +139,7 @@ export function elegirAsistente({ cuenta = false } = {}) {
         const nombre = accion.dataset.accion;
         await conCarga(accion, { cerrar: 'Cerrando…', cancelar: 'Cancelando…' }[nombre] ?? 'Abriendo…', async () => {
           try {
-            await api('POST', '/api/asistente', { accion: nombre });
+            await api('POST', '/api/asistente', { accion: nombre, otra: accion.dataset.otra !== undefined });
             if (nombre === 'instalar') {
               instalando = true;
               avisar('Se abrió una ventana que instala Claude. Esta pantalla se actualiza sola.', 'ok');

@@ -1,5 +1,11 @@
 # Cambios
 
+## v0.2.34
+
+- Sin asistente, los botones de crear abren el editor manual del caso y «Revisa columnas» sigue a Crear.
+- Cerrar el diálogo de cómo trabajar ya no avanza.
+- Cambiar de cuenta abre el inicio de sesión en una ventana privada, para elegir otra cuenta aunque el navegador ya tenga una.
+
 ## v0.2.33
 
 - Menos gasto y tokens al automatizar proyectos nuevos: los casos se escriben y se ejecutan juntos, el primer intento usa poco razonamiento y la memoria de Claude se guarda 5 minutos.

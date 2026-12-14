@@ -291,16 +291,40 @@ var ENLACE = /https:\/\/(?:[\w-]+\.)*(?:claude\.ai|claude\.com|anthropic\.com)\/
 var SIN_ACCESO = { acceso: "", enlace: "" };
 var acceso = null;
 function estadoDelAcceso() {
-  return acceso ? { acceso: acceso.acceso, enlace: acceso.enlace } : SIN_ACCESO;
+  return acceso ? { acceso: acceso.acceso, enlace: acceso.enlace, ...acceso.privada ? { privada: true } : {} } : SIN_ACCESO;
+}
+function navegadorPrivado(plataforma = process.platform, env = process.env, existe = fs2.existsSync) {
+  if (plataforma === "win32") {
+    const carpetas = [env.ProgramFiles, env["ProgramFiles(x86)"], env.LOCALAPPDATA].filter((carpeta2) => Boolean(carpeta2));
+    for (const [programa, modo] of [["Google\\Chrome\\Application\\chrome.exe", "--incognito"], ["Microsoft\\Edge\\Application\\msedge.exe", "--inprivate"]]) {
+      const ruta2 = carpetas.map((carpeta2) => path3.win32.join(carpeta2, programa)).find(existe);
+      if (ruta2) return [ruta2, modo];
+    }
+    return null;
+  }
+  if (plataforma === "darwin") {
+    return existe("/Applications/Google Chrome.app") ? ["open", "-na", "Google Chrome", "--args", "--incognito"] : null;
+  }
+  const ruta = ["/usr/bin/google-chrome", "/usr/bin/chromium", "/usr/bin/chromium-browser"].find(existe);
+  return ruta ? [ruta, "--incognito"] : null;
+}
+function abridorPrivado() {
+  const navegador = navegadorPrivado();
+  if (!navegador) return void 0;
+  const [programa, ...argumentos] = navegador;
+  return (enlace) => {
+    (0, import_node_child_process2.spawn)(programa, [...argumentos, enlace], { detached: true, stdio: "ignore" }).on("error", () => void 0).unref();
+    return true;
+  };
 }
 function cancelarAcceso() {
   acceso?.proceso.kill();
   acceso = null;
 }
-function iniciarAcceso([programa, ...base]) {
+function iniciarAcceso([programa, ...base], abrirAparte) {
   cancelarAcceso();
   return new Promise((resolver) => {
-    const proceso2 = (0, import_node_child_process2.spawn)(programa, [...base, "auth", "login"], { windowsHide: true, timeout: 10 * 6e4 });
+    const proceso2 = (0, import_node_child_process2.spawn)(programa, [...base, "auth", "login"], { windowsHide: true, timeout: 10 * 6e4, env: abrirAparte ? { ...process.env, BROWSER: process.execPath } : process.env });
     const este = { proceso: proceso2, acceso: "esperando", enlace: "" };
     acceso = este;
     const espera = setTimeout(resolver, 8e3);
@@ -314,6 +338,7 @@ function iniciarAcceso([programa, ...base]) {
       const enlace = ENLACE.exec(salida)?.[0];
       if (!enlace || este.enlace) return;
       este.enlace = enlace;
+      este.privada = abrirAparte?.(enlace);
       listo();
     };
     proceso2.stdout?.on("data", leer5);
@@ -343,7 +368,7 @@ function registrarAsistente(enrutador, automatizacion = () => null) {
     responderJson(res, 200, { ...estadoAsistente(), ...estadoDelAcceso() });
   });
   enrutador.ruta("POST", "/api/asistente", async ({ req }, res) => {
-    const { accion, codigo } = await leerJson(req);
+    const { accion, codigo, otra } = await leerJson(req);
     const comando = comandoClaude();
     if ((accion === "iniciar" || accion === "cerrar") && !puedeCambiarCuenta(automatizacion())) throw new ErrorDeUsuario("Claude est\xE1 trabajando: pausa o det\xE9n la automatizaci\xF3n antes de cambiar de cuenta.", 409);
     if (accion === "instalar") {
@@ -351,7 +376,7 @@ function registrarAsistente(enrutador, automatizacion = () => null) {
       abrirConsola("Instalar Claude", [process.platform === "win32" ? "npm.cmd" : "npm", "install", "-g", "@anthropic-ai/claude-code"]);
     } else if (accion === "iniciar") {
       if (!comando) throw new ErrorDeUsuario("Primero instala Claude.");
-      await iniciarAcceso(comando);
+      await iniciarAcceso(comando, otra ? abridorPrivado() : void 0);
     } else if (accion === "codigo") {
       entregarCodigo(String(codigo ?? "").trim());
     } else if (accion === "cancelar") {

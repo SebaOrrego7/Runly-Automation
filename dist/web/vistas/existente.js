@@ -61,14 +61,18 @@ function pasosDe(caso) {
   return pasos.length ? `<ol class="linea-pasos">${pasos.map((paso) => `<li>${esc(paso)}</li>`).join('')}</ol>` : '';
 }
 
+function rutaAMano(caso, requerimiento) {
+  const enlaceReq = encodeURIComponent(requerimiento);
+  if (esExistente()) return `#/armar/${enlaceReq}/${encodeURIComponent(caso.id)}`;
+  const [archivo] = archivosDe(caso);
+  return `#/req/${enlaceReq}/editor?${archivo ? `ruta=${encodeURIComponent(archivo)}&volver=${encodeURIComponent(caso.id)}` : `caso=${encodeURIComponent(caso.id)}`}`;
+}
+
 function detalle(caso, requerimiento, corriendo, ocupado, motivo) {
   const archivos = archivosDe(caso);
   const conPrueba = Boolean(archivos.length);
   const [nombreIcono, clase, texto] = aspecto(caso);
-  const enlaceReq = encodeURIComponent(requerimiento);
-  const aMano = esExistente()
-    ? `#/armar/${enlaceReq}/${encodeURIComponent(caso.id)}`
-    : `#/req/${enlaceReq}/editor?${conPrueba ? `ruta=${encodeURIComponent(archivos[0])}&volver=${encodeURIComponent(caso.id)}` : `caso=${encodeURIComponent(caso.id)}`}`;
+  const aMano = rutaAMano(caso, requerimiento);
   return `<div class="etiquetas-caso"><span class="codigo-caso">${esc(caso.id)}</span><span class="pastilla ${clase}">${icono(nombreIcono)}${corriendo === caso.id ? 'Ejecutando…' : texto}</span></div>
     <h2>${esc(caso.nombre || 'Sin nombre')}</h2>
     <div class="barra">
@@ -125,8 +129,15 @@ export async function crearPlan(requerimiento, parametros) {
   }
 
   async function automatizar(boton, solo) {
-    if (!conClaude()) await elegirAsistente();
-    if (!conClaude()) return avisar('Sin Claude, usa "A mano" en cada caso.', 'info');
+    if (!conClaude()) {
+      const eleccion = await elegirAsistente();
+      if (!eleccion) return;
+      if (eleccion === 'manual') {
+        const caso = casos.find((item) => item.id === (solo ?? elegido));
+        if (caso) location.hash = rutaAMano(caso, requerimiento);
+        return;
+      }
+    }
     const elegidos = await elegirCasos(solo ? casos.filter((caso) => caso.id === solo) : casos.filter((caso) => caso.estado !== 'pasó'), enlace.estado().casos.length ? enlace.estado() : null);
     if (!elegidos) return;
     siguiendo = true;
