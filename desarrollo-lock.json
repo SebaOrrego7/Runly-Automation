@@ -1,14 +1,15 @@
 {
   "name": "runly",
-  "version": "0.2.34",
+  "version": "0.2.35",
   "lockfileVersion": 3,
   "requires": true,
   "packages": {
     "": {
       "name": "runly",
-      "version": "0.2.34",
+      "version": "0.2.35",
       "license": "SEE LICENSE IN LICENSE",
       "devDependencies": {
+        "@fontsource/bricolage-grotesque": "^5.3.2",
         "@fontsource/funnel-display": "^5.3.1",
         "@fontsource/geist": "^5.3.1",
         "@fontsource/geist-mono": "^5.3.1",
@@ -1007,6 +1008,16 @@
       ],
       "engines": {
         "node": ">=18"
+      }
+    },
+    "node_modules/@fontsource/bricolage-grotesque": {
+      "version": "5.3.2",
+      "resolved": "https://registry.npmjs.org/@fontsource/bricolage-grotesque/-/bricolage-grotesque-5.3.2.tgz",
+      "integrity": "sha512-ia4eZsujU4HLVZ757OHCnggKmPxS2w1HBOqhen3EmSD32nzj7Wowteexg3yH4WJboK2pJhjDq8YXwVma5ao4iQ==",
+      "dev": true,
+      "license": "OFL-1.1",
+      "funding": {
+        "url": "https://github.com/sponsors/ayuhito"
       }
     },
     "node_modules/@fontsource/funnel-display": {

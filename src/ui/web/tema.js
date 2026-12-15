@@ -14,8 +14,8 @@ function leerAcento() {
 }
 
 function leerTema() {
-  const tema = leer('tema', 'noche');
-  return TEMAS.some(([valor]) => valor === tema) ? tema : 'noche';
+  const tema = leer('tema', 'claro');
+  return TEMAS.some(([valor]) => valor === tema) ? tema : 'claro';
 }
 
 function guardar(clave, valor) {

@@ -1,5 +1,14 @@
 # Cambios
 
+## v0.2.35
+
+- Rediseño visual: columna lateral con los cinco pasos (Excel, Columnas, Crear, Ejecutar, Documentar), tema claro por defecto, acento violeta, títulos en Bricolage Grotesque y sin el zoom de 0,84.
+- Tarjetas redondeadas, botones en píldora, navegador de Claude en panel oscuro y «Habla con Claude» como tarjeta de acento.
+- Los tokens se muestran en formato corto (38,2k, 1,2M) y el total de la última corrida aparece en la columna lateral.
+- Proyectos nuevos: features en src/features/<módulo>/<ID>/<ID>.feature, steps propios por caso y compartidos por tema, páginas por pantalla con locators prefijados. Los proyectos con el orden anterior lo conservan; en repos existentes Claude copia el orden y los nombres del equipo.
+- Conversación continua por caso: cada comentario sigue la sesión anterior de Claude y el resultado de la prueba queda en el hilo.
+- La dirección de la página aparece en el navegador de Crear.
+
 ## v0.2.34
 
 - Sin asistente, los botones de crear abren el editor manual del caso y «Revisa columnas» sigue a Crear.

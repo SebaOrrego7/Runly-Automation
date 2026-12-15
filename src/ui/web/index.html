@@ -12,17 +12,23 @@
 </head>
 <body>
 <div class="marco">
-  <header class="barra-superior">
+  <aside class="lateral" aria-label="Navegación">
     <a class="marca" href="#/" aria-label="Runly, inicio"><svg class="marca-logo" viewBox="-2 -2 244 224" aria-hidden="true"><path fill="#FFC43D" d="M0 17C0 4 14-3 26 4L182 96C192 102 192 116 182 122L26 215C14 222 0 215 0 202Z"/><path fill="#FF5B2E" d="M48 17C48 4 62-3 74 4L230 96C240 102 240 116 230 122L74 215C62 222 48 215 48 202Z"/><path class="marca-check" fill="none" stroke-width="22" stroke-linecap="round" stroke-linejoin="round" d="M90 112L111 133L153 87"/></svg><span class="marca-nombre" aria-hidden="true">runly</span></a>
     <nav class="pasos-guia" aria-label="Pasos">
       <ol>
-        <li><a data-paso="1" href="#/"><span class="paso-numero">1</span><span class="paso-nombre">Sube el Excel</span></a></li>
-        <li><a data-paso="2"><span class="paso-numero">2</span><span class="paso-nombre">Revisa columnas</span></a></li>
+        <li><a data-paso="1" href="#/"><span class="paso-numero">1</span><span class="paso-nombre">Excel</span></a></li>
+        <li><a data-paso="2"><span class="paso-numero">2</span><span class="paso-nombre">Columnas</span></a></li>
         <li><a data-paso="3"><span class="paso-numero">3</span><span class="paso-nombre">Crear</span></a></li>
         <li><a data-paso="4"><span class="paso-numero">4</span><span class="paso-nombre">Ejecutar</span></a></li>
-        <li><a data-paso="5"><span class="paso-numero">5</span><span class="paso-nombre">Documentación</span></a></li>
+        <li><a data-paso="5"><span class="paso-numero">5</span><span class="paso-nombre">Documentar</span></a></li>
       </ol>
     </nav>
+    <div class="tokens-lateral" id="tokens-lateral" hidden><span>Tokens</span><strong>0</strong></div>
+  </aside>
+  <div class="columna">
+  <header class="barra-superior">
+    
+    
     <div class="barra-derecha">
       <button class="conexion-barra" type="button" id="conexion-barra"></button>
       <a class="boton boton-ajustes" href="#/proyecto" aria-label="Nuevo plan"><span data-icono="plus"></span><span class="texto-boton">Nuevo plan</span></a>
@@ -45,6 +51,7 @@
     <noscript><p class="vacio">El automatizador necesita JavaScript activado en el navegador.</p></noscript>
   </main>
   <footer class="autoria">© 2026 Sebastián Orrego</footer>
+  </div>
 </div>
 <dialog class="visor" id="visor" closedby="any" aria-label="Captura ampliada">
   <form method="dialog" class="visor-barra">

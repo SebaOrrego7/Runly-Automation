@@ -1,8 +1,9 @@
 export const dolares = (cantidad) => `US$${cantidad.toLocaleString('es-CL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 export function cifraDeTokens(tokens) {
-  if (tokens >= 1_000_000) return `${(tokens / 1_000_000).toFixed(1)} M`;
-  return tokens >= 1000 ? `${Math.round(tokens / 1000)} mil` : String(tokens);
+  const corto = (valor, sufijo) => `${valor.toFixed(1).replace(/\.0$/, '').replace('.', ',')}${sufijo}`;
+  if (tokens >= 1_000_000) return corto(tokens / 1_000_000, 'M');
+  return tokens >= 1000 ? corto(tokens / 1000, 'k') : String(tokens);
 }
 
 const aproximado = (costo) => (costo < 0.01 ? '< US$0,01' : `≈ ${dolares(costo)}`);

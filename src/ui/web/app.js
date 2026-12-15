@@ -7,6 +7,7 @@ import { conectarEventos } from './vivo.js';
 import { marcarPaso, ultimoRequerimiento } from './pasos.js';
 import { iniciarRecorrido } from './recorrido.js';
 import { iniciarTema } from './tema.js';
+import { iniciarTokensLateral } from './tokensLateral.js';
 import { vistaAyudante } from './vistas/ayudante.js';
 import { vistaAutomatizar } from './vistas/automatizar.js';
 import { vistaCasos } from './vistas/casos.js';
@@ -247,6 +248,7 @@ function pintarProyecto() {
 
 window.addEventListener('proyecto', pintarProyecto);
 iniciarAvisos();
+iniciarTokensLateral();
 
 document.querySelector('.marca').addEventListener('click', async (evento) => {
   if (faltaConfigurar()) return;

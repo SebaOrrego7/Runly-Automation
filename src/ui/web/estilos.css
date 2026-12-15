@@ -1466,7 +1466,6 @@ a.opcion-menu { text-decoration: none; color: inherit; }
 .topes button { padding: 1px 8px; border: 1px solid var(--borde); border-radius: 99px; background: transparent; color: var(--texto-suave); font: inherit; cursor: pointer; }
 .topes button[aria-pressed="true"] { border-color: var(--acento-borde); background: var(--acento-fondo); color: var(--texto-fuerte); }
 :root { --zoom: 1; }
-@media (min-width: 961px) { :root { --zoom: 0.84; zoom: 0.84; } }
 .documentos-plan { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; text-align: start; }
 .documentos-plan li { display: flex; align-items: center; gap: 8px; color: var(--texto-suave); font-size: var(--texto-chico); overflow-wrap: anywhere; }
 .documentos-plan svg { flex: none; inline-size: 14px; block-size: 14px; }
@@ -2221,3 +2220,126 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .nuevo-plan a.opcion-grande { color: inherit; text-decoration: none; }
 .nuevo-plan .opcion-grande code { max-inline-size: 100%; overflow-wrap: anywhere; }
 .opcion-accion { margin-block-start: auto; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+
+/* Rediseño: sistema visual (tokens) */
+@font-face { font-family: 'Bricolage Grotesque'; font-weight: 800; font-display: swap; src: url('/fuentes/bricolage-grotesque/bricolage-grotesque-latin-800-normal.woff2') format('woff2'); }
+:root {
+  --fuente-titulo: 'Bricolage Grotesque', var(--fuente);
+  --radio-chico: 12px;
+  --radio: 16px;
+  --radio-grande: 28px;
+  --radio-tarjeta: 30px;
+  --area-tactil: 44px;
+  --panel-oscuro: #0e1020;
+  --panel-oscuro-texto: #e8e9f4;
+}
+h1, h2 { font-family: var(--fuente-titulo); font-weight: 800; letter-spacing: -0.03em; }
+h3 { font-weight: 700; }
+:focus-visible { outline: 3px solid var(--acento); outline-offset: 2px; }
+:root[data-tema="claro"] {
+  --fondo: #eef0f6;
+  --superficie: #ffffff;
+  --superficie-alta: #f5f6fb;
+  --campo: #ffffff;
+  --borde: rgb(14 16 32 / 0.08);
+  --borde-fuerte: rgb(14 16 32 / 0.16);
+  --texto: #0e1020;
+  --texto-fuerte: #0e1020;
+  --texto-suave: #5b6178;
+  --texto-tenue: #5b6178;
+  --ok: #0b7a55;
+  --ok-texto: #0b7a55;
+  --ok-fondo: #ddf3e9;
+  --ok-borde: #b4e4cf;
+  --falla: #d9304f;
+  --falla-texto: #d9304f;
+  --falla-titulo: #7a1228;
+  --falla-fondo: #ffe0e6;
+  --falla-borde: #ffc2cd;
+  --pendiente: #6b7188;
+  --pendiente-texto: #4d5268;
+  --pendiente-fondo: #eceef5;
+  --pendiente-velo: rgb(107 113 136 / 0.12);
+  --neutro: #6b7188;
+  --sombra: 0 1px 2px rgb(14 16 32 / 0.04), 0 12px 32px -16px rgb(14 16 32 / 0.18);
+  --sombra-flotante: 0 24px 60px -20px rgb(14 16 32 / 0.3);
+}
+:root[data-acento="runly"] { --matiz: 285; --degradado: linear-gradient(#5a3bff, #5a3bff); --sobre-degradado: #ffffff; }
+:root[data-acento="runly"]:not([data-tema="terminal"]) { --acento: #7b61ff; --acento-hover: #8e78ff; --acento-texto: #c9bfff; --acento-icono: #a99aff; --acento-fondo: color-mix(in srgb, #7b61ff 16%, var(--superficie)); --acento-borde: color-mix(in srgb, #7b61ff 45%, var(--superficie)); }
+:root[data-acento="runly"][data-tema="claro"] { --acento: #5a3bff; --acento-hover: #4a2ce6; --acento-texto: #4a2ce6; --acento-icono: #5a3bff; --acento-fondo: #e9e5ff; --acento-borde: #cbc0ff; }
+:root[data-acento="runly"] .boton-primario svg { color: #ffffff; }
+.muestra[data-acento="runly"] { background: linear-gradient(135deg, #5a3bff, #9a86ff); }
+
+/* Rediseño: columna lateral con los cinco pasos */
+.marco { display: grid; grid-template-columns: 112px minmax(0, 1fr); min-block-size: 100dvh; }
+.columna { min-inline-size: 0; display: flex; flex-direction: column; }
+.lateral { position: sticky; inset-block-start: 0; z-index: 6; block-size: 100dvh; display: flex; flex-direction: column; align-items: center; gap: 22px; padding: 20px 10px 16px; overflow-y: auto; }
+.lateral .marca { flex-direction: column; gap: 6px; }
+.lateral .marca-logo { inline-size: 38px; block-size: 35px; }
+.lateral .marca-nombre { font-size: 1.35rem; }
+.lateral .pasos-guia { justify-self: auto; max-inline-size: none; inline-size: 100%; }
+.lateral .pasos-guia ol { flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 0; }
+.lateral .pasos-guia li { flex-direction: column; align-items: center; }
+.lateral .pasos-guia li + li::before { inline-size: 2px; block-size: 14px; margin-block: 2px; border-radius: 2px; }
+.lateral .pasos-guia a, .lateral .barra-superior .pasos-guia a { flex-direction: column; justify-content: flex-start; gap: 6px; min-block-size: var(--area-tactil); inline-size: 100%; padding: 4px 2px; border-radius: var(--radio); text-align: center; font-size: var(--texto-chico); font-weight: 600; }
+.lateral .paso-numero { inline-size: 48px; block-size: 48px; border-width: 2px; font-size: 1.05rem; border-radius: 16px; }
+.lateral .pasos-guia .hecho .paso-numero { border-color: var(--ok); background: var(--ok); color: #fff; font-size: 0; }
+.lateral .pasos-guia .hecho .paso-numero::after { content: '✓'; font-size: 1.25rem; font-weight: 800; }
+.lateral .pasos-guia .actual .paso-numero { border-radius: 16px; box-shadow: 0 0 0 5px color-mix(in oklch, var(--acento) 20%, transparent); }
+.lateral .pasos-guia .actual { color: var(--acento-texto); }
+.tokens-lateral { margin-block-start: auto; inline-size: 100%; display: grid; gap: 2px; padding: 12px 8px; border-radius: 20px; background: var(--panel-oscuro); color: var(--panel-oscuro-texto); text-align: center; }
+.tokens-lateral[hidden] { display: none; }
+.tokens-lateral span { font-size: 0.75rem; opacity: 0.7; }
+.tokens-lateral strong { font-family: var(--fuente-mono); font-size: 1.15rem; font-weight: 600; }
+.barra-superior { display: flex; justify-content: flex-end; min-block-size: 64px; padding: 12px 28px 0; border: 0; background: transparent; backdrop-filter: none; position: static; }
+.barra-superior .barra-derecha { margin-inline-start: auto; }
+.boton-ajustes { min-block-size: var(--area-tactil); }
+.menu { inset-block-start: 60px; }
+@media (max-width: 900px) {
+  .marco { grid-template-columns: minmax(0, 1fr); }
+  .lateral { block-size: auto; inset-block-start: 0; flex-direction: row; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 12px; background: color-mix(in oklab, var(--fondo) 92%, transparent); backdrop-filter: blur(12px); border-block-end: 1px solid var(--borde); overflow: visible; }
+  .lateral .marca { flex-direction: row; }
+  .lateral .marca-nombre, .lateral .paso-nombre { display: none; }
+  .lateral .pasos-guia { inline-size: auto; flex: 1; }
+  .lateral .pasos-guia ol { flex-direction: row; justify-content: center; }
+  .lateral .pasos-guia li { flex-direction: row; }
+  .lateral .pasos-guia li + li::before { inline-size: 10px; block-size: 2px; margin: 0; }
+  .lateral .paso-numero { inline-size: 36px; block-size: 36px; font-size: 0.9rem; border-radius: 12px; }
+  .lateral .pasos-guia a, .lateral .barra-superior .pasos-guia a { min-inline-size: 40px; inline-size: auto; padding: 2px; }
+  .tokens-lateral { display: none; }
+  .barra-superior { padding: 8px 12px 0; min-block-size: 0; }
+}
+
+/* Rediseño: paneles oscuros, tarjetas y estados */
+.lateral .pasos-guia .actual .paso-numero { color: #ffffff; background: var(--acento); }
+.tarjeta, .panel-detalle, .mini-navegador, .panel-codigo { border-radius: var(--radio-tarjeta); border-color: var(--borde); box-shadow: var(--sombra); }
+:root .mini-navegador, :root .mini-navegador .vista-mini { background: var(--panel-oscuro); }
+.mini-navegador { color: var(--panel-oscuro-texto); border-color: transparent; }
+.mini-navegador :is(.direccion-mini, .mini-quieto) { color: var(--panel-oscuro-texto); }
+.mini-navegador .direccion-mini { background: rgb(255 255 255 / 0.08); border-radius: 999px; }
+.mini-navegador .boton { background: rgb(255 255 255 / 0.1); border-color: rgb(255 255 255 / 0.18); color: var(--panel-oscuro-texto); }
+.mini-navegador .boton:hover { background: rgb(255 255 255 / 0.18); }
+.panel-codigo :is(pre, code, textarea) { font-family: var(--fuente-mono); font-size: 0.9375rem; line-height: 1.6; }
+.boton, .filtro, .boton-ajustes, .conexion-barra, .segmentado, .segmentado button { border-radius: 999px; }
+.boton { min-block-size: var(--area-tactil); }
+.boton-primario { background: var(--acento); border-color: transparent; color: #ffffff; font-weight: 700; }
+.boton-primario:hover:not(:disabled) { background: var(--acento-hover); }
+.filtro { min-block-size: 40px; padding-inline: 14px; }
+.filtros .filtro:has(:checked) { background: var(--acento); border-color: transparent; color: #ffffff; }
+.filtros .filtro:has(:checked) svg { color: #ffffff; }
+.automatizar.crear #controles-auto { background: var(--acento); border-color: transparent; color: #ffffff; border-radius: var(--radio-tarjeta); box-shadow: 0 24px 50px -28px var(--acento); }
+.automatizar.crear #controles-auto :is(.titulo-chat, .titulo-chat svg, .modo-chat, .modo-chat span, .modo-chat button) { color: #ffffff; }
+.automatizar.crear #controles-auto .nota-auto input { background: #ffffff; color: #0e1020; border-color: transparent; border-radius: 999px; min-block-size: 48px; }
+.automatizar.crear #controles-auto .nota-auto .boton-icono { background: var(--panel-oscuro); color: #ffffff; border-radius: 50%; min-inline-size: 48px; min-block-size: 48px; }
+.estado-icono, .estado-caso { font-weight: 600; }
+.hilo-caso { background: rgb(255 255 255 / 0.12); border-color: rgb(255 255 255 / 0.2); color: #ffffff; }
+.automatizar.crear #controles-auto .hilo-caso :is(header, span, button) { color: rgb(255 255 255 / 0.85); }
+.automatizar.crear #controles-auto .mensaje-hilo { background: rgb(255 255 255 / 0.14); color: #ffffff; }
+.automatizar.crear #controles-auto .mensaje-hilo.de-tu { background: #ffffff; color: #0e1020; }
+.automatizar.crear #controles-auto .mensaje-hilo.de-tu span { color: #5b6178; }
+@media (max-width: 900px) {
+  .tarjeta, .panel-detalle, .mini-navegador, .panel-codigo, .automatizar.crear #controles-auto { border-radius: 22px; }
+}
+:root .mini-navegador > :not(.vista-mini) { background: transparent; color: var(--panel-oscuro-texto); opacity: 1; }
+:root .mini-navegador .direccion-mini { background: rgb(255 255 255 / 0.1); color: var(--panel-oscuro-texto); }
+:root .mini-navegador .mini-quieto { color: rgb(232 233 244 / 0.75); }
