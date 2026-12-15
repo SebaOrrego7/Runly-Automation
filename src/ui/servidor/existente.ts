@@ -155,6 +155,7 @@ export function instruccionExistente(perfil: Perfil, datos: { id: string; nombre
       perfil.ejemplo ? `- Caso de ejemplo para copiar el estilo: ${perfil.ejemplo}. Léelo primero.` : '',
     ].filter(Boolean).join('\n'),
     guias.length ? `Lee antes ${guias.join(', ')} y respeta lo que digan.` : '',
+    'Antes de escribir, mira cómo está ordenado y nombrado el proyecto (carpetas por módulo o por caso, dónde van los steps compartidos, mayúsculas y guiones de los nombres de archivo, orden de los tags, prefijos de los localizadores, nombres de métodos y de clases, si usa World o fixtures) y haz lo mismo: pon cada archivo donde lo pondría el equipo, con sus mismos nombres. Su orden manda sobre cualquier otra convención.',
     `Caso del Excel. Nombre: ${datos.nombre}`,
     `Pasos:\n${datos.pasos || '(sin pasos)'}`,
     `Resultado esperado:\n${datos.esperado || '(sin resultado)'}`,

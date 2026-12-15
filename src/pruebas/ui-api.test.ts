@@ -14,6 +14,8 @@ function limpiar(): void {
   fs.rmSync(path.resolve('planillas', REQUERIMIENTO), { recursive: true, force: true });
   fs.rmSync(path.resolve('planillas', 'R9998'), { recursive: true, force: true });
   fs.rmSync(path.resolve('src', 'features', REQUERIMIENTO), { recursive: true, force: true });
+  fs.rmSync(path.resolve('src', 'features', 'carga'), { recursive: true, force: true });
+  try { fs.rmdirSync(path.resolve('src', 'features')); } catch { /* sigue con contenido */ }
 }
 
 async function pedir(metodo: string, ruta: string, cuerpo?: unknown, encabezados: Record<string, string> = {}): Promise<{ estado: number; datos: any }> {
@@ -84,7 +86,7 @@ test('un Excel subido crea el requerimiento y sus casos', async () => {
 test('un borrador guardado deja el caso por automatizar', async () => {
   const borrador = await pedir('POST', '/api/features/borrador', { requerimiento: REQUERIMIENTO, modulo: 'carga', caso: 'CP001' });
   assert.equal(borrador.estado, 200);
-  assert.equal(borrador.datos.ruta, 'src/features/R9999/carga/cargarNomina.feature');
+  assert.equal(borrador.datos.ruta, 'src/features/carga/CP001/CP001.feature');
   assert.equal(borrador.datos.existe, false);
 
   const guardado = await pedir('PUT', `/api/features?ruta=${encodeURIComponent(borrador.datos.ruta)}`, { texto: borrador.datos.texto });
@@ -229,6 +231,7 @@ test('un esquema guardado enlaza al PDF del feature completo', async () => {
 });
 
 test('un plan no toma como suyas las pruebas de otro plan con los mismos IDs', async () => {
+  fs.rmSync(path.resolve('src', 'features', 'carga'), { recursive: true, force: true });
   const feature = path.resolve('src', 'features', REQUERIMIENTO, 'general', 'ajena.feature');
   fs.mkdirSync(path.dirname(feature), { recursive: true });
   fs.writeFileSync(feature, `Feature: Ajena\n\n  @CP001 @${REQUERIMIENTO}\n  Scenario: Ajena\n    Given algo\n`);

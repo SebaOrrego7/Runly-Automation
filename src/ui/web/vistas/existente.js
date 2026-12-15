@@ -234,6 +234,51 @@ export async function crearPlan(requerimiento, parametros) {
     modo.querySelector('button').hidden = !cambiando;
   }
 
+  let firmaHilo = '';
+  let pidiendoHilo = false;
+
+  function pintarMensajes(mensajes) {
+    const hilo = seccion.querySelector('#hilo-caso');
+    const lista = hilo.querySelector('ol');
+    const alFinal = lista.scrollHeight - lista.scrollTop - lista.clientHeight < 40;
+    lista.innerHTML = mensajes.map((mensaje) => `<li class="mensaje-hilo de-${mensaje.de === 'tú' ? 'tu' : mensaje.de}" ${mensaje.resultado ? `data-resultado="${mensaje.resultado === 'pasó' ? 'paso' : 'fallo'}"` : ''}>
+      <span>${mensaje.de === 'tú' ? 'Tú' : mensaje.de === 'claude' ? 'Claude' : 'Prueba'}</span>
+      <p>${esc(mensaje.texto)}</p>
+    </li>`).join('');
+    hilo.hidden = mensajes.length === 0;
+    if (alFinal) lista.scrollTop = lista.scrollHeight;
+  }
+
+  async function pintarHilo(caso, enCurso, fin) {
+    const hilo = seccion.querySelector('#hilo-caso');
+    if (!caso || (!enCurso && !conClaude() && hilo.hidden)) {
+      hilo.hidden = true;
+      return;
+    }
+    const firma = `${caso.id}|${caso.estado}|${enCurso}|${fin ?? ''}`;
+    if (firma === firmaHilo || pidiendoHilo) return;
+    firmaHilo = firma;
+    pidiendoHilo = true;
+    try {
+      const { mensajes } = await api('GET', `/api/hilo?requerimiento=${encodeURIComponent(requerimiento)}&id=${encodeURIComponent(caso.id)}`);
+      if (activo && elegido === caso.id) pintarMensajes(mensajes);
+    } catch {
+      firmaHilo = '';
+    } finally {
+      pidiendoHilo = false;
+    }
+  }
+
+  async function reiniciarConversacion() {
+    try {
+      await api('DELETE', `/api/hilo?requerimiento=${encodeURIComponent(requerimiento)}&id=${encodeURIComponent(elegido)}`);
+      firmaHilo = '';
+      pintarMensajes([]);
+    } catch (error) {
+      avisar(error.message, 'falla');
+    }
+  }
+
   async function decir(formulario) {
     const entrada = formulario.elements.texto;
     const texto = entrada.value.trim();
@@ -314,6 +359,7 @@ export async function crearPlan(requerimiento, parametros) {
     seccion.querySelector('.consumo-auto').hidden = !enCurso && !automatizacion.tokens;
     seccion.querySelector('.panel-archivos').hidden = !automatizacion.archivos?.length;
     pintarModo(caso, enCurso);
+    void pintarHilo(caso, enCurso, corrida?.fin);
     pintarExcel(caso, enCurso);
     const listo = seccion.querySelector('#todo-listo');
     listo.hidden = enCurso || !casos.length || Boolean(pendientes);
@@ -340,6 +386,11 @@ export async function crearPlan(requerimiento, parametros) {
     seccion.querySelector('.bitacora-auto').open = false;
     seccion.querySelector('#controles-auto').insertAdjacentHTML('afterbegin', `<p class="modo-chat" id="modo-chat"><strong class="titulo-chat">${icono('sparkles')}Habla con Claude</strong><span role="status"></span><button type="button" class="enlace-boton" hidden>Cancelar</button></p>`);
     seccion.querySelector('#modo-chat button').addEventListener('click', dejarDeEditar);
+    seccion.querySelector('#modo-chat').insertAdjacentHTML('afterend', `<section class="hilo-caso" id="hilo-caso" aria-label="Conversación con Claude sobre el caso" hidden>
+      <header><span>Conversación</span><button type="button" class="enlace-boton">Empezar de nuevo</button></header>
+      <ol aria-live="polite"></ol>
+    </section>`);
+    seccion.querySelector('#hilo-caso button').addEventListener('click', reiniciarConversacion);
     seccion.querySelector('.vista-mini').insertAdjacentHTML('beforeend', '<p class="mini-quieto">El navegador de Claude aparece aquí cuando crees un caso.</p>');
     seccion.addEventListener('keydown', (evento) => {
       if (evento.key !== 'Escape') return;

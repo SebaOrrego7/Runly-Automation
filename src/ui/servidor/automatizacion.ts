@@ -26,7 +26,9 @@ import { reparar } from './reparar';
 import { exigirRequisitos } from './requisitos';
 import { parteDeLaCuenta, partePropia } from './reparto';
 import { ARCHIVO_EVENTOS, avisos, ejecucionEnCurso, ejecutar, revisarConexion } from './ejecucion';
-import { nuevoEscenarioDesdeCaso } from './gherkin';
+import { estructuraDelProyecto, nuevoEscenario } from './estructura';
+import { anotarHilo, leerHilo, reiniciarHilo, ultimoParrafo } from './hilos';
+import { camelCase } from './gherkin';
 import { configuracionExplorador } from './mcp';
 import { type Copia, restaurarPerdidas, tomarCopia } from './proteccion';
 import { leerPistas } from './planilla';
@@ -121,6 +123,7 @@ export interface Automatizacion {
   pausa?: string;
   pantalla?: { imagen: string; titulo: string };
   conPagina?: boolean;
+  direccion?: string;
   codigo?: Array<{ ruta: string; texto: string }>;
 }
 
@@ -150,6 +153,7 @@ interface Respuesta {
   error: string | null;
   pregunta: string | null;
   imagen: string | null;
+  texto?: string;
 }
 
 const ARCHIVO = path.join(RAIZ, 'target', 'ui', 'automatizacion.json');
@@ -179,6 +183,7 @@ let esperandoRed = false;
 let alFallar: AlFallar = 'pausar';
 let modoVivo: ModoEnVivo = 'sin-ventana';
 const sesiones = new Map<string, string>();
+const reanudadas = new Set<string>();
 const escritosEnLote = new Set<string>();
 const ejecutarSueltos = new Set<string>();
 const delLote = new Set<string>();
@@ -218,6 +223,7 @@ function guardar(): void {
   if (!actual) return;
   const url = paginaEnVivo()?.url();
   actual.conPagina = Boolean(url && url !== 'about:blank');
+  if (actual.conPagina) actual.direccion = url;
   fs.mkdirSync(path.dirname(ARCHIVO), { recursive: true });
   fs.writeFileSync(ARCHIVO, JSON.stringify(actual, null, 2));
   avisos.emit('evento', { tipo: 'automatizacion', automatizacion: actual });
@@ -286,8 +292,8 @@ function instruccion(casos: CasoPedido[], modulo: string, requerimiento: string)
       ...(datos.datos ? [`Datos de entrada (úsalos, no los preguntes):\n${datos.datos}`] : []),
     ].join('\n') + extra),
     'Si el usuario y la clave están en los datos, los pasos, el Excel, los documentos o las indicaciones del usuario, no preguntes: úsalos para entrar y escríbelos como clave=valor en target/runly/claves-nuevas.properties (qa.usuario y qa.clave, o nombres con el mismo prefijo): Runly los agrega a config.local.properties. En el código léelos con get(); nunca los pongas en el código ni en el .feature. Los demás datos (RUT, montos, archivos) van en el escenario.',
-    `Steps en src/steps/${requerimiento}/${modulo}/ y páginas en src/pages/${requerimiento}/${modulo}/, una por pantalla, registradas en src/support/fixtures.ts. Reutiliza los pasos y páginas que ya existen.`,
-    apiDelMotor(),
+    carpetasDelCodigo(requerimiento, modulo, casos.map(({ datos }) => datos.id)),
+    apiDelMotor(estructuraDelProyecto()),
     'Antes de escribir, recorre el sistema con la herramienta recorrer: en cada llamada manda todos los pasos que puedas seguidos (un caso completo o varios), con {accion:"ver"} solo donde necesites mirar; no hagas una llamada por clic. Devuelve el localizador de cada elemento. Después escribe feature, steps y page de una vez con esos localizadores. Para copiar al proyecto un archivo de los documentos usa la acción copiar. URL en app.url de src/resources/config.properties. El usuario y la clave nunca se copian al código. Si al recorrer creas, cambias o borras datos, déjalos como estaban antes de terminar, y haz que la prueba pueda ejecutarse más de una vez, con pasos de limpieza solo si lo que crea sigue ahí al volver a entrar.',
     ...mapaDeLaBase(RAIZ),
     ...documentosDelRequerimiento(requerimiento),
@@ -482,6 +488,7 @@ function correr(comando: string[], argumentos: string[], entrada: string, caso: 
             actual.costo += costo;
             actual.gastoMes = gastoDelMes(costo);
           }
+          respuesta.texto = String(evento.result ?? '');
           respuesta.sobran = sobrantesDelTexto(String(evento.result ?? ''));
           guardar();
           if (evento.is_error) respuesta.error = String(evento.result ?? evento.subtype ?? 'El asistente no pudo terminar.');
@@ -602,7 +609,19 @@ function instruccionDeSistema(): string {
   ].join(' ');
 }
 
-function apiDelMotor(): string {
+function carpetasDelCodigo(requerimiento: string, modulo: string, ids: string[]): string {
+  const carpeta = camelCase(modulo) || 'general';
+  if (estructuraDelProyecto() === 'planes') {
+    return `Steps en src/steps/${requerimiento}/${modulo}/ y páginas en src/pages/${requerimiento}/${modulo}/, una por pantalla, registradas en src/support/fixtures.ts. Reutiliza los pasos y páginas que ya existen.`;
+  }
+  return [
+    `Orden del código, igual para todo el proyecto: pasos propios de cada caso en src/steps/${carpeta}/<ID>/<ID>.steps.ts (por ejemplo src/steps/${carpeta}/${ids[0]}/${ids[0]}.steps.ts); los pasos que usan dos o más casos, en src/steps/${carpeta}/compartidos/<tema>.steps.ts (kebab-case, por ejemplo acceso.steps.ts); páginas en src/pages/${carpeta}/<Pantalla>Page.ts, una por pantalla y con el nombre de la pantalla del sistema, no del caso; registradas en src/support/fixtures.ts.`,
+    'Si una frase ya existe en otro archivo de steps, no la repitas: usa la existente. Si el paso que escribes lo necesitan dos o más casos, déjalo en compartidos/.',
+    'Nombres: localizadores de la página con prefijo según el elemento (btnGuardar, inputRun, textoTramo, comboOrden, enlaceVolver, tablaResultados), métodos con verbo (presionarX, ingresarX, seleccionarX, obtenerX, estaVisibleX), todo en español.',
+  ].join('\n');
+}
+
+function apiDelMotor(estructura: 'modulos' | 'planes' = 'planes'): string {
   const leer = (ruta: string): string => {
     try {
       return fs.readFileSync(path.join(RAIZ, ruta), 'utf-8');
@@ -613,11 +632,13 @@ function apiDelMotor(): string {
   const firmas = [...leer('src/pages/BasePage.ts').matchAll(/^\s*((?:protected )?async \w+\(.*\)(?::[^{]+)?)\s*\{/gm)].map(([, firma]) => firma.trim());
   return [
     'El motor ya está revisado y CLAUDE.md ya está cargado: no leas CLAUDE.md, BasePage.ts, verificaciones.ts, motor.ts, preparacion.ts ni evidencia/.',
-    'Desde src/pages/<requerimiento>/<modulo>/: BasePage en ../../BasePage, PdfReportManager (tipo) en ../../../evidencia/pdfReportManager, MensajeValidacion en ../../verificaciones, get en ../../../config/config. Cada página: constructor(page: Page, pdfReport: PdfReportManager) { super(page, pdfReport); }',
+    estructura === 'planes'
+      ? 'Desde src/pages/<requerimiento>/<modulo>/: BasePage en ../../BasePage, PdfReportManager (tipo) en ../../../evidencia/pdfReportManager, MensajeValidacion en ../../verificaciones, get en ../../../config/config. Cada página: constructor(page: Page, pdfReport: PdfReportManager) { super(page, pdfReport); }'
+      : 'Desde src/pages/<modulo>/: BasePage en ../BasePage, PdfReportManager (tipo) en ../../evidencia/pdfReportManager, MensajeValidacion en ../verificaciones, get en ../../config/config. Cada página: constructor(page: Page, pdfReport: PdfReportManager) { super(page, pdfReport); }',
     'Métodos de BasePage (registran la evidencia):',
     ...firmas,
     'clickCheckBox solo marca: para desmarcar usa click. descargar devuelve la ruta guardada y antepone un número al nombre (<número>-reporte.csv): compara con endsWith.',
-    'MensajeValidacion = { paso, ok, falla }. Los textos de evidencia van en <Modulo>Mensajes.ts junto a la página, no sueltos dentro de ella.',
+    'MensajeValidacion = { paso, ok, falla }. Los textos de evidencia van en <Pantalla>Mensajes.ts junto a la página, no sueltos dentro de ella.',
   ].join('\n');
 }
 
@@ -742,6 +763,15 @@ async function trabajarCaso(caso: CasoAutomatizado, entradaInicial: string, opci
     if (respuesta.sesion) {
       sesiones.set(caso.id, respuesta.sesion);
     }
+    if (respuesta.error && reanudadas.delete(caso.id)) {
+      sesiones.delete(caso.id);
+      caso.intentos -= 1;
+      continue;
+    }
+    if (opciones.arreglo && respuesta.texto && !respuesta.error) {
+      const resumen = ultimoParrafo(respuesta.texto);
+      if (resumen) anotarHilo(opciones.requerimiento, caso.id, { mensaje: { de: 'claude', texto: ocultarClaves(RAIZ, resumen) } });
+    }
     if (respuesta.error) {
       devolverALaCola(caso);
       return `Claude no pudo seguir: ${respuesta.error.slice(0, 200)}`;
@@ -834,7 +864,7 @@ async function trabajarCaso(caso: CasoAutomatizado, entradaInicial: string, opci
 function rutaDelEscenario(datos: ReturnType<typeof casosConEstado>['casos'][number], opciones: Opciones): string {
   const existente = datos.escenarios[0]?.rutaFeature;
   if (existente) return existente;
-  const { ruta, texto } = nuevoEscenarioDesdeCaso(datos, opciones.requerimiento, opciones.modulo);
+  const { ruta, texto } = nuevoEscenario(datos, opciones.requerimiento, opciones.modulo);
   const destino = resolverRutaSegura(ruta);
   if (!fs.existsSync(destino)) {
     fs.mkdirSync(path.dirname(destino), { recursive: true });
@@ -866,6 +896,17 @@ export async function automatizar(opciones: Opciones): Promise<Automatizacion> {
   notas = [];
   respuestas = [];
   sesiones.clear();
+  reanudadas.clear();
+  if (opciones.arreglo) {
+    for (const caso of elegidos) {
+      const hilo = leerHilo(opciones.requerimiento, caso.id);
+      if (hilo.sesion) {
+        sesiones.set(caso.id, hilo.sesion);
+        reanudadas.add(caso.id);
+      }
+      anotarHilo(opciones.requerimiento, caso.id, { mensaje: { de: 'tú', texto: ocultarClaves(RAIZ, opciones.arreglo) } });
+    }
+  }
   escritosEnLote.clear();
   ejecutarSueltos.clear();
   delLote.clear();
@@ -889,6 +930,7 @@ export async function automatizar(opciones: Opciones): Promise<Automatizacion> {
     archivos: mismo ? anterior.archivos : [],
     codigo: mismo ? anterior.codigo : undefined,
     pantalla: mismo ? anterior.pantalla : undefined,
+    direccion: mismo ? anterior.direccion : undefined,
     enCurso: true,
     actividad: 'Preparando',
     inicio: new Date().toISOString(),
@@ -1154,6 +1196,15 @@ async function recorrer(opciones: Opciones, elegidos: ReturnType<typeof casosCon
   for (const caso of actual.casos) {
     if (!TERMINADOS.includes(caso.estado) && caso.estado !== 'esperando') caso.estado = 'detenido';
   }
+  if (opciones.arreglo) {
+    for (const caso of actual.casos) {
+      const resultado = caso.estado === 'listo' ? 'pasó' : caso.estado === 'fallo' ? 'falló' : 'detenido';
+      anotarHilo(opciones.requerimiento, caso.id, {
+        mensaje: { de: 'runly', resultado, texto: ocultarClaves(RAIZ, resultado === 'pasó' ? 'La prueba pasó.' : (caso.motivo ?? 'La prueba no terminó.')) },
+        sesion: sesiones.get(caso.id),
+      });
+    }
+  }
   actual.enCurso = false;
   actual.pausa = undefined;
   actual.fin = new Date().toISOString();
@@ -1222,6 +1273,23 @@ export function indicar(texto: string): void {
 export function registrarAutomatizacion(enrutador: Enrutador): void {
   enrutador.ruta('GET', '/api/cuota', async (_pedido, res) => {
     responderJson(res, 200, { cuota: await consultarCuota() });
+  });
+
+  enrutador.ruta('GET', '/api/hilo', ({ req }, res) => {
+    const consulta = new URL(req.url ?? '/', 'http://local').searchParams;
+    const requerimiento = consulta.get('requerimiento') ?? '';
+    const id = consulta.get('id') ?? '';
+    if (!requerimiento || !id) throw new ErrorDeUsuario('Falta el requerimiento o el caso.');
+    responderJson(res, 200, { mensajes: leerHilo(requerimiento, id).mensajes });
+  });
+
+  enrutador.ruta('DELETE', '/api/hilo', ({ req }, res) => {
+    const consulta = new URL(req.url ?? '/', 'http://local').searchParams;
+    const requerimiento = consulta.get('requerimiento') ?? '';
+    const id = consulta.get('id') ?? '';
+    if (!requerimiento || !id) throw new ErrorDeUsuario('Falta el requerimiento o el caso.');
+    reiniciarHilo(requerimiento, id);
+    responderJson(res, 200, { mensajes: [] });
   });
 
   enrutador.ruta('GET', '/api/automatizacion', (_pedido, res) => {

@@ -4,7 +4,8 @@ import * as path from 'node:path';
 import { RAIZ, resolverRutaSegura, rutaRelativa } from './archivos';
 import { cargarCatalogo } from './catalogo';
 import { CARPETA_FEATURES, pasosSinDefinir } from './escenarios';
-import { escribirFeature, type FeatureEditable, leerFeature, nuevoEscenarioDesdeCaso } from './gherkin';
+import { nuevoEscenario } from './estructura';
+import { escribirFeature, type FeatureEditable, leerFeature } from './gherkin';
 import { leerCasos } from './planilla';
 import { type Enrutador, ErrorDeUsuario, leerJson, responderJson } from './rutas';
 
@@ -68,7 +69,7 @@ export function registrarFeatures(enrutador: Enrutador): void {
     if (!requerimiento || !modulo || !idCaso) throw new ErrorDeUsuario('Faltan el requerimiento, el módulo o el caso.');
     const caso = leerCasos(requerimiento).casos.find((item) => item.id === idCaso);
     if (!caso) throw new ErrorDeUsuario(`No está el caso ${idCaso} en el Excel.`, 404);
-    const { ruta, texto } = nuevoEscenarioDesdeCaso(caso, requerimiento, modulo);
+    const { ruta, texto } = nuevoEscenario(caso, requerimiento, modulo);
     responderJson(res, 200, { ruta, texto, existe: fs.existsSync(rutaDeFeature(ruta)), ...analizar(texto) });
   });
 

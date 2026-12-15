@@ -185,7 +185,9 @@ function lineasDePasos(texto: string): string[] {
     .filter(Boolean);
 }
 
-export function nuevoEscenarioDesdeCaso(caso: CasoExcel, requerimiento: string, modulo: string): { ruta: string; texto: string } {
+export type Estructura = 'modulos' | 'planes';
+
+export function nuevoEscenarioDesdeCaso(caso: CasoExcel, requerimiento: string, modulo: string, estructura: Estructura = 'modulos', ocupada: (ruta: string) => boolean = () => false): { ruta: string; texto: string } {
   const moduloCamel = camelCase(modulo) || 'general';
   const tagModulo = `@${moduloCamel[0].toUpperCase()}${moduloCamel.slice(1)}`;
   const acciones = lineasDePasos(caso.pasos);
@@ -194,20 +196,27 @@ export function nuevoEscenarioDesdeCaso(caso: CasoExcel, requerimiento: string, 
     pasos.push({ palabra: indice === 0 ? 'Then' : 'And', texto });
   }
   const nombre = caso.nombre || caso.id;
-  const feature: FeatureEditable = {
-    nombre,
-    descripcion: '',
-    tags: [],
-    escenarios: [{
+  const comando = `npm test -- --tags "@${caso.id}"`;
+  if (estructura === 'planes') {
+    const feature: FeatureEditable = {
       nombre,
-      tags: [`@${caso.id}`, tagModulo, `@${requerimiento}`],
-      comando: `npm test -- --tags "@${caso.id}"`,
-      tipo: 'Scenario',
-      pasos,
-    }],
+      descripcion: '',
+      tags: [],
+      escenarios: [{ nombre, tags: [`@${caso.id}`, tagModulo, `@${requerimiento}`], comando, tipo: 'Scenario', pasos }],
+    };
+    return {
+      ruta: `src/features/${requerimiento}/${moduloCamel}/${camelCase(nombre) || caso.id.toLowerCase()}.feature`,
+      texto: escribirFeature(feature),
+    };
+  }
+  const idLimpio = caso.id.replace(/[^\w-]/g, '') || camelCase(nombre) || 'caso';
+  const rutaDe = (carpeta: string): string => `src/features/${moduloCamel}/${carpeta}/${carpeta}.feature`;
+  const carpeta = ocupada(rutaDe(idLimpio)) ? `${requerimiento}-${idLimpio}` : idLimpio;
+  const feature: FeatureEditable = {
+    nombre: `${caso.id} - ${nombre}`,
+    descripcion: '',
+    tags: [tagModulo, `@${caso.id}`, `@${requerimiento}`],
+    escenarios: [{ nombre, tags: [], comando, tipo: 'Scenario', pasos }],
   };
-  return {
-    ruta: `src/features/${requerimiento}/${moduloCamel}/${camelCase(nombre) || caso.id.toLowerCase()}.feature`,
-    texto: escribirFeature(feature),
-  };
+  return { ruta: rutaDe(carpeta), texto: escribirFeature(feature) };
 }

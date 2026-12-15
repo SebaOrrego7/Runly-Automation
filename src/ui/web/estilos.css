@@ -786,7 +786,7 @@ h2 > svg { inline-size: 18px; block-size: 18px; margin-inline-end: 8px; vertical
 .codigo-vacio svg { inline-size: 28px; block-size: 28px; opacity: 0.6; }
 .mini-navegador { padding: 0; overflow: hidden; }
 .barra-mini { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-block-end: 1px solid var(--borde); background: var(--superficie-alta); }
-.direccion-mini { flex: 1; min-inline-size: 0; display: flex; align-items: center; gap: 8px; padding: 5px 12px; border-radius: 999px; background: var(--fondo); color: var(--texto-suave); font-size: 0.78rem; }
+.direccion-mini { flex: 1 1 100%; min-inline-size: 0; display: flex; align-items: center; gap: 8px; padding: 5px 12px; border-radius: 999px; background: var(--fondo); color: var(--texto-suave); font-size: 0.78rem; }
 .direccion-mini svg { flex: none; inline-size: 14px; block-size: 14px; }
 .direccion-mini > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mini-navegador[data-estado="activo"] .direccion-mini svg { color: var(--acento-icono); animation: girar 2.4s linear infinite; }
@@ -1965,6 +1965,16 @@ p, li { text-wrap: pretty; }
 .automatizar.crear #controles-auto .nota-auto .boton-icono { min-inline-size: 42px; min-block-size: 42px; background: var(--acento); color: var(--sobre-acento, #fff); border-color: transparent; }
 .modo-chat { grid-column: 1 / -1; margin: 0; align-items: center; }
 .titulo-chat { display: inline-flex; align-items: center; gap: 6px; flex-basis: 100%; color: var(--texto-fuerte); font-size: var(--texto-base); }
+.hilo-caso { grid-column: 1 / -1; display: grid; gap: 6px; padding: 8px 10px; border: 1px solid var(--borde); border-radius: var(--radio); background: var(--superficie); }
+.hilo-caso[hidden] { display: none; }
+.hilo-caso header { display: flex; justify-content: space-between; align-items: baseline; color: var(--texto-suave); font-size: var(--texto-chico); }
+.hilo-caso ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-block-size: 180px; overflow-y: auto; }
+.mensaje-hilo { display: grid; gap: 1px; padding: 6px 9px; border-radius: var(--radio); background: var(--superficie-alta); font-size: var(--texto-chico); }
+.mensaje-hilo.de-tu { background: var(--acento-fondo); justify-self: end; max-inline-size: 92%; }
+.mensaje-hilo span { color: var(--texto-suave); font-size: 0.85em; }
+.mensaje-hilo p { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.mensaje-hilo[data-resultado="paso"] { border-inline-start: 3px solid var(--ok); }
+.mensaje-hilo[data-resultado="fallo"] { border-inline-start: 3px solid var(--falla); }
 .titulo-chat svg { inline-size: 18px; block-size: 18px; color: var(--acento-icono); }
 @media (min-width: 981px) {
   .automatizar.crear:not(.trabajando) .lado-auto > #controles-auto { order: 1; }

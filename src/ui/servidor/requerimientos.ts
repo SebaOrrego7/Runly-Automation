@@ -11,7 +11,7 @@ import { excelDelRequerimiento, casosDelExcel, fijarIds, lecturaDelPlan,
   ARCHIVO_COLUMNAS, carpetaDelRequerimiento, claveEscenario, type Columnas, estadoDelCaso, type EstadoCaso, guardarColumnas, guardarPista, leerCasos, leerPistas,
   nombreLegible, requerimientoDelNombre,
 } from './planilla';
-import { nuevoEscenarioDesdeCaso } from './gherkin';
+import { estructuraDelProyecto, nuevoEscenario } from './estructura';
 import { compararCasos } from './cambios';
 import { csvDeResultados } from './exportar';
 import { type Enrutador, ErrorDeUsuario, leerCuerpo, leerJson, responderJson } from './rutas';
@@ -27,10 +27,19 @@ function nombresDeRequerimientos(): string[] {
     .sort();
 }
 
-export function modulosDelRequerimiento(requerimiento: string): string[] {
+export function modulosDelRequerimiento(requerimiento: string, propios: Array<{ rutaFeature: string }> = []): string[] {
+  if (estructuraDelProyecto() === 'modulos') {
+    return [...new Set(propios.map((escenario) => escenario.rutaFeature.split('/')[0]).filter((carpeta) => carpeta && !carpeta.endsWith('.feature')))].sort();
+  }
   const carpeta = path.join(CARPETA_FEATURES, requerimiento);
   if (!fs.existsSync(carpeta)) return [];
   return fs.readdirSync(carpeta, { withFileTypes: true }).filter((entrada) => entrada.isDirectory()).map((entrada) => entrada.name).sort();
+}
+
+function esDelPlan(escenario: { rutaFeature: string; tags: string[] }, requerimiento: string, otros: string[]): boolean {
+  const etiquetas = escenario.tags.map((tag) => tag.toLowerCase());
+  if (otros.some((otro) => escenario.rutaFeature.startsWith(`${otro}/`))) return false;
+  return etiquetas.includes(`@${requerimiento}`.toLowerCase()) || !otros.some((otro) => etiquetas.includes(`@${otro}`.toLowerCase()));
 }
 
 export function casosConEstado(requerimiento: string) {
@@ -56,9 +65,10 @@ export function casosConEstado(requerimiento: string) {
   const escenarios = escenariosEnDisco(cargarCatalogo());
   const estado = leerEstado();
   const pistas = leerPistas(requerimiento);
-  const ajenos = nombresDeRequerimientos().filter((nombre) => nombre !== requerimiento).map((nombre) => `${nombre}/`);
+  const ajenos = nombresDeRequerimientos().filter((nombre) => nombre !== requerimiento);
+  const delPlan = escenarios.filter((escenario) => esDelPlan(escenario, requerimiento, ajenos));
   const casos = lectura.casos.map((caso) => {
-    const propios = escenarios.filter((escenario) => !ajenos.some((carpeta) => escenario.rutaFeature.startsWith(carpeta)) && escenario.tags.some((tag) => tag.toLowerCase() === `@${caso.id}`.toLowerCase()));
+    const propios = delPlan.filter((escenario) => escenario.tags.some((tag) => tag.toLowerCase() === `@${caso.id}`.toLowerCase()));
     return {
       ...caso,
       pista: pistas[caso.id],
@@ -70,7 +80,7 @@ export function casosConEstado(requerimiento: string) {
       })),
     };
   });
-  return { ...lectura, titulo, casos, modulos: modulosDelRequerimiento(requerimiento) };
+  return { ...lectura, titulo, casos, modulos: modulosDelRequerimiento(requerimiento, delPlan.filter((escenario) => escenario.tags.some((tag) => tag.toLowerCase() === `@${requerimiento}`.toLowerCase()))) };
 }
 
 function resumen(requerimiento: string) {
@@ -195,7 +205,7 @@ export function registrarRequerimientos(enrutador: Enrutador): void {
     const { modulo } = await leerJson<{ modulo?: string }>(req);
     const creados: string[] = [];
     for (const caso of casosConEstado(parametros.req).casos.filter((item) => item.estado === 'sin escenario')) {
-      const { ruta, texto } = nuevoEscenarioDesdeCaso(caso, parametros.req, modulo?.trim() || 'general');
+      const { ruta, texto } = nuevoEscenario(caso, parametros.req, modulo?.trim() || 'general');
       const destino = resolverRutaSegura(ruta);
       if (fs.existsSync(destino)) continue;
       fs.mkdirSync(path.dirname(destino), { recursive: true });

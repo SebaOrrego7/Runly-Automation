@@ -477,9 +477,9 @@ ${AYUDA}`, codigo: 1 };
 
 // src/ui/servidor/servidor.ts
 var import_node_child_process13 = require("node:child_process");
-var fs37 = __toESM(require("node:fs"));
+var fs39 = __toESM(require("node:fs"));
 var import_node_http = require("node:http");
-var path38 = __toESM(require("node:path"));
+var path40 = __toESM(require("node:path"));
 
 // src/ui/servidor/ejecucion.ts
 var import_node_child_process4 = require("node:child_process");
@@ -496,10 +496,10 @@ var fs4 = __toESM(require("node:fs"));
 var path5 = __toESM(require("node:path"));
 var CARPETA_STEPS = path5.join(RAIZ, "src", "steps");
 var DEFINICION = /\b(?:Given|When|Then|Step)\(\s*(?:(['"`])((?:\\.|(?!\1).)*)\1|(\/(?:\\.|[^/\n])+\/[a-z]*))/g;
-function catalogoDesdeCodigo(codigo, archivo2) {
+function catalogoDesdeCodigo(codigo, archivo3) {
   return [...codigo.matchAll(DEFINICION)].map((coincidencia) => ({
     patron: coincidencia[3] ?? coincidencia[2].replace(/\\(.)/g, "$1"),
-    archivo: archivo2
+    archivo: archivo3
   }));
 }
 function archivosDeSteps(carpeta2) {
@@ -511,7 +511,7 @@ function archivosDeSteps(carpeta2) {
   });
 }
 function cargarCatalogo() {
-  return archivosDeSteps(CARPETA_STEPS).flatMap((archivo2) => catalogoDesdeCodigo(fs4.readFileSync(archivo2, "utf-8"), rutaRelativa(archivo2))).sort((primero, segundo) => primero.patron.localeCompare(segundo.patron, "es"));
+  return archivosDeSteps(CARPETA_STEPS).flatMap((archivo3) => catalogoDesdeCodigo(fs4.readFileSync(archivo3, "utf-8"), rutaRelativa(archivo3))).sort((primero, segundo) => primero.patron.localeCompare(segundo.patron, "es"));
 }
 var PARAMETROS = {
   string: `(?:"[^"]*"|'[^']*')`,
@@ -681,7 +681,7 @@ function camelCase(texto2) {
 function lineasDePasos(texto2) {
   return texto2.split(/\r?\n/).map((linea) => linea.replace(/^\s*(\d+[.)-]|[-•*])\s*/, "").trim()).filter(Boolean);
 }
-function nuevoEscenarioDesdeCaso(caso, requerimiento, modulo) {
+function nuevoEscenarioDesdeCaso(caso, requerimiento, modulo, estructura = "modulos", ocupada = () => false) {
   const moduloCamel = camelCase(modulo) || "general";
   const tagModulo = `@${moduloCamel[0].toUpperCase()}${moduloCamel.slice(1)}`;
   const acciones = lineasDePasos(caso.pasos);
@@ -690,22 +690,29 @@ function nuevoEscenarioDesdeCaso(caso, requerimiento, modulo) {
     pasos.push({ palabra: indice === 0 ? "Then" : "And", texto: texto2 });
   }
   const nombre = caso.nombre || caso.id;
-  const feature = {
-    nombre,
-    descripcion: "",
-    tags: [],
-    escenarios: [{
+  const comando = `npm test -- --tags "@${caso.id}"`;
+  if (estructura === "planes") {
+    const feature2 = {
       nombre,
-      tags: [`@${caso.id}`, tagModulo, `@${requerimiento}`],
-      comando: `npm test -- --tags "@${caso.id}"`,
-      tipo: "Scenario",
-      pasos
-    }]
+      descripcion: "",
+      tags: [],
+      escenarios: [{ nombre, tags: [`@${caso.id}`, tagModulo, `@${requerimiento}`], comando, tipo: "Scenario", pasos }]
+    };
+    return {
+      ruta: `src/features/${requerimiento}/${moduloCamel}/${camelCase(nombre) || caso.id.toLowerCase()}.feature`,
+      texto: escribirFeature(feature2)
+    };
+  }
+  const idLimpio = caso.id.replace(/[^\w-]/g, "") || camelCase(nombre) || "caso";
+  const rutaDe = (carpeta3) => `src/features/${moduloCamel}/${carpeta3}/${carpeta3}.feature`;
+  const carpeta2 = ocupada(rutaDe(idLimpio)) ? `${requerimiento}-${idLimpio}` : idLimpio;
+  const feature = {
+    nombre: `${caso.id} - ${nombre}`,
+    descripcion: "",
+    tags: [tagModulo, `@${caso.id}`, `@${requerimiento}`],
+    escenarios: [{ nombre, tags: [], comando, tipo: "Scenario", pasos }]
   };
-  return {
-    ruta: `src/features/${requerimiento}/${moduloCamel}/${camelCase(nombre) || caso.id.toLowerCase()}.feature`,
-    texto: escribirFeature(feature)
-  };
+  return { ruta: rutaDe(carpeta2), texto: escribirFeature(feature) };
 }
 
 // src/ui/servidor/escenarios.ts
@@ -743,11 +750,11 @@ function rutaDelFeatureEnDisco(absoluta) {
   return path6.relative(CARPETA_FEATURES, absoluta).split(path6.sep).join("/");
 }
 function escenariosEnDisco(catalogo, subcarpeta = "") {
-  return archivosFeature(path6.join(CARPETA_FEATURES, subcarpeta)).flatMap((archivo2) => {
-    const { feature } = analizarFeature(fs5.readFileSync(archivo2, "utf-8"));
+  return archivosFeature(path6.join(CARPETA_FEATURES, subcarpeta)).flatMap((archivo3) => {
+    const { feature } = analizarFeature(fs5.readFileSync(archivo3, "utf-8"));
     const antecedentesSinDefinir = pasosSinDefinir({ ...feature, escenarios: [] }, catalogo).length;
     return feature.escenarios.map((escenario) => ({
-      rutaFeature: rutaDelFeatureEnDisco(archivo2),
+      rutaFeature: rutaDelFeatureEnDisco(archivo3),
       titulo: escenario.nombre,
       esquema: Boolean(escenario.ejemplos),
       tags: [...feature.tags, ...escenario.tags],
@@ -1012,9 +1019,9 @@ function creados(raiz = RAIZ) {
   }
 }
 function registrarCreados(rutas, raiz = RAIZ) {
-  const archivo2 = path8.join(raiz, "target", "runly", "creados.json");
-  fs7.mkdirSync(path8.dirname(archivo2), { recursive: true });
-  fs7.writeFileSync(archivo2, JSON.stringify([.../* @__PURE__ */ new Set([...creados(raiz), ...rutas])]));
+  const archivo3 = path8.join(raiz, "target", "runly", "creados.json");
+  fs7.mkdirSync(path8.dirname(archivo3), { recursive: true });
+  fs7.writeFileSync(archivo3, JSON.stringify([.../* @__PURE__ */ new Set([...creados(raiz), ...rutas])]));
 }
 function anotarArchivos(requerimiento, id, archivos3) {
   let todos = {};
@@ -1051,6 +1058,7 @@ function instruccionExistente(perfil, datos, requerimiento) {
       perfil.ejemplo ? `- Caso de ejemplo para copiar el estilo: ${perfil.ejemplo}. L\xE9elo primero.` : ""
     ].filter(Boolean).join("\n"),
     guias.length ? `Lee antes ${guias.join(", ")} y respeta lo que digan.` : "",
+    "Antes de escribir, mira c\xF3mo est\xE1 ordenado y nombrado el proyecto (carpetas por m\xF3dulo o por caso, d\xF3nde van los steps compartidos, may\xFAsculas y guiones de los nombres de archivo, orden de los tags, prefijos de los localizadores, nombres de m\xE9todos y de clases, si usa World o fixtures) y haz lo mismo: pon cada archivo donde lo pondr\xEDa el equipo, con sus mismos nombres. Su orden manda sobre cualquier otra convenci\xF3n.",
     `Caso del Excel. Nombre: ${datos.nombre}`,
     `Pasos:
 ${datos.pasos || "(sin pasos)"}`,
@@ -1072,9 +1080,9 @@ var import_node_crypto = require("node:crypto");
 var fs8 = __toESM(require("node:fs"));
 var path9 = __toESM(require("node:path"));
 var carpetaDeHistorial = (raiz) => path9.join(raiz, "target", "runly", "evidencia");
-function leerResultado(archivo2) {
+function leerResultado(archivo3) {
   try {
-    return JSON.parse(fs8.readFileSync(archivo2, "utf-8"));
+    return JSON.parse(fs8.readFileSync(archivo3, "utf-8"));
   } catch {
     return null;
   }
@@ -1083,9 +1091,9 @@ function adjuntos(paso) {
   return [...(paso.attachments ?? []).flatMap((item) => item.source ? [path9.basename(item.source)] : []), ...(paso.steps ?? []).flatMap(adjuntos)];
 }
 function grupoDe(resultado) {
-  const archivo2 = resultado.fullName?.split(" \u203A ")[0];
+  const archivo3 = resultado.fullName?.split(" \u203A ")[0];
   const tags = (resultado.labels ?? []).filter((etiqueta) => etiqueta.name === "tag").map((etiqueta) => etiqueta.value).sort();
-  return archivo2 ? `${archivo2}|${tags.join(" ")}` : "";
+  return archivo3 ? `${archivo3}|${tags.join(" ")}` : "";
 }
 function quitarAnteriores(destino, actuales, grupos) {
   for (const nombre of fs8.readdirSync(destino).filter((item) => item.endsWith("-result.json") && !actuales.has(item))) {
@@ -1130,9 +1138,9 @@ function copiarUltimos(raiz) {
 }
 var NOMBRES_AMBIENTE = [["URL", "Direcci\xF3n"], ["Sistema", "Sistema"], ["Ciclo de prueba", "Ciclo de prueba"], ["Ejecutor", "Ejecutado por"], ["Navegador", "Navegador"], ["Sistema operativo", "Sistema operativo"]];
 function ambienteDe(raiz) {
-  const archivo2 = path9.join(carpetaDeHistorial(raiz), "environment.properties");
-  if (!fs8.existsSync(archivo2)) return [];
-  const valores = new Map(fs8.readFileSync(archivo2, "utf-8").split(/\r?\n/).filter((linea) => linea.includes("=")).map((linea) => {
+  const archivo3 = path9.join(carpetaDeHistorial(raiz), "environment.properties");
+  if (!fs8.existsSync(archivo3)) return [];
+  const valores = new Map(fs8.readFileSync(archivo3, "utf-8").split(/\r?\n/).filter((linea) => linea.includes("=")).map((linea) => {
     const corte = linea.indexOf("=");
     return [linea.slice(0, corte).replace(/\\ /g, " "), linea.slice(corte + 1)];
   }));
@@ -1178,10 +1186,10 @@ function carpetaPrivada(raiz, ...partes) {
 function guardadas(raiz) {
   const claves = /* @__PURE__ */ new Map();
   const compartidas = path10.join(raiz, ...COMPARTIDAS);
-  for (const archivo2 of [...archivos(raiz), ...fs9.existsSync(compartidas) ? [compartidas] : []]) {
-    for (const [clave, valor] of pares(fs9.readFileSync(archivo2, "utf-8"))) {
+  for (const archivo3 of [...archivos(raiz), ...fs9.existsSync(compartidas) ? [compartidas] : []]) {
+    for (const [clave, valor] of pares(fs9.readFileSync(archivo3, "utf-8"))) {
       const limpio = valor.replace(/^(["'])(.*)\1$/, "$2");
-      if (archivo2 === compartidas && !DE_ACCESO.test(clave)) continue;
+      if (archivo3 === compartidas && !DE_ACCESO.test(clave)) continue;
       if (limpio.length >= 4 && !NO_SON_ACCESO.has(clave) && !claves.has(clave)) claves.set(clave, limpio);
     }
   }
@@ -1609,16 +1617,16 @@ var os3 = __toESM(require("node:os"));
 var path13 = __toESM(require("node:path"));
 var huella = (texto2) => (0, import_node_crypto2.createHash)("sha1").update(texto2).digest("hex").slice(0, 12);
 var hoyLocal = () => (/* @__PURE__ */ new Date()).toLocaleDateString("en-CA");
-function leer2(archivo2) {
+function leer2(archivo3) {
   try {
-    const guardada = JSON.parse(fs11.readFileSync(archivo2, "utf-8"));
+    const guardada = JSON.parse(fs11.readFileSync(archivo3, "utf-8"));
     return { monedas: Number(guardada.monedas) || 0, saludos: guardada.saludos ?? {}, casos: guardada.casos ?? [] };
   } catch {
     return null;
   }
 }
-function ganarMonedas(datos, hoy = hoyLocal(), archivo2 = process.env.RUNLY_MONEDAS ?? path13.join(os3.homedir(), ".runly", "monedas.json")) {
-  const billetera = leer2(archivo2) ?? { monedas: Math.min(1e3, Math.max(0, Math.floor(Number(datos.previas) || 0))), saludos: {}, casos: [] };
+function ganarMonedas(datos, hoy = hoyLocal(), archivo3 = process.env.RUNLY_MONEDAS ?? path13.join(os3.homedir(), ".runly", "monedas.json")) {
+  const billetera = leer2(archivo3) ?? { monedas: Math.min(1e3, Math.max(0, Math.floor(Number(datos.previas) || 0))), saludos: {}, casos: [] };
   let ganadas = 0;
   const proyecto = huella(datos.proyecto);
   if (datos.saludo && billetera.saludos[proyecto] !== hoy) {
@@ -1632,8 +1640,8 @@ function ganarMonedas(datos, hoy = hoyLocal(), archivo2 = process.env.RUNLY_MONE
     ganadas++;
   }
   billetera.monedas += ganadas;
-  fs11.mkdirSync(path13.dirname(archivo2), { recursive: true });
-  fs11.writeFileSync(archivo2, JSON.stringify(billetera));
+  fs11.mkdirSync(path13.dirname(archivo3), { recursive: true });
+  fs11.writeFileSync(archivo3, JSON.stringify(billetera));
   return { monedas: billetera.monedas, ganadas };
 }
 function registrarMonedas(enrutador) {
@@ -1723,9 +1731,9 @@ function get(key, porDefecto) {
 function estaVacio(valor) {
   return valor === void 0 || valor.trim() === "";
 }
-function cargar(archivo2) {
+function cargar(archivo3) {
   const propiedades = /* @__PURE__ */ new Map();
-  const ruta = path15.join(RECURSOS, archivo2);
+  const ruta = path15.join(RECURSOS, archivo3);
   if (!fs13.existsSync(ruta)) return propiedades;
   for (const linea of fs13.readFileSync(ruta, "utf-8").split(/\r?\n/)) {
     const limpia = linea.trim();
@@ -1812,9 +1820,9 @@ function registrarNavegadorElegido(enrutador) {
 
 // src/ui/servidor/documentacion.ts
 var import_node_child_process10 = require("node:child_process");
-var fs32 = __toESM(require("node:fs"));
+var fs34 = __toESM(require("node:fs"));
 var os8 = __toESM(require("node:os"));
-var path33 = __toESM(require("node:path"));
+var path35 = __toESM(require("node:path"));
 
 // plantilla/src/utilidades/xlsx.ts
 var fs16 = __toESM(require("node:fs"));
@@ -2300,7 +2308,7 @@ function carpetaDelRequerimiento(requerimiento) {
 function excelDelRequerimiento(requerimiento) {
   const carpeta2 = carpetaDelRequerimiento(requerimiento);
   if (!fs17.existsSync(carpeta2)) return null;
-  const excel2 = fs17.readdirSync(carpeta2).filter((archivo2) => EXTENSIONES_EXCEL.includes(path18.extname(archivo2).toLowerCase()) && !archivo2.startsWith("~$")).map((archivo2) => ({ archivo: archivo2, fecha: fs17.statSync(path18.join(carpeta2, archivo2)).mtimeMs })).sort((primero, segundo) => segundo.fecha - primero.fecha)[0]?.archivo;
+  const excel2 = fs17.readdirSync(carpeta2).filter((archivo3) => EXTENSIONES_EXCEL.includes(path18.extname(archivo3).toLowerCase()) && !archivo3.startsWith("~$")).map((archivo3) => ({ archivo: archivo3, fecha: fs17.statSync(path18.join(carpeta2, archivo3)).mtimeMs })).sort((primero, segundo) => segundo.fecha - primero.fecha)[0]?.archivo;
   return excel2 ? path18.join(carpeta2, excel2) : null;
 }
 function columnasGuardadas(requerimiento) {
@@ -2489,9 +2497,9 @@ ${recortar(pasos)}` : ""}`];
 
 // src/ui/servidor/automatizacion.ts
 var import_node_child_process9 = require("node:child_process");
-var fs31 = __toESM(require("node:fs"));
+var fs33 = __toESM(require("node:fs"));
 var os7 = __toESM(require("node:os"));
-var path32 = __toESM(require("node:path"));
+var path34 = __toESM(require("node:path"));
 
 // src/ui/web/pregunta.js
 var LARGO = 140;
@@ -2539,8 +2547,8 @@ function resumenDeCucumber(texto2) {
 
 // src/ui/servidor/ayudante.ts
 var crypto2 = __toESM(require("node:crypto"));
-var fs24 = __toESM(require("node:fs"));
-var path26 = __toESM(require("node:path"));
+var fs25 = __toESM(require("node:fs"));
+var path27 = __toESM(require("node:path"));
 
 // src/ui/servidor/reparar.ts
 var import_node_child_process6 = require("node:child_process");
@@ -2717,9 +2725,9 @@ ${[...metodos.values()].join("\n\n")}
 }
 
 // src/ui/servidor/requerimientos.ts
-var fs22 = __toESM(require("node:fs"));
+var fs23 = __toESM(require("node:fs"));
 var os4 = __toESM(require("node:os"));
-var path24 = __toESM(require("node:path"));
+var path25 = __toESM(require("node:path"));
 
 // src/ui/web/nombres.js
 function nombreDelPdf(titulo, ejemplo) {
@@ -2730,6 +2738,32 @@ function rutaDelPdf({ rutaFeature, titulo, ejemplo, esquema }) {
   const carpeta2 = `target/evidencias-pdf/${rutaFeature}`;
   if (esquema && !ejemplo) return `${carpeta2}/${rutaFeature.split("/").pop()} - feature completo.pdf`;
   return `${carpeta2}/${nombreDelPdf(titulo, ejemplo)}.pdf`;
+}
+
+// src/ui/servidor/estructura.ts
+var fs22 = __toESM(require("node:fs"));
+var path24 = __toESM(require("node:path"));
+function estructuraDelProyecto(raiz = RAIZ) {
+  const carpetasDe = (ruta) => {
+    try {
+      return fs22.readdirSync(ruta, { withFileTypes: true }).filter((entrada) => entrada.isDirectory()).map((entrada) => entrada.name);
+    } catch {
+      return [];
+    }
+  };
+  const planes = new Set(carpetasDe(path24.join(raiz, "planillas")));
+  return carpetasDe(path24.join(raiz, "src", "features")).some((carpeta2) => planes.has(carpeta2)) ? "planes" : "modulos";
+}
+function nuevoEscenario(caso, requerimiento, modulo, raiz = RAIZ) {
+  const estructura = estructuraDelProyecto(raiz);
+  const delOtroPlan = (ruta) => {
+    try {
+      return !new RegExp(`@${requerimiento}(\\s|$)`, "i").test(fs22.readFileSync(path24.join(raiz, ruta), "utf-8"));
+    } catch {
+      return false;
+    }
+  };
+  return nuevoEscenarioDesdeCaso(caso, requerimiento, modulo, estructura, delOtroPlan);
 }
 
 // src/ui/servidor/exportar.ts
@@ -2748,16 +2782,24 @@ function csvDeResultados(casos) {
 }
 
 // src/ui/servidor/requerimientos.ts
-var CARPETA_PLANILLAS = path24.join(RAIZ, "planillas");
+var CARPETA_PLANILLAS = path25.join(RAIZ, "planillas");
 var EXTENSIONES_EXCEL2 = [".xlsx", ".xlsm", ".csv"];
 function nombresDeRequerimientos() {
-  if (!fs22.existsSync(CARPETA_PLANILLAS)) return [];
-  return fs22.readdirSync(CARPETA_PLANILLAS, { withFileTypes: true }).filter((entrada) => entrada.isDirectory() && !entrada.name.startsWith(".")).map((entrada) => entrada.name).sort();
+  if (!fs23.existsSync(CARPETA_PLANILLAS)) return [];
+  return fs23.readdirSync(CARPETA_PLANILLAS, { withFileTypes: true }).filter((entrada) => entrada.isDirectory() && !entrada.name.startsWith(".")).map((entrada) => entrada.name).sort();
 }
-function modulosDelRequerimiento(requerimiento) {
-  const carpeta2 = path24.join(CARPETA_FEATURES, requerimiento);
-  if (!fs22.existsSync(carpeta2)) return [];
-  return fs22.readdirSync(carpeta2, { withFileTypes: true }).filter((entrada) => entrada.isDirectory()).map((entrada) => entrada.name).sort();
+function modulosDelRequerimiento(requerimiento, propios = []) {
+  if (estructuraDelProyecto() === "modulos") {
+    return [...new Set(propios.map((escenario) => escenario.rutaFeature.split("/")[0]).filter((carpeta3) => carpeta3 && !carpeta3.endsWith(".feature")))].sort();
+  }
+  const carpeta2 = path25.join(CARPETA_FEATURES, requerimiento);
+  if (!fs23.existsSync(carpeta2)) return [];
+  return fs23.readdirSync(carpeta2, { withFileTypes: true }).filter((entrada) => entrada.isDirectory()).map((entrada) => entrada.name).sort();
+}
+function esDelPlan(escenario, requerimiento, otros) {
+  const etiquetas = escenario.tags.map((tag) => tag.toLowerCase());
+  if (otros.some((otro) => escenario.rutaFeature.startsWith(`${otro}/`))) return false;
+  return etiquetas.includes(`@${requerimiento}`.toLowerCase()) || !otros.some((otro) => etiquetas.includes(`@${otro}`.toLowerCase()));
 }
 function casosConEstado(requerimiento) {
   const lectura = leerCasos(requerimiento);
@@ -2782,9 +2824,10 @@ function casosConEstado(requerimiento) {
   const escenarios = escenariosEnDisco(cargarCatalogo());
   const estado2 = leerEstado();
   const pistas = leerPistas(requerimiento);
-  const ajenos = nombresDeRequerimientos().filter((nombre) => nombre !== requerimiento).map((nombre) => `${nombre}/`);
+  const ajenos = nombresDeRequerimientos().filter((nombre) => nombre !== requerimiento);
+  const delPlan = escenarios.filter((escenario) => esDelPlan(escenario, requerimiento, ajenos));
   const casos = lectura.casos.map((caso) => {
-    const propios = escenarios.filter((escenario) => !ajenos.some((carpeta2) => escenario.rutaFeature.startsWith(carpeta2)) && escenario.tags.some((tag) => tag.toLowerCase() === `@${caso.id}`.toLowerCase()));
+    const propios = delPlan.filter((escenario) => escenario.tags.some((tag) => tag.toLowerCase() === `@${caso.id}`.toLowerCase()));
     return {
       ...caso,
       pista: pistas[caso.id],
@@ -2792,18 +2835,18 @@ function casosConEstado(requerimiento) {
       escenarios: propios.map((escenario) => ({
         ...escenario,
         ...estado2[claveEscenario(escenario.rutaFeature, escenario.titulo)],
-        pdf: fs22.existsSync(path24.join(RAIZ, rutaDelPdf(escenario)))
+        pdf: fs23.existsSync(path25.join(RAIZ, rutaDelPdf(escenario)))
       }))
     };
   });
-  return { ...lectura, titulo, casos, modulos: modulosDelRequerimiento(requerimiento) };
+  return { ...lectura, titulo, casos, modulos: modulosDelRequerimiento(requerimiento, delPlan.filter((escenario) => escenario.tags.some((tag) => tag.toLowerCase() === `@${requerimiento}`.toLowerCase()))) };
 }
 function resumen2(requerimiento) {
   try {
-    const { archivo: archivo2, casos } = casosConEstado(requerimiento);
+    const { archivo: archivo3, casos } = casosConEstado(requerimiento);
     const estados = {};
     for (const caso of casos) estados[caso.estado] = (estados[caso.estado] ?? 0) + 1;
-    return { nombre: requerimiento, titulo: archivo2 ? nombreLegible(archivo2) : "", archivo: archivo2, total: casos.length, estados };
+    return { nombre: requerimiento, titulo: archivo3 ? nombreLegible(archivo3) : "", archivo: archivo3, total: casos.length, estados };
   } catch (error) {
     return { nombre: requerimiento, titulo: "", archivo: null, total: 0, estados: {}, error: error.message };
   }
@@ -2812,11 +2855,11 @@ function nombreDelArchivo(encabezado) {
   const crudo = Array.isArray(encabezado) ? encabezado[0] : encabezado ?? "";
   let nombre;
   try {
-    nombre = path24.basename(decodeURIComponent(crudo));
+    nombre = path25.basename(decodeURIComponent(crudo));
   } catch {
-    nombre = path24.basename(crudo);
+    nombre = path25.basename(crudo);
   }
-  if (!nombre || !EXTENSIONES_EXCEL2.includes(path24.extname(nombre).toLowerCase())) {
+  if (!nombre || !EXTENSIONES_EXCEL2.includes(path25.extname(nombre).toLowerCase())) {
     throw new ErrorDeUsuario("Solo se aceptan archivos Excel (.xlsx o .xlsm) o CSV.");
   }
   return nombre;
@@ -2828,22 +2871,22 @@ function lecturaSiExiste(requerimiento) {
     return null;
   }
 }
-function exigirLegible(archivo2, cuerpo) {
+function exigirLegible(archivo3, cuerpo) {
   if (!cuerpo.length) throw new ErrorDeUsuario("El archivo est\xE1 vac\xEDo.");
-  const prueba = fs22.mkdtempSync(path24.join(os4.tmpdir(), "runly-subida-"));
+  const prueba = fs23.mkdtempSync(path25.join(os4.tmpdir(), "runly-subida-"));
   try {
-    fs22.writeFileSync(path24.join(prueba, archivo2), cuerpo);
-    casosDelExcel(path24.join(prueba, archivo2));
+    fs23.writeFileSync(path25.join(prueba, archivo3), cuerpo);
+    casosDelExcel(path25.join(prueba, archivo3));
   } catch {
     throw new ErrorDeUsuario("No pude leer el archivo. \xC1brelo en Excel, gu\xE1rdalo de nuevo como .xlsx o .csv y vuelve a subirlo.");
   } finally {
-    fs22.rmSync(prueba, { recursive: true, force: true });
+    fs23.rmSync(prueba, { recursive: true, force: true });
   }
 }
 function urlDelSistema(raiz = RAIZ) {
   const perfil = perfilExistente();
-  const propiedades = path24.join(raiz, "src", "resources", "config.properties");
-  const url = perfil ? perfil.url : fs22.existsSync(propiedades) ? /^app\.url=(.*)$/m.exec(fs22.readFileSync(propiedades, "utf-8"))?.[1].trim() : "";
+  const propiedades = path25.join(raiz, "src", "resources", "config.properties");
+  const url = perfil ? perfil.url : fs23.existsSync(propiedades) ? /^app\.url=(.*)$/m.exec(fs23.readFileSync(propiedades, "utf-8"))?.[1].trim() : "";
   return !url || /^https?:\/\/(www\.)?example\.(com|org)\b/i.test(url) ? "" : url;
 }
 function columnasLimpias(columnas) {
@@ -2860,24 +2903,24 @@ function registrarRequerimientos(enrutador) {
     responderJson(res, 200, { requerimientos: nombresDeRequerimientos().map(resumen2) });
   });
   enrutador.ruta("POST", "/api/requerimientos/subir", async ({ req }, res) => {
-    const archivo2 = nombreDelArchivo(req.headers["x-nombre-archivo"]);
+    const archivo3 = nombreDelArchivo(req.headers["x-nombre-archivo"]);
     const indicado = String(req.headers["x-requerimiento"] ?? "").trim().toUpperCase();
-    const requerimiento = indicado || requerimientoDelNombre(archivo2);
+    const requerimiento = indicado || requerimientoDelNombre(archivo3);
     const cuerpo = await leerCuerpo(req);
-    exigirLegible(archivo2, cuerpo);
+    exigirLegible(archivo3, cuerpo);
     const carpetaLocal = carpetaDelRequerimiento(requerimiento);
     const carpeta2 = carpetaLocal;
-    fs22.mkdirSync(carpeta2, { recursive: true });
+    fs23.mkdirSync(carpeta2, { recursive: true });
     const anterior = lecturaSiExiste(requerimiento);
     if (anterior?.casos.length) fijarIds(requerimiento);
-    fs22.writeFileSync(path24.join(carpeta2, archivo2), cuerpo);
-    if (JSON.stringify(casosDelExcel(path24.join(carpeta2, archivo2)).encabezados) !== JSON.stringify(anterior?.encabezados)) {
-      fs22.rmSync(path24.join(carpeta2, ARCHIVO_COLUMNAS), { force: true });
+    fs23.writeFileSync(path25.join(carpeta2, archivo3), cuerpo);
+    if (JSON.stringify(casosDelExcel(path25.join(carpeta2, archivo3)).encabezados) !== JSON.stringify(anterior?.encabezados)) {
+      fs23.rmSync(path25.join(carpeta2, ARCHIVO_COLUMNAS), { force: true });
     }
     if (anterior?.casos.length) fijarIds(requerimiento);
     const { hoja, columnas, encabezados, casos, urls } = leerCasos(requerimiento);
     const cambios = anterior?.casos.length && casos.length ? compararCasos(anterior.casos, casos) : null;
-    responderJson(res, 200, { requerimiento, archivo: archivo2, hoja, columnas, encabezados, urls, total: casos.length, cambios });
+    responderJson(res, 200, { requerimiento, archivo: archivo3, hoja, columnas, encabezados, urls, total: casos.length, cambios });
   });
   enrutador.ruta("GET", "/api/requerimientos/:req/casos", ({ parametros }, res) => {
     responderJson(res, 200, casosConEstado(parametros.req));
@@ -2899,9 +2942,9 @@ function registrarRequerimientos(enrutador) {
       guardarPerfil(RAIZ, { ...perfil, url });
       return responderJson(res, 200, { url });
     }
-    const propiedades = path24.join(RAIZ, "src", "resources", "config.properties");
-    const texto2 = fs22.existsSync(propiedades) ? fs22.readFileSync(propiedades, "utf-8") : "";
-    fs22.writeFileSync(propiedades, /^app\.url=.*$/m.test(texto2) ? texto2.replace(/^app\.url=.*$/m, () => `app.url=${url}`) : `app.url=${url}
+    const propiedades = path25.join(RAIZ, "src", "resources", "config.properties");
+    const texto2 = fs23.existsSync(propiedades) ? fs23.readFileSync(propiedades, "utf-8") : "";
+    fs23.writeFileSync(propiedades, /^app\.url=.*$/m.test(texto2) ? texto2.replace(/^app\.url=.*$/m, () => `app.url=${url}`) : `app.url=${url}
 ${texto2}`);
     responderJson(res, 200, { url });
   });
@@ -2909,11 +2952,11 @@ ${texto2}`);
     const { modulo } = await leerJson(req);
     const creados2 = [];
     for (const caso of casosConEstado(parametros.req).casos.filter((item) => item.estado === "sin escenario")) {
-      const { ruta, texto: texto2 } = nuevoEscenarioDesdeCaso(caso, parametros.req, modulo?.trim() || "general");
+      const { ruta, texto: texto2 } = nuevoEscenario(caso, parametros.req, modulo?.trim() || "general");
       const destino = resolverRutaSegura(ruta);
-      if (fs22.existsSync(destino)) continue;
-      fs22.mkdirSync(path24.dirname(destino), { recursive: true });
-      fs22.writeFileSync(destino, texto2, "utf-8");
+      if (fs23.existsSync(destino)) continue;
+      fs23.mkdirSync(path25.dirname(destino), { recursive: true });
+      fs23.writeFileSync(destino, texto2, "utf-8");
       creados2.push(caso.id);
     }
     responderJson(res, 200, { creados: creados2 });
@@ -2939,37 +2982,37 @@ ${texto2}`);
   });
   enrutador.ruta("GET", "/api/requerimientos/:req/avance", ({ parametros }, res) => {
     carpetaDelRequerimiento(parametros.req);
-    const ruta = path24.join(RAIZ, "avance", `${parametros.req}.md`);
-    responderJson(res, 200, { texto: fs22.existsSync(ruta) ? fs22.readFileSync(ruta, "utf-8") : "" });
+    const ruta = path25.join(RAIZ, "avance", `${parametros.req}.md`);
+    responderJson(res, 200, { texto: fs23.existsSync(ruta) ? fs23.readFileSync(ruta, "utf-8") : "" });
   });
 }
 
 // src/ui/servidor/trabajo.ts
 var crypto = __toESM(require("node:crypto"));
-var fs23 = __toESM(require("node:fs"));
-var path25 = __toESM(require("node:path"));
+var fs24 = __toESM(require("node:fs"));
+var path26 = __toESM(require("node:path"));
 var DE_CODIGO = /\.(ts|tsx|js|jsx|mjs|cjs|feature|java|py|cs|json|csv)$/i;
-var carpeta = (requerimiento) => path25.join(RAIZ, "target", "runly", "trabajo", idSeguro(requerimiento));
-var registro = (requerimiento, id) => path25.join(carpeta(requerimiento), `${idSeguro(id)}.json`);
-function leer3(archivo2) {
+var carpeta = (requerimiento) => path26.join(RAIZ, "target", "runly", "trabajo", idSeguro(requerimiento));
+var registro = (requerimiento, id) => path26.join(carpeta(requerimiento), `${idSeguro(id)}.json`);
+function leer3(archivo3) {
   try {
-    return JSON.parse(fs23.readFileSync(archivo2, "utf-8"));
+    return JSON.parse(fs24.readFileSync(archivo3, "utf-8"));
   } catch {
     return {};
   }
 }
 function escribir(requerimiento, id, trabajo) {
-  fs23.mkdirSync(carpeta(requerimiento), { recursive: true });
-  fs23.writeFileSync(registro(requerimiento, id), JSON.stringify(trabajo));
+  fs24.mkdirSync(carpeta(requerimiento), { recursive: true });
+  fs24.writeFileSync(registro(requerimiento, id), JSON.stringify(trabajo));
 }
 function huella2(ruta) {
-  const completa = path25.join(RAIZ, ruta);
-  return fs23.existsSync(completa) ? crypto.createHash("sha1").update(fs23.readFileSync(completa)).digest("hex") : void 0;
+  const completa = path26.join(RAIZ, ruta);
+  return fs24.existsSync(completa) ? crypto.createHash("sha1").update(fs24.readFileSync(completa)).digest("hex") : void 0;
 }
 function anotarAntes(requerimiento, id, ruta, antes, desde = 0) {
   if (!DE_CODIGO.test(ruta)) return;
-  const completa = path25.join(RAIZ, ruta);
-  if (!antes && desde && fs23.existsSync(completa) && fs23.statSync(completa).birthtimeMs < desde) return;
+  const completa = path26.join(RAIZ, ruta);
+  if (!antes && desde && fs24.existsSync(completa) && fs24.statSync(completa).birthtimeMs < desde) return;
   const trabajo = leer3(registro(requerimiento, id));
   if (trabajo[ruta]) return;
   trabajo[ruta] = { antes: antes ? antes.toString("base64") : null };
@@ -2982,16 +3025,16 @@ function anotarDespues(requerimiento, id) {
   escribir(requerimiento, id, trabajo);
 }
 function olvidarTrabajo(requerimiento, id) {
-  fs23.rmSync(registro(requerimiento, id), { force: true });
+  fs24.rmSync(registro(requerimiento, id), { force: true });
 }
 function usadosPorOtros(requerimiento, id) {
   const usados = /* @__PURE__ */ new Set();
   for (const [otro, estado2] of Object.entries(estadosDeCasos(requerimiento))) {
     if (otro !== id && estado2.resultado === "pas\xF3") (estado2.archivos ?? []).forEach((ruta) => usados.add(ruta));
   }
-  if (fs23.existsSync(carpeta(requerimiento))) {
-    for (const nombre of fs23.readdirSync(carpeta(requerimiento))) {
-      if (nombre !== `${idSeguro(id)}.json`) Object.keys(leer3(path25.join(carpeta(requerimiento), nombre))).forEach((ruta) => usados.add(ruta));
+  if (fs24.existsSync(carpeta(requerimiento))) {
+    for (const nombre of fs24.readdirSync(carpeta(requerimiento))) {
+      if (nombre !== `${idSeguro(id)}.json`) Object.keys(leer3(path26.join(carpeta(requerimiento), nombre))).forEach((ruta) => usados.add(ruta));
     }
   }
   return usados;
@@ -2999,31 +3042,31 @@ function usadosPorOtros(requerimiento, id) {
 function trabajoPendiente(requerimiento, id) {
   const otros = usadosPorOtros(requerimiento, id);
   return Object.entries(leer3(registro(requerimiento, id))).filter(([ruta, cambio]) => {
-    const completa = path25.join(RAIZ, ruta);
-    if (otros.has(ruta) || !fs23.existsSync(completa)) return false;
-    return cambio.antes === null || fs23.readFileSync(completa).toString("base64") !== cambio.antes;
+    const completa = path26.join(RAIZ, ruta);
+    if (otros.has(ruta) || !fs24.existsSync(completa)) return false;
+    return cambio.antes === null || fs24.readFileSync(completa).toString("base64") !== cambio.antes;
   }).map(([ruta]) => ruta);
 }
 function trabajosPendientes(requerimiento, ids) {
   return Object.fromEntries(ids.map((id) => [id, trabajoPendiente(requerimiento, id)]).filter(([, archivos3]) => archivos3.length));
 }
 function respaldar(destino, ruta) {
-  const copia = path25.join(destino, ruta);
-  fs23.mkdirSync(path25.dirname(copia), { recursive: true });
-  fs23.copyFileSync(path25.join(RAIZ, ruta), copia);
+  const copia = path26.join(destino, ruta);
+  fs24.mkdirSync(path26.dirname(copia), { recursive: true });
+  fs24.copyFileSync(path26.join(RAIZ, ruta), copia);
 }
 var IMPORTABLE = /\.[cm]?[jt]sx?$/i;
 var IMPORTA = /(?:\bfrom|\bimport|\brequire\()\s*\(?\s*['"](\.[^'"]+)['"]/g;
 var sinExtension = (ruta) => ruta.replace(IMPORTABLE, "");
 function importados(ruta, texto2) {
-  return [...texto2.matchAll(IMPORTA)].map((hallado) => sinExtension(path25.posix.join(path25.posix.dirname(ruta), hallado[1])));
+  return [...texto2.matchAll(IMPORTA)].map((hallado) => sinExtension(path26.posix.join(path26.posix.dirname(ruta), hallado[1])));
 }
 function enUso(borrables, restaurables, raiz = RAIZ) {
   const usados = /* @__PURE__ */ new Set();
   const quedan = archivosDelProyecto(raiz).filter((ruta) => IMPORTABLE.test(ruta) && !borrables.includes(ruta) && !ruta.startsWith("target/"));
   for (let indice = 0; indice < quedan.length; indice++) {
     const ruta = quedan[indice];
-    const referencias = importados(ruta, restaurables.get(ruta) ?? fs23.readFileSync(path25.join(raiz, ruta), "utf-8"));
+    const referencias = importados(ruta, restaurables.get(ruta) ?? fs24.readFileSync(path26.join(raiz, ruta), "utf-8"));
     for (const borrable of borrables) {
       if (usados.has(borrable) || !referencias.some((referencia) => referencia === sinExtension(borrable) || `${referencia}/index` === sinExtension(borrable))) continue;
       usados.add(borrable);
@@ -3034,31 +3077,31 @@ function enUso(borrables, restaurables, raiz = RAIZ) {
 }
 function descartarTrabajo(requerimiento, id, sobrantes) {
   const trabajo = leer3(registro(requerimiento, id));
-  const destino = path25.join(RAIZ, "target", "runly", "descartados", `${idSeguro(id)}-${Date.now()}`);
+  const destino = path26.join(RAIZ, "target", "runly", "descartados", `${idSeguro(id)}-${Date.now()}`);
   const resultado = { borrados: [], restaurados: [], conservados: [] };
   const elegidos = trabajoPendiente(requerimiento, id).filter((ruta) => !sobrantes || trabajo[ruta].antes === null && sobrantes.includes(ruta));
   const restaurables = new Map(elegidos.filter((ruta) => trabajo[ruta].antes !== null && trabajo[ruta].despues && huella2(ruta) === trabajo[ruta].despues).map((ruta) => [ruta, Buffer.from(trabajo[ruta].antes, "base64").toString("utf-8")]));
   const usados = enUso(elegidos.filter((ruta) => trabajo[ruta].antes === null), restaurables);
   for (const ruta of elegidos) {
     const cambio = trabajo[ruta];
-    const completa = path25.join(RAIZ, ruta);
+    const completa = path26.join(RAIZ, ruta);
     if (usados.has(ruta)) {
       resultado.conservados.push(ruta);
     } else if (cambio.antes === null) {
       respaldar(destino, ruta);
-      fs23.rmSync(completa);
-      if (fs23.readdirSync(path25.dirname(completa)).length === 0) fs23.rmdirSync(path25.dirname(completa));
+      fs24.rmSync(completa);
+      if (fs24.readdirSync(path26.dirname(completa)).length === 0) fs24.rmdirSync(path26.dirname(completa));
       resultado.borrados.push(ruta);
     } else if (cambio.despues && huella2(ruta) === cambio.despues) {
       respaldar(destino, ruta);
-      fs23.writeFileSync(completa, Buffer.from(cambio.antes, "base64"));
+      fs24.writeFileSync(completa, Buffer.from(cambio.antes, "base64"));
       resultado.restaurados.push(ruta);
     } else {
       resultado.conservados.push(ruta);
     }
   }
-  const lista = path25.join(RAIZ, "target", "runly", "creados.json");
-  if (resultado.borrados.length && fs23.existsSync(lista)) fs23.writeFileSync(lista, JSON.stringify(creados().filter((ruta) => !resultado.borrados.includes(ruta))));
+  const lista = path26.join(RAIZ, "target", "runly", "creados.json");
+  if (resultado.borrados.length && fs24.existsSync(lista)) fs24.writeFileSync(lista, JSON.stringify(creados().filter((ruta) => !resultado.borrados.includes(ruta))));
   if (!sobrantes) {
     olvidarTrabajo(requerimiento, id);
     olvidarBorrados(requerimiento, id);
@@ -3081,7 +3124,7 @@ var CODIGO2 = /(?<!\.d)\.[cm]?[jt]s$/;
 var NO_ES_METODO = /* @__PURE__ */ new Set(["constructor", "if", "for", "while", "switch", "catch", "function", "return"]);
 function leer4(raiz, ruta) {
   try {
-    return fs24.readFileSync(path26.join(raiz, ruta), "utf-8").replace(/\r\n/g, "\n");
+    return fs25.readFileSync(path27.join(raiz, ruta), "utf-8").replace(/\r\n/g, "\n");
   } catch {
     return "";
   }
@@ -3179,12 +3222,12 @@ function nombresPorDefecto(nombre, id) {
 }
 function nombresDe(borrador) {
   const propuestos = nombresPorDefecto(borrador.nombre, borrador.id);
-  const archivo2 = (texto2, otro) => palabrasDe(String(texto2 ?? "").replace(/(\.steps|\.spec)?(\.(feature|ts|js))?$/i, "").replace(/[-_]/g, " ")).length ? String(texto2).replace(/(\.steps|\.spec)?(\.(feature|ts|js))?$/i, "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^[-.]+|[-.]+$/g, "") : otro;
+  const archivo3 = (texto2, otro) => palabrasDe(String(texto2 ?? "").replace(/(\.steps|\.spec)?(\.(feature|ts|js))?$/i, "").replace(/[-_]/g, " ")).length ? String(texto2).replace(/(\.steps|\.spec)?(\.(feature|ts|js))?$/i, "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^[-.]+|[-.]+$/g, "") : otro;
   const pagina = String(borrador.nombres?.pagina ?? "").replace(/\.(ts|js)$/i, "").replace(/page$/i, "");
   const clase = enMayusculas(pagina) || propuestos.pagina;
   return {
-    feature: archivo2(borrador.nombres?.feature, propuestos.feature),
-    steps: archivo2(borrador.nombres?.steps, propuestos.steps),
+    feature: archivo3(borrador.nombres?.feature, propuestos.feature),
+    steps: archivo3(borrador.nombres?.steps, propuestos.steps),
     pagina: /^[A-Za-z]/.test(clase) ? clase : `Pagina${clase}`
   };
 }
@@ -3218,17 +3261,17 @@ function destinos(raiz, perfil, borrador) {
   };
 }
 var huella3 = (texto2) => crypto2.createHash("sha1").update(texto2.replace(/\r\n/g, "\n")).digest("hex");
-var carpetaManual = (raiz, requerimiento) => path26.join(raiz, "target", "runly", "manual", idSeguro(requerimiento));
+var carpetaManual = (raiz, requerimiento) => path27.join(raiz, "target", "runly", "manual", idSeguro(requerimiento));
 function guardadosDe(raiz, requerimiento, id) {
   try {
-    return JSON.parse(fs24.readFileSync(path26.join(carpetaManual(raiz, requerimiento), `${idSeguro(id)}.json`), "utf-8"));
+    return JSON.parse(fs25.readFileSync(path27.join(carpetaManual(raiz, requerimiento), `${idSeguro(id)}.json`), "utf-8"));
   } catch {
     return {};
   }
 }
 function deOtroCaso(raiz, requerimiento, id) {
   const carpeta2 = carpetaManual(raiz, requerimiento);
-  const otros = fs24.existsSync(carpeta2) ? fs24.readdirSync(carpeta2).map((nombre) => nombre.replace(/\.json$/, "")).filter((otro) => otro !== idSeguro(id)) : [];
+  const otros = fs25.existsSync(carpeta2) ? fs25.readdirSync(carpeta2).map((nombre) => nombre.replace(/\.json$/, "")).filter((otro) => otro !== idSeguro(id)) : [];
   return new Map(otros.flatMap((otro) => Object.keys(guardadosDe(raiz, requerimiento, otro)).map((ruta) => [ruta, otro])));
 }
 function revisarNombres(raiz, borrador, archivos3) {
@@ -3236,11 +3279,11 @@ function revisarNombres(raiz, borrador, archivos3) {
   const propios = new Set(creados(raiz));
   for (const { ruta } of archivos3) {
     if (otros.has(ruta)) throw new ErrorDeUsuario(`${ruta} ya es del caso ${otros.get(ruta)}: cambia el nombre.`, 409);
-    if (fs24.existsSync(path26.join(raiz, ruta)) && !propios.has(ruta)) throw new ErrorDeUsuario(`${ruta} ya existe y no lo cre\xF3 Runly: cambia el nombre.`, 409);
+    if (fs25.existsSync(path27.join(raiz, ruta)) && !propios.has(ruta)) throw new ErrorDeUsuario(`${ruta} ya existe y no lo cre\xF3 Runly: cambia el nombre.`, 409);
   }
 }
 function importar(desde, hacia) {
-  const relativa = path26.posix.relative(path26.posix.dirname(desde), hacia.replace(CODIGO2, ""));
+  const relativa = path27.posix.relative(path27.posix.dirname(desde), hacia.replace(CODIGO2, ""));
   return relativa.startsWith(".") ? relativa : `./${relativa}`;
 }
 var cabeceraDe = (imports) => [...imports].sort(([a], [b]) => Number(a === "env") - Number(b === "env")).map(([, linea]) => linea);
@@ -3397,27 +3440,27 @@ function guardarCaso(raiz, perfil, borrador) {
   guardarEnEntorno(raiz, claves);
   const previos = guardadosDe(raiz, borrador.requerimiento, borrador.id);
   for (const { ruta, texto: texto2 } of archivos3) {
-    fs24.mkdirSync(path26.dirname(path26.join(raiz, ruta)), { recursive: true });
-    fs24.writeFileSync(path26.join(raiz, ruta), texto2);
+    fs25.mkdirSync(path27.dirname(path27.join(raiz, ruta)), { recursive: true });
+    fs25.writeFileSync(path27.join(raiz, ruta), texto2);
   }
   const rutas = archivos3.map(({ ruta }) => ruta);
   registrarCreados(rutas, raiz);
   quitarAnteriores2(raiz, previos, rutas);
-  fs24.mkdirSync(carpetaManual(raiz, borrador.requerimiento), { recursive: true });
-  fs24.writeFileSync(path26.join(carpetaManual(raiz, borrador.requerimiento), `${idSeguro(borrador.id)}.json`), JSON.stringify(Object.fromEntries(archivos3.map(({ ruta, texto: texto2 }) => [ruta, huella3(texto2)]))));
+  fs25.mkdirSync(carpetaManual(raiz, borrador.requerimiento), { recursive: true });
+  fs25.writeFileSync(path27.join(carpetaManual(raiz, borrador.requerimiento), `${idSeguro(borrador.id)}.json`), JSON.stringify(Object.fromEntries(archivos3.map(({ ruta, texto: texto2 }) => [ruta, huella3(texto2)]))));
   return rutas;
 }
 function quitarAnteriores2(raiz, previos, actuales) {
-  const sobran = Object.keys(previos).filter((ruta) => !actuales.includes(ruta) && fs24.existsSync(path26.join(raiz, ruta)) && huella3(fs24.readFileSync(path26.join(raiz, ruta), "utf-8")) === previos[ruta]);
+  const sobran = Object.keys(previos).filter((ruta) => !actuales.includes(ruta) && fs25.existsSync(path27.join(raiz, ruta)) && huella3(fs25.readFileSync(path27.join(raiz, ruta), "utf-8")) === previos[ruta]);
   const usados = enUso(sobran, /* @__PURE__ */ new Map(), raiz);
   for (const ruta of sobran.filter((item) => !usados.has(item))) {
-    const completa = path26.join(raiz, ruta);
-    fs24.rmSync(completa);
-    if (!fs24.readdirSync(path26.dirname(completa)).length) fs24.rmdirSync(path26.dirname(completa));
+    const completa = path27.join(raiz, ruta);
+    fs25.rmSync(completa);
+    if (!fs25.readdirSync(path27.dirname(completa)).length) fs25.rmdirSync(path27.dirname(completa));
   }
 }
 function archivoBorrador(raiz, requerimiento, id) {
-  return path26.join(raiz, "target", "runly", "borradores", idSeguro(requerimiento), `${idSeguro(id)}.json`);
+  return path27.join(raiz, "target", "runly", "borradores", idSeguro(requerimiento), `${idSeguro(id)}.json`);
 }
 function borradorInicial(requerimiento, caso) {
   const lineas2 = caso.pasos.split(/\r?\n/).map((linea) => una(linea.replace(/^\s*(?:\d+\s*[.)-]|[-*•])\s*/, ""))).filter(Boolean);
@@ -3435,9 +3478,9 @@ function comandoDelCaso(perfil, borrador) {
   return lineaDePrueba(perfil, borrador.id, RAIZ, borrador.requerimiento).replace(/ --(?:format|reporter)[ =].*$/, "");
 }
 function pdfsDesde(inicio) {
-  const carpeta2 = path26.join(RAIZ, "target");
-  if (!fs24.existsSync(carpeta2)) return [];
-  return fs24.readdirSync(carpeta2, { recursive: true }).filter((ruta) => ruta.endsWith(".pdf") && fs24.statSync(path26.join(carpeta2, ruta)).mtimeMs >= inicio).map((ruta) => `target/${ruta.replaceAll("\\", "/")}`);
+  const carpeta2 = path27.join(RAIZ, "target");
+  if (!fs25.existsSync(carpeta2)) return [];
+  return fs25.readdirSync(carpeta2, { recursive: true }).filter((ruta) => ruta.endsWith(".pdf") && fs25.statSync(path27.join(carpeta2, ruta)).mtimeMs >= inicio).map((ruta) => `target/${ruta.replaceAll("\\", "/")}`);
 }
 function archivosParaCorrer(guardado) {
   if (!guardado?.archivos.length) throw new ErrorDeUsuario("Este caso todav\xEDa no tiene prueba: \xE1rmala a mano o p\xEDdela a Claude.");
@@ -3449,9 +3492,9 @@ function exigirLibre() {
 var LARGO_EJEMPLO = 4e3;
 function ejemplosLeidos(raiz, rutas) {
   const bloques = [...new Set(rutas.filter(Boolean))].flatMap((ruta) => {
-    const completo = path26.join(raiz, ruta);
-    if (!fs24.existsSync(completo) || !fs24.statSync(completo).isFile()) return [];
-    const texto2 = fs24.readFileSync(completo, "utf-8").replace(/\r\n/g, "\n").trim();
+    const completo = path27.join(raiz, ruta);
+    if (!fs25.existsSync(completo) || !fs25.statSync(completo).isFile()) return [];
+    const texto2 = fs25.readFileSync(completo, "utf-8").replace(/\r\n/g, "\n").trim();
     return texto2 && texto2.length <= LARGO_EJEMPLO ? [`### ${ruta}
 \`\`\`
 ${texto2}
@@ -3483,7 +3526,7 @@ async function correrCaso(perfil, requerimiento, caso, archivos3) {
   exigirLibre();
   const id = idSeguro(caso);
   const carpeta2 = carpetaDelReporte(id);
-  fs24.rmSync(path26.join(RAIZ, carpeta2), { recursive: true, force: true });
+  fs25.rmSync(path27.join(RAIZ, carpeta2), { recursive: true, force: true });
   const json = perfil.gherkin ? ` --format json:${carpeta2}/resultado.json` : "";
   const inicio = Date.now() - 1e3;
   let salida = "";
@@ -3503,12 +3546,12 @@ async function correrCaso(perfil, requerimiento, caso, archivos3) {
   let captura;
   if (!paso && resumen3.imagen) {
     captura = `${carpeta2}/falla.png`;
-    fs24.writeFileSync(path26.join(RAIZ, captura), resumen3.imagen);
+    fs25.writeFileSync(path27.join(RAIZ, captura), resumen3.imagen);
   }
   recordarEvidencia(RAIZ);
   const pdfs = pdfsDesde(inicio);
   anotarResultado(requerimiento, caso, paso ? "pas\xF3" : "fall\xF3", archivos3, { motivo: motivo2, captura, pdfs });
-  const reporte = fs24.existsSync(path26.join(RAIZ, carpeta2, "index.html")) ? `${carpeta2}/index.html` : void 0;
+  const reporte = fs25.existsSync(path27.join(RAIZ, carpeta2, "index.html")) ? `${carpeta2}/index.html` : void 0;
   return { paso, motivo: motivo2, captura, reporte, pdfs, consola: salida.slice(-3e3) };
 }
 function registrarAyudante(enrutador) {
@@ -3519,7 +3562,7 @@ function registrarAyudante(enrutador) {
     if (!caso) throw new ErrorDeUsuario("No encontr\xE9 ese caso en el plan.", 404);
     let borrador = borradorInicial(parametros.req, caso);
     try {
-      borrador = JSON.parse(fs24.readFileSync(archivoBorrador(RAIZ, parametros.req, parametros.id), "utf-8"));
+      borrador = JSON.parse(fs25.readFileSync(archivoBorrador(RAIZ, parametros.req, parametros.id), "utf-8"));
     } catch {
       borrador.requerimiento = parametros.req;
     }
@@ -3533,8 +3576,8 @@ function registrarAyudante(enrutador) {
     const borrador = await leerJson(req);
     const catalogo = catalogoDelProyecto(RAIZ, perfil, [destinos(RAIZ, perfil, borrador).pasos, ...Object.keys(guardadosDe(RAIZ, borrador.requerimiento, borrador.id))]);
     const existentes = borrador.pasos.map((paso) => perfil.gherkin && catalogo.pasos.some((item) => coincide(item.texto, una(paso.texto))));
-    fs24.mkdirSync(path26.dirname(archivoBorrador(RAIZ, borrador.requerimiento, borrador.id)), { recursive: true });
-    fs24.writeFileSync(archivoBorrador(RAIZ, borrador.requerimiento, borrador.id), JSON.stringify(borrador, null, 2));
+    fs25.mkdirSync(path27.dirname(archivoBorrador(RAIZ, borrador.requerimiento, borrador.id)), { recursive: true });
+    fs25.writeFileSync(archivoBorrador(RAIZ, borrador.requerimiento, borrador.id), JSON.stringify(borrador, null, 2));
     try {
       responderJson(res, 200, { existentes, archivos: generarCaso(RAIZ, perfil, borrador), comando: comandoDelCaso(perfil, borrador) });
     } catch (error) {
@@ -3566,23 +3609,23 @@ function registrarAyudante(enrutador) {
 }
 
 // src/ui/servidor/documentos.ts
-var fs26 = __toESM(require("node:fs"));
-var path28 = __toESM(require("node:path"));
+var fs27 = __toESM(require("node:fs"));
+var path29 = __toESM(require("node:path"));
 
 // src/ui/servidor/formatos.ts
-var fs25 = __toESM(require("node:fs"));
-var path27 = __toESM(require("node:path"));
+var fs26 = __toESM(require("node:fs"));
+var path28 = __toESM(require("node:path"));
 var EXTENSIONES_DOCUMENTO = [".pdf", ".docx", ".csv", ".md", ".txt", ".json", ".html", ".png", ".jpg", ".jpeg"];
-var DIR_BASE = fs25.existsSync(path27.join(__dirname, "formatos")) ? path27.join(__dirname, "formatos") : path27.join(__dirname, "..", "formatos");
-var DIR_LOCAL = path27.join(RAIZ, ".runly", "formatos");
+var DIR_BASE = fs26.existsSync(path28.join(__dirname, "formatos")) ? path28.join(__dirname, "formatos") : path28.join(__dirname, "..", "formatos");
+var DIR_LOCAL = path28.join(RAIZ, ".runly", "formatos");
 var ESPERA_MAXIMA = 5 * 6e4;
 function leerFormatos(carpeta2, origen) {
-  if (!fs25.existsSync(carpeta2)) return [];
-  return fs25.readdirSync(carpeta2).filter((archivo2) => archivo2.endsWith(".md")).sort().map((archivo2) => {
-    const texto2 = fs25.readFileSync(path27.join(carpeta2, archivo2), "utf-8");
+  if (!fs26.existsSync(carpeta2)) return [];
+  return fs26.readdirSync(carpeta2).filter((archivo3) => archivo3.endsWith(".md")).sort().map((archivo3) => {
+    const texto2 = fs26.readFileSync(path28.join(carpeta2, archivo3), "utf-8");
     const campo = (nombre) => new RegExp(`^${nombre}:\\s*(.+)$`, "m").exec(texto2)?.[1].trim() ?? "";
-    const id = path27.basename(archivo2, ".md");
-    return { id, nombre: campo("nombre") || id, descripcion: campo("descripcion"), origen, ruta: path27.join(carpeta2, archivo2) };
+    const id = path28.basename(archivo3, ".md");
+    return { id, nombre: campo("nombre") || id, descripcion: campo("descripcion"), origen, ruta: path28.join(carpeta2, archivo3) };
   });
 }
 function listarFormatos() {
@@ -3614,14 +3657,14 @@ function exigirDocumentoSano(extension, cuerpo) {
   const sano = extension === ".pdf" ? cuerpo.subarray(0, 5).toString("latin1") === "%PDF-" && cuerpo.subarray(-2048).includes("%%EOF") : extension === ".png" ? empieza(137, 80, 78, 71) : [".jpg", ".jpeg"].includes(extension) ? empieza(255, 216, 255) : extension === ".docx" ? Boolean(textoDeDocx(cuerpo)) : Boolean(cuerpo.toString("utf-8").trim());
   if (!sano) throw new ErrorDeUsuario(`El archivo est\xE1 da\xF1ado o no es un ${extension}. \xC1brelo, gu\xE1rdalo de nuevo y vuelve a subirlo.`);
 }
-async function conRespaldo(archivo2, accion) {
-  const previo = fs25.existsSync(archivo2) ? fs25.readFileSync(archivo2) : null;
-  fs25.rmSync(archivo2, { force: true });
+async function conRespaldo(archivo3, accion) {
+  const previo = fs26.existsSync(archivo3) ? fs26.readFileSync(archivo3) : null;
+  fs26.rmSync(archivo3, { force: true });
   try {
     return await accion();
   } catch (error) {
-    if (previo) fs25.writeFileSync(archivo2, previo);
-    else fs25.rmSync(archivo2, { force: true });
+    if (previo) fs26.writeFileSync(archivo3, previo);
+    else fs26.rmSync(archivo3, { force: true });
     throw error;
   }
 }
@@ -3630,7 +3673,7 @@ async function pedirAClaude(comando, entrada) {
   if (codigo !== 0) throw new ErrorDeUsuario(errores || "Claude no pudo leer el documento. Revisa que tengas la sesi\xF3n iniciada.", 502);
 }
 function instrucciones(relativa, requerimiento, formatos) {
-  const lista = formatos.map((formato) => `- ${formato.id}: ${formato.descripcion} (receta: ${path27.relative(RAIZ, formato.ruta).replace(/\\/g, "/")})`).join("\n");
+  const lista = formatos.map((formato) => `- ${formato.id}: ${formato.descripcion} (receta: ${path28.relative(RAIZ, formato.ruta).replace(/\\/g, "/")})`).join("\n");
   return `Eres el lector de documentos de Runly. Convierte el documento "${relativa}" en casos de prueba.
 
 Formatos que ya se conocen:
@@ -3642,24 +3685,24 @@ ${lista}
 4. No modifiques nada m\xE1s. Responde solo "listo".`;
 }
 function copiaSinClaves(origen, texto2, raiz = RAIZ) {
-  const destino = path27.join(path27.dirname(origen), `${path27.parse(origen).name}.texto.txt`);
+  const destino = path28.join(path28.dirname(origen), `${path28.parse(origen).name}.texto.txt`);
   guardarClaves(raiz, clavesEnTexto(texto2), raiz === RAIZ && Boolean(perfilExistente()));
-  fs25.writeFileSync(destino, ocultarClaves(raiz, texto2), "utf-8");
+  fs26.writeFileSync(destino, ocultarClaves(raiz, texto2), "utf-8");
   return destino;
 }
 async function extraerCasos(requerimiento, nombre, leer5, comando) {
   const carpeta2 = carpetaDelRequerimiento(requerimiento);
-  const destino = path27.join(carpeta2, ARCHIVO_CASOS);
+  const destino = path28.join(carpeta2, ARCHIVO_CASOS);
   return conRespaldo(destino, () => leerConReceta(requerimiento, nombre, leer5, destino, comando));
 }
 async function leerConReceta(requerimiento, nombre, leer5, destino, comando) {
   const antes = listarFormatos();
-  await pedirAClaude(comando, instrucciones(path27.relative(RAIZ, leer5).replace(/\\/g, "/"), requerimiento, antes));
-  if (!fs25.existsSync(destino)) throw new ErrorDeUsuario("Claude no encontr\xF3 casos en el documento. Revisa que sean casos de prueba, o s\xFAbelo como Excel.", 422);
-  const datos = JSON.parse(fs25.readFileSync(destino, "utf-8"));
+  await pedirAClaude(comando, instrucciones(path28.relative(RAIZ, leer5).replace(/\\/g, "/"), requerimiento, antes));
+  if (!fs26.existsSync(destino)) throw new ErrorDeUsuario("Claude no encontr\xF3 casos en el documento. Revisa que sean casos de prueba, o s\xFAbelo como Excel.", 422);
+  const datos = JSON.parse(fs26.readFileSync(destino, "utf-8"));
   const casos = casosValidados(datos);
   if (casos.length === 0) throw new ErrorDeUsuario("No se encontraron casos de prueba en el documento.", 422);
-  fs25.writeFileSync(destino, JSON.stringify({ origen: nombre, formato: datos.formato ?? "", casos }, null, 2));
+  fs26.writeFileSync(destino, JSON.stringify({ origen: nombre, formato: datos.formato ?? "", casos }, null, 2));
   const usado = listarFormatos().find((formato) => formato.id === datos.formato);
   return {
     requerimiento,
@@ -3673,8 +3716,8 @@ async function leerConReceta(requerimiento, nombre, leer5, destino, comando) {
 function registrarFormatos(enrutador) {
   enrutador.ruta("POST", "/api/requerimientos/subir-documento", async ({ req }, res) => {
     const crudo = req.headers["x-nombre-archivo"];
-    const nombre = path27.basename(decodeURIComponent(Array.isArray(crudo) ? crudo[0] : crudo ?? ""));
-    const extension = path27.extname(nombre).toLowerCase();
+    const nombre = path28.basename(decodeURIComponent(Array.isArray(crudo) ? crudo[0] : crudo ?? ""));
+    const extension = path28.extname(nombre).toLowerCase();
     if (!nombre || !EXTENSIONES_DOCUMENTO.includes(extension)) {
       throw new ErrorDeUsuario(`No s\xE9 leer ese formato. Prueba con ${EXTENSIONES_DOCUMENTO.join(", ")} o un Excel.`, 415);
     }
@@ -3684,16 +3727,16 @@ function registrarFormatos(enrutador) {
     const comando = comandoClaude();
     if (!comando) throw new ErrorDeUsuario("Este formato necesita a Claude y no est\xE1 instalado en este equipo.", 409, { necesitaClaude: true });
     const carpeta2 = carpetaDelRequerimiento(requerimiento);
-    const nueva = !fs25.existsSync(carpeta2);
-    fs25.mkdirSync(carpeta2, { recursive: true });
-    fs25.writeFileSync(path27.join(carpeta2, nombre), cuerpo);
-    const original = path27.join(carpeta2, nombre);
+    const nueva = !fs26.existsSync(carpeta2);
+    fs26.mkdirSync(carpeta2, { recursive: true });
+    fs26.writeFileSync(path28.join(carpeta2, nombre), cuerpo);
+    const original = path28.join(carpeta2, nombre);
     const conImagen = [".pdf", ".png", ".jpg", ".jpeg"].includes(extension);
     const leer5 = conImagen ? original : copiaSinClaves(original, extension === ".docx" ? textoDeDocx(cuerpo) : cuerpo.toString("utf-8"));
     try {
       responderJson(res, 200, await extraerCasos(requerimiento, nombre, leer5, comando));
     } catch (error) {
-      if (nueva) fs25.rmSync(carpeta2, { recursive: true, force: true });
+      if (nueva) fs26.rmSync(carpeta2, { recursive: true, force: true });
       throw error;
     }
   });
@@ -3704,7 +3747,7 @@ function registrarFormatos(enrutador) {
     if (!comando) throw new ErrorDeUsuario("Para esto hace falta Claude y no est\xE1 instalado en este equipo.", 409, { necesitaClaude: true });
     guardarClaves(RAIZ, leerHojas(excel2).flatMap((hoja) => clavesDeFilas(hoja.leerFilas())), Boolean(perfilExistente()));
     const leer5 = copiaSinClaves(excel2, textoDeHojas(excel2));
-    responderJson(res, 200, await extraerCasos(parametros.req, path27.basename(excel2), leer5, comando));
+    responderJson(res, 200, await extraerCasos(parametros.req, path28.basename(excel2), leer5, comando));
   });
 }
 
@@ -3717,35 +3760,35 @@ function extraerZip(zip2, destino) {
   } catch {
     throw new ErrorDeUsuario("El archivo no es un .zip v\xE1lido.");
   }
-  const raiz = path28.resolve(destino);
+  const raiz = path29.resolve(destino);
   const extraidos = [];
   for (const [nombre, leer5] of entradas) {
     const relativa = nombre.replace(/\\/g, "/");
-    if (relativa.endsWith("/") || path28.isAbsolute(relativa) || relativa.split("/").includes("..")) continue;
-    const ruta = path28.resolve(raiz, relativa);
-    if (!ruta.startsWith(raiz + path28.sep)) continue;
-    fs26.mkdirSync(path28.dirname(ruta), { recursive: true });
-    fs26.writeFileSync(ruta, leer5());
+    if (relativa.endsWith("/") || path29.isAbsolute(relativa) || relativa.split("/").includes("..")) continue;
+    const ruta = path29.resolve(raiz, relativa);
+    if (!ruta.startsWith(raiz + path29.sep)) continue;
+    fs27.mkdirSync(path29.dirname(ruta), { recursive: true });
+    fs27.writeFileSync(ruta, leer5());
     extraidos.push(relativa);
   }
   return extraidos;
 }
 function carpetaDeDocumentos(requerimiento) {
-  return path28.join(carpetaDelRequerimiento(requerimiento), "documentos");
+  return path29.join(carpetaDelRequerimiento(requerimiento), "documentos");
 }
 function listarDocumentos(requerimiento) {
   const carpeta2 = carpetaDeDocumentos(requerimiento);
-  if (!fs26.existsSync(carpeta2)) return [];
-  return fs26.readdirSync(carpeta2, { recursive: true, withFileTypes: true }).filter((entrada) => entrada.isFile()).map((entrada) => path28.relative(carpeta2, path28.join(entrada.parentPath, entrada.name)).replace(/\\/g, "/")).sort();
+  if (!fs27.existsSync(carpeta2)) return [];
+  return fs27.readdirSync(carpeta2, { recursive: true, withFileTypes: true }).filter((entrada) => entrada.isFile()).map((entrada) => path29.relative(carpeta2, path29.join(entrada.parentPath, entrada.name)).replace(/\\/g, "/")).sort();
 }
 function dejarComoTexto(ruta) {
-  const extension = path28.extname(ruta).toLowerCase();
+  const extension = path29.extname(ruta).toLowerCase();
   try {
-    if (extension === ".docx") fs26.writeFileSync(`${ruta}.txt`, textoDeDocx(fs26.readFileSync(ruta)), "utf-8");
+    if (extension === ".docx") fs27.writeFileSync(`${ruta}.txt`, textoDeDocx(fs27.readFileSync(ruta)), "utf-8");
     if (extension === ".xlsx" || extension === ".xlsm") {
       const texto2 = leerHojas(ruta).map((hoja) => `# ${hoja.nombre}
 ${hoja.leerFilas().map((fila) => fila.celdas.map(([, valor]) => valor).join("	")).join("\n")}`);
-      fs26.writeFileSync(`${ruta}.txt`, texto2.join("\n\n"), "utf-8");
+      fs27.writeFileSync(`${ruta}.txt`, texto2.join("\n\n"), "utf-8");
     }
   } catch {
     return;
@@ -3756,30 +3799,30 @@ function prepararDocumentos(requerimiento) {
   const existentes = new Set(listarDocumentos(requerimiento));
   for (const relativa of existentes) {
     if (/(^|\/)(~\$|\.~)/.test(relativa) || existentes.has(`${relativa}.txt`)) continue;
-    dejarComoTexto(path28.join(carpeta2, relativa));
+    dejarComoTexto(path29.join(carpeta2, relativa));
   }
 }
 function guardarDocumento(requerimiento, nombre, contenido2) {
-  const limpio = path28.basename(nombre.replace(/\\/g, "/"));
+  const limpio = path29.basename(nombre.replace(/\\/g, "/"));
   if (!limpio || limpio.startsWith(".")) throw new ErrorDeUsuario("El archivo no tiene un nombre v\xE1lido.");
   const carpeta2 = carpetaDeDocumentos(requerimiento);
-  if (path28.extname(limpio).toLowerCase() === ".zip") {
+  if (path29.extname(limpio).toLowerCase() === ".zip") {
     const extraidos = extraerZip(contenido2, carpeta2);
     if (extraidos.length === 0) throw new ErrorDeUsuario("El .zip no tiene archivos.");
-    for (const relativa of extraidos) dejarComoTexto(path28.join(carpeta2, relativa));
+    for (const relativa of extraidos) dejarComoTexto(path29.join(carpeta2, relativa));
     return extraidos;
   }
-  fs26.mkdirSync(carpeta2, { recursive: true });
-  fs26.writeFileSync(path28.join(carpeta2, limpio), contenido2);
-  dejarComoTexto(path28.join(carpeta2, limpio));
+  fs27.mkdirSync(carpeta2, { recursive: true });
+  fs27.writeFileSync(path29.join(carpeta2, limpio), contenido2);
+  dejarComoTexto(path29.join(carpeta2, limpio));
   return [limpio];
 }
 var sinDerivados = (nombres) => nombres.filter((nombre) => !(nombre.endsWith(".txt") && nombres.includes(nombre.slice(0, -4))));
 function quitarDocumento(carpeta2, nombre) {
-  const ruta = path28.resolve(carpeta2, nombre);
-  if (!ruta.startsWith(path28.resolve(carpeta2) + path28.sep) || !fs26.existsSync(ruta) || !fs26.statSync(ruta).isFile()) throw new ErrorDeUsuario("Ese documento ya no est\xE1.", 404);
-  fs26.rmSync(ruta);
-  fs26.rmSync(`${ruta}.txt`, { force: true });
+  const ruta = path29.resolve(carpeta2, nombre);
+  if (!ruta.startsWith(path29.resolve(carpeta2) + path29.sep) || !fs27.existsSync(ruta) || !fs27.statSync(ruta).isFile()) throw new ErrorDeUsuario("Ese documento ya no est\xE1.", 404);
+  fs27.rmSync(ruta);
+  fs27.rmSync(`${ruta}.txt`, { force: true });
 }
 function registrarDocumentos(enrutador) {
   enrutador.ruta("GET", "/api/requerimientos/:req/documentos", ({ parametros }, res) => {
@@ -3798,9 +3841,9 @@ function registrarDocumentos(enrutador) {
 }
 
 // src/ui/servidor/enVivo.ts
-var fs27 = __toESM(require("node:fs"));
+var fs28 = __toESM(require("node:fs"));
 var net = __toESM(require("node:net"));
-var path29 = __toESM(require("node:path"));
+var path30 = __toESM(require("node:path"));
 var LIMITE2 = "cuadro";
 var clientes2 = /* @__PURE__ */ new Set();
 var ultimo = null;
@@ -3967,7 +4010,7 @@ async function ejecutar2(pagina, gesto) {
     pendiente = null;
     if (!actual3) throw new ErrorDeUsuario("Vuelve a tocar el campo.");
     if (gesto.tipo === "archivo") {
-      const archivos3 = [...actual3.archivos ?? [], { name: path29.basename(gesto.nombre), mimeType: "application/octet-stream", buffer: gesto.contenido }];
+      const archivos3 = [...actual3.archivos ?? [], { name: path30.basename(gesto.nombre), mimeType: "application/octet-stream", buffer: gesto.contenido }];
       if (gesto.faltan) pendiente = { ...actual3, archivos: archivos3 };
       else if (actual3.elegidor) await actual3.elegidor.setFiles(archivos3);
       else await actual3.elemento?.setInputFiles(archivos3);
@@ -4034,20 +4077,20 @@ function publicarCuadro(cuadro) {
 }
 function limpiarEnVivo() {
   ultimo = null;
-  fs27.rmSync(ARCHIVO_EN_VIVO, { force: true });
+  fs28.rmSync(ARCHIVO_EN_VIVO, { force: true });
 }
 function leerArchivo() {
   if (clientes2.size === 0) return;
   let fecha;
   try {
-    fecha = fs27.statSync(ARCHIVO_EN_VIVO).mtimeMs;
+    fecha = fs28.statSync(ARCHIVO_EN_VIVO).mtimeMs;
   } catch {
     return;
   }
   if (fecha === fechaDelArchivo) return;
   fechaDelArchivo = fecha;
   try {
-    publicarCuadro(fs27.readFileSync(ARCHIVO_EN_VIVO));
+    publicarCuadro(fs28.readFileSync(ARCHIVO_EN_VIVO));
   } catch {
     fechaDelArchivo = 0;
   }
@@ -4066,7 +4109,7 @@ async function abrirNavegadorDeClaude(modo, url) {
   const puerto = await puertoLibre();
   const opciones = opcionesDeLanzamiento(false, modo);
   const { chromium } = await Promise.resolve().then(() => __toESM(require("playwright")));
-  const contexto = await chromium.launchPersistentContext(path29.join(RAIZ, "target", "ui", "navegador-claude"), {
+  const contexto = await chromium.launchPersistentContext(path30.join(RAIZ, "target", "ui", "navegador-claude"), {
     ...opciones,
     args: [...opciones.args ?? [], `--remote-debugging-port=${puerto}`],
     viewport: { width: 1440, height: 1080 },
@@ -4084,10 +4127,10 @@ async function abrirNavegadorDeClaude(modo, url) {
   };
   vigilarDialogos(contexto);
   const guardarDescargas = (pagina) => {
-    pagina.on("download", (archivo2) => {
+    pagina.on("download", (archivo3) => {
       if (Date.now() - ultimoGesto > SIGUE_AHI) return;
-      const nombre = path29.basename(archivo2.suggestedFilename());
-      void archivo2.saveAs(path29.join(RAIZ, "target", "runly", "descargas", nombre)).then(() => {
+      const nombre = path30.basename(archivo3.suggestedFilename());
+      void archivo3.saveAs(path30.join(RAIZ, "target", "runly", "descargas", nombre)).then(() => {
         descarga = `target/runly/descargas/${nombre}`;
       }, () => void 0);
     });
@@ -4217,12 +4260,12 @@ function consultarCuota(recien = false) {
 
 // src/ui/servidor/requisitos.ts
 var import_node_child_process8 = require("node:child_process");
-var fs28 = __toESM(require("node:fs"));
+var fs29 = __toESM(require("node:fs"));
 var esteEquipo = () => ({
   plataforma: process.platform,
   node: process.versions.node,
   entorno: process.env,
-  existe: fs28.existsSync,
+  existe: fs29.existsSync,
   hayNpm: () => (0, import_node_child_process8.spawnSync)("npm --version", { shell: true, windowsHide: true, stdio: "ignore" }).status === 0
 });
 function loQueFalta(equipo = esteEquipo()) {
@@ -4239,9 +4282,9 @@ function exigirRequisitos() {
 }
 
 // src/ui/servidor/reparto.ts
-var fs29 = __toESM(require("node:fs"));
+var fs30 = __toESM(require("node:fs"));
 var os6 = __toESM(require("node:os"));
-var path30 = __toESM(require("node:path"));
+var path31 = __toESM(require("node:path"));
 var PESO_DEL_MODELO = [[/haiku/i, 1], [/sonnet/i, 3], [/opus/i, 5], [/fable|mythos/i, 10]];
 function peso(modelo, uso) {
   const tokens = (uso.input_tokens ?? 0) + (uso.cache_creation_input_tokens ?? 0) * 1.25 + (uso.cache_read_input_tokens ?? 0) * 0.1 + (uso.output_tokens ?? 0) * 5;
@@ -4250,22 +4293,22 @@ function peso(modelo, uso) {
 function transcripciones(carpeta2, desde) {
   let entradas;
   try {
-    entradas = fs29.readdirSync(carpeta2, { withFileTypes: true });
+    entradas = fs30.readdirSync(carpeta2, { withFileTypes: true });
   } catch {
     return [];
   }
   return entradas.flatMap((entrada) => {
-    const ruta = path30.join(carpeta2, entrada.name);
+    const ruta = path31.join(carpeta2, entrada.name);
     if (entrada.isDirectory()) return transcripciones(ruta, desde);
-    return entrada.name.endsWith(".jsonl") && fs29.statSync(ruta).mtimeMs >= desde ? [ruta] : [];
+    return entrada.name.endsWith(".jsonl") && fs30.statSync(ruta).mtimeMs >= desde ? [ruta] : [];
   });
 }
-function partePropia(desde, sesiones2, carpeta2 = path30.join(process.env.CLAUDE_CONFIG_DIR ?? path30.join(os6.homedir(), ".claude"), "projects")) {
+function partePropia(desde, sesiones2, carpeta2 = path31.join(process.env.CLAUDE_CONFIG_DIR ?? path31.join(os6.homedir(), ".claude"), "projects")) {
   const mensajes = /* @__PURE__ */ new Map();
-  for (const archivo2 of transcripciones(carpeta2, desde)) {
+  for (const archivo3 of transcripciones(carpeta2, desde)) {
     let texto2;
     try {
-      texto2 = fs29.readFileSync(archivo2, "utf-8");
+      texto2 = fs30.readFileSync(archivo3, "utf-8");
     } catch {
       continue;
     }
@@ -4296,15 +4339,48 @@ function parteDeLaCuenta(inicial, ahora, fraccion) {
   }).map(([ventana, parte]) => [ventana, Math.round(parte * 10) / 10]));
 }
 
+// src/ui/servidor/hilos.ts
+var fs31 = __toESM(require("node:fs"));
+var path32 = __toESM(require("node:path"));
+var MAXIMO = 60;
+function archivo2(raiz, requerimiento, id) {
+  const limpio = (texto2) => texto2.replace(/[^\w.-]+/g, "-");
+  return path32.join(raiz, "target", "runly", "hilos", limpio(requerimiento), `${limpio(id)}.json`);
+}
+function leerHilo(requerimiento, id, raiz = RAIZ) {
+  try {
+    const hilo = JSON.parse(fs31.readFileSync(archivo2(raiz, requerimiento, id), "utf-8"));
+    return { sesion: hilo.sesion, mensajes: Array.isArray(hilo.mensajes) ? hilo.mensajes : [] };
+  } catch {
+    return { mensajes: [] };
+  }
+}
+function anotarHilo(requerimiento, id, cambio, raiz = RAIZ) {
+  const hilo = leerHilo(requerimiento, id, raiz);
+  if (cambio.mensaje?.texto.trim()) hilo.mensajes.push({ ...cambio.mensaje, texto: cambio.mensaje.texto.trim().slice(0, 1500), fecha: (/* @__PURE__ */ new Date()).toISOString() });
+  if (cambio.sesion) hilo.sesion = cambio.sesion;
+  hilo.mensajes = hilo.mensajes.slice(-MAXIMO);
+  const destino = archivo2(raiz, requerimiento, id);
+  fs31.mkdirSync(path32.dirname(destino), { recursive: true });
+  fs31.writeFileSync(destino, JSON.stringify(hilo, null, 2));
+}
+function reiniciarHilo(requerimiento, id, raiz = RAIZ) {
+  fs31.rmSync(archivo2(raiz, requerimiento, id), { force: true });
+}
+function ultimoParrafo(texto2) {
+  const partes = texto2.split(/\n\s*\n/).map((parte) => parte.trim()).filter(Boolean);
+  return (partes[partes.length - 1] ?? "").replace(/[*`#]/g, "").slice(0, 500);
+}
+
 // src/ui/servidor/proteccion.ts
-var fs30 = __toESM(require("node:fs"));
-var path31 = __toESM(require("node:path"));
-var MAXIMO = 2 * 1024 * 1024;
+var fs32 = __toESM(require("node:fs"));
+var path33 = __toESM(require("node:path"));
+var MAXIMO2 = 2 * 1024 * 1024;
 function tomarCopia(raiz) {
   const copia = /* @__PURE__ */ new Map();
   for (const relativa of archivosDelProyecto(raiz)) {
-    const ruta = path31.join(raiz, relativa);
-    if (fs30.statSync(ruta).size <= MAXIMO) copia.set(relativa, fs30.readFileSync(ruta));
+    const ruta = path33.join(raiz, relativa);
+    if (fs32.statSync(ruta).size <= MAXIMO2) copia.set(relativa, fs32.readFileSync(ruta));
   }
   return copia;
 }
@@ -4325,10 +4401,10 @@ function restaurarPerdidas(raiz, copia, tocados) {
   for (const relativa of new Set(tocados)) {
     const antes = copia.get(relativa);
     if (!antes) continue;
-    const ruta = path31.join(raiz, relativa);
-    if (fs30.existsSync(ruta) && conservaTodo(antes, fs30.readFileSync(ruta))) continue;
-    fs30.mkdirSync(path31.dirname(ruta), { recursive: true });
-    fs30.writeFileSync(ruta, antes);
+    const ruta = path33.join(raiz, relativa);
+    if (fs32.existsSync(ruta) && conservaTodo(antes, fs32.readFileSync(ruta))) continue;
+    fs32.mkdirSync(path33.dirname(ruta), { recursive: true });
+    fs32.writeFileSync(ruta, antes);
     restaurados.push(relativa);
   }
   return restaurados;
@@ -4341,11 +4417,11 @@ function cuotaDelEvento(evento) {
   return ventanas.length ? Object.fromEntries(ventanas) : null;
 }
 function gastoDelMes(sumar = 0) {
-  const archivo2 = process.env.RUNLY_GASTO ?? path32.join(os7.homedir(), ".runly", "gasto.json");
+  const archivo3 = process.env.RUNLY_GASTO ?? path34.join(os7.homedir(), ".runly", "gasto.json");
   const mes = (/* @__PURE__ */ new Date()).toLocaleDateString("en-CA").slice(0, 7);
   let total = 0;
   try {
-    const guardado = JSON.parse(fs31.readFileSync(archivo2, "utf-8"));
+    const guardado = JSON.parse(fs33.readFileSync(archivo3, "utf-8"));
     if (guardado.mes === mes) total = Number(guardado.dolares) || 0;
   } catch {
     total = 0;
@@ -4353,15 +4429,15 @@ function gastoDelMes(sumar = 0) {
   if (sumar <= 0) return total;
   total += sumar;
   try {
-    fs31.mkdirSync(path32.dirname(archivo2), { recursive: true });
-    fs31.writeFileSync(archivo2, JSON.stringify({ mes, dolares: total }));
+    fs33.mkdirSync(path34.dirname(archivo3), { recursive: true });
+    fs33.writeFileSync(archivo3, JSON.stringify({ mes, dolares: total }));
   } catch {
     return total;
   }
   return total;
 }
-var ARCHIVO = path32.join(RAIZ, "target", "ui", "automatizacion.json");
-var CARPETA_PREGUNTAS = path32.join(RAIZ, "target", "ui", "preguntas");
+var ARCHIVO = path34.join(RAIZ, "target", "ui", "automatizacion.json");
+var CARPETA_PREGUNTAS = path34.join(RAIZ, "target", "ui", "preguntas");
 var INTENTOS = 3;
 var LOTE = 12;
 var MODELOS = ["sonnet", "sonnet", "opus"];
@@ -4385,6 +4461,7 @@ var esperandoRed = false;
 var alFallar = "pausar";
 var modoVivo = "sin-ventana";
 var sesiones = /* @__PURE__ */ new Map();
+var reanudadas = /* @__PURE__ */ new Set();
 var escritosEnLote = /* @__PURE__ */ new Set();
 var ejecutarSueltos = /* @__PURE__ */ new Set();
 var delLote = /* @__PURE__ */ new Set();
@@ -4402,7 +4479,7 @@ function automatizacionEnCurso() {
 function estadoDeAutomatizacion() {
   if (actual2) return actual2;
   try {
-    const guardada = JSON.parse(fs31.readFileSync(ARCHIVO, "utf8"));
+    const guardada = JSON.parse(fs33.readFileSync(ARCHIVO, "utf8"));
     guardada.pausa = void 0;
     if (guardada.enCurso) {
       guardada.enCurso = false;
@@ -4420,8 +4497,9 @@ function guardar() {
   if (!actual2) return;
   const url = paginaEnVivo()?.url();
   actual2.conPagina = Boolean(url && url !== "about:blank");
-  fs31.mkdirSync(path32.dirname(ARCHIVO), { recursive: true });
-  fs31.writeFileSync(ARCHIVO, JSON.stringify(actual2, null, 2));
+  if (actual2.conPagina) actual2.direccion = url;
+  fs33.mkdirSync(path34.dirname(ARCHIVO), { recursive: true });
+  fs33.writeFileSync(ARCHIVO, JSON.stringify(actual2, null, 2));
   avisos.emit("evento", { tipo: "automatizacion", automatizacion: actual2 });
 }
 function contar(texto2) {
@@ -4430,7 +4508,7 @@ function contar(texto2) {
   guardar();
 }
 function nombreCorto(ruta) {
-  return typeof ruta === "string" ? path32.basename(ruta) : "un archivo";
+  return typeof ruta === "string" ? path34.basename(ruta) : "un archivo";
 }
 function narrar(evento) {
   if (evento?.type !== "assistant") return null;
@@ -4477,8 +4555,8 @@ ${datos.esperado || "(sin resultado)"}`,
 ${datos.datos}`] : []
     ].join("\n") + extra),
     "Si el usuario y la clave est\xE1n en los datos, los pasos, el Excel, los documentos o las indicaciones del usuario, no preguntes: \xFAsalos para entrar y escr\xEDbelos como clave=valor en target/runly/claves-nuevas.properties (qa.usuario y qa.clave, o nombres con el mismo prefijo): Runly los agrega a config.local.properties. En el c\xF3digo l\xE9elos con get(); nunca los pongas en el c\xF3digo ni en el .feature. Los dem\xE1s datos (RUT, montos, archivos) van en el escenario.",
-    `Steps en src/steps/${requerimiento}/${modulo}/ y p\xE1ginas en src/pages/${requerimiento}/${modulo}/, una por pantalla, registradas en src/support/fixtures.ts. Reutiliza los pasos y p\xE1ginas que ya existen.`,
-    apiDelMotor(),
+    carpetasDelCodigo(requerimiento, modulo, casos.map(({ datos }) => datos.id)),
+    apiDelMotor(estructuraDelProyecto()),
     'Antes de escribir, recorre el sistema con la herramienta recorrer: en cada llamada manda todos los pasos que puedas seguidos (un caso completo o varios), con {accion:"ver"} solo donde necesites mirar; no hagas una llamada por clic. Devuelve el localizador de cada elemento. Despu\xE9s escribe feature, steps y page de una vez con esos localizadores. Para copiar al proyecto un archivo de los documentos usa la acci\xF3n copiar. URL en app.url de src/resources/config.properties. El usuario y la clave nunca se copian al c\xF3digo. Si al recorrer creas, cambias o borras datos, d\xE9jalos como estaban antes de terminar, y haz que la prueba pueda ejecutarse m\xE1s de una vez, con pasos de limpieza solo si lo que crea sigue ah\xED al volver a entrar.',
     ...mapaDeLaBase(RAIZ),
     ...documentosDelRequerimiento(requerimiento),
@@ -4511,9 +4589,9 @@ function documentosDelRequerimiento(requerimiento) {
   const documentos = listarDocumentos(requerimiento);
   if (documentos.length === 0) return [];
   for (const ruta of textosDerivados(requerimiento)) {
-    const texto2 = fs31.readFileSync(ruta, "utf-8");
+    const texto2 = fs33.readFileSync(ruta, "utf-8");
     const limpio = ocultarClaves(RAIZ, texto2);
-    if (limpio !== texto2) fs31.writeFileSync(ruta, limpio, "utf-8");
+    if (limpio !== texto2) fs33.writeFileSync(ruta, limpio, "utf-8");
   }
   const lista = documentos.slice(0, 60).map((nombre) => `- ${nombre}`).join("\n");
   const resto = documentos.length > 60 ? `
@@ -4523,7 +4601,7 @@ ${lista}${resto}`];
 }
 function textosDerivados(requerimiento) {
   const documentos = new Set(listarDocumentos(requerimiento));
-  return [...documentos].filter((nombre) => nombre.endsWith(".txt") && documentos.has(nombre.slice(0, -4))).map((nombre) => path32.join(carpetaDeDocumentos(requerimiento), nombre));
+  return [...documentos].filter((nombre) => nombre.endsWith(".txt") && documentos.has(nombre.slice(0, -4))).map((nombre) => path34.join(carpetaDeDocumentos(requerimiento), nombre));
 }
 function proteger(textos, hojas = []) {
   const nuevas = guardarClaves(RAIZ, [...textos.flatMap(clavesEnTexto), ...hojas], Boolean(perfilExistente()));
@@ -4534,7 +4612,7 @@ function proteger(textos, hojas = []) {
 function protegerPlan(requerimiento, casos, arreglo) {
   prepararDocumentos(requerimiento);
   const excel2 = excelDelRequerimiento(requerimiento);
-  const documentos = textosDerivados(requerimiento).map((ruta) => fs31.readFileSync(ruta, "utf-8"));
+  const documentos = textosDerivados(requerimiento).map((ruta) => fs33.readFileSync(ruta, "utf-8"));
   proteger(
     [...excel2 ? [textoDeHojas(excel2)] : [], ...casos.flatMap((caso) => [caso.pasos, caso.esperado, caso.datos ?? ""]), ...Object.values(leerPistas(requerimiento)), arreglo ?? "", ...documentos],
     excel2 ? leerHojas(excel2).flatMap((hoja) => clavesDeFilas(hoja.leerFilas())) : []
@@ -4547,9 +4625,9 @@ function notasPendientes() {
   return pendientes;
 }
 function registrarArchivo(caso, nombre, entrada) {
-  const archivo2 = entrada?.file_path;
-  if (typeof archivo2 !== "string" || !actual2) return;
-  const relativa = path32.relative(RAIZ, path32.resolve(RAIZ, archivo2)).replaceAll("\\", "/");
+  const archivo3 = entrada?.file_path;
+  if (typeof archivo3 !== "string" || !actual2) return;
+  const relativa = path34.relative(RAIZ, path34.resolve(RAIZ, archivo3)).replaceAll("\\", "/");
   if (esPrivado(relativa)) return;
   if (relativa.startsWith("..")) return;
   anotarAntes(actual2.requerimiento, caso.id, relativa, copias.get(caso.id)?.get(relativa) ?? null, copiadas.get(caso.id));
@@ -4569,17 +4647,17 @@ function registrarArchivo(caso, nombre, entrada) {
 function planEnTexto(requerimiento) {
   const excel2 = excelDelRequerimiento(requerimiento);
   if (!excel2) return "";
-  const destino = path32.join(carpetaPrivada(RAIZ, "plan"), `${requerimiento}.txt`);
-  fs31.writeFileSync(destino, ocultarClaves(RAIZ, textoDeHojas(excel2)), "utf-8");
-  return path32.relative(RAIZ, destino).replace(/\\/g, "/");
+  const destino = path34.join(carpetaPrivada(RAIZ, "plan"), `${requerimiento}.txt`);
+  fs33.writeFileSync(destino, ocultarClaves(RAIZ, textoDeHojas(excel2)), "utf-8");
+  return path34.relative(RAIZ, destino).replace(/\\/g, "/");
 }
 function mostrarArchivosDelCaso(id, rutas) {
   if (!actual2) return;
   const propias = [...rutas, ...actual2.archivos.filter((tocado) => tocado.caso === id).map((tocado) => tocado.ruta)];
   for (const relativa of [...new Set(propias)].filter((ruta) => /\.(feature|[cm]?[jt]sx?|java|py|cs)$/.test(ruta)).slice(-6)) {
-    const completa = path32.resolve(RAIZ, relativa);
-    if (!completa.startsWith(path32.resolve(RAIZ) + path32.sep) || !fs31.existsSync(completa)) continue;
-    const texto2 = fs31.readFileSync(completa, "utf-8").slice(0, 4e3);
+    const completa = path34.resolve(RAIZ, relativa);
+    if (!completa.startsWith(path34.resolve(RAIZ) + path34.sep) || !fs33.existsSync(completa)) continue;
+    const texto2 = fs33.readFileSync(completa, "utf-8").slice(0, 4e3);
     actual2.codigo = [...(actual2.codigo ?? []).filter((anterior) => anterior.ruta !== relativa), { ruta: relativa, texto: texto2 }].slice(-6);
     avisos.emit("evento", { tipo: "automatizacion-codigo", ruta: relativa, nuevo: false, texto: texto2, caso: id });
   }
@@ -4589,9 +4667,9 @@ function guardarImagen(caso, contenido2) {
   const imagen2 = contenido2.find((parte) => parte?.type === "image" && parte.source?.data);
   if (!imagen2) return null;
   const extension = String(imagen2.source.media_type ?? "").includes("png") ? "png" : "jpg";
-  fs31.mkdirSync(CARPETA_PREGUNTAS, { recursive: true });
+  fs33.mkdirSync(CARPETA_PREGUNTAS, { recursive: true });
   const nombre = `${caso.id}-${Date.now()}.${extension}`;
-  fs31.writeFileSync(path32.join(CARPETA_PREGUNTAS, nombre), Buffer.from(imagen2.source.data, "base64"));
+  fs33.writeFileSync(path34.join(CARPETA_PREGUNTAS, nombre), Buffer.from(imagen2.source.data, "base64"));
   return `target/ui/preguntas/${nombre}`;
 }
 function totalDeTokens(uso) {
@@ -4665,6 +4743,7 @@ function correr(comando, argumentos, entrada, caso) {
             actual2.costo += costo;
             actual2.gastoMes = gastoDelMes(costo);
           }
+          respuesta.texto = String(evento.result ?? "");
           respuesta.sobran = sobrantesDelTexto(String(evento.result ?? ""));
           guardar();
           if (evento.is_error) respuesta.error = String(evento.result ?? evento.subtype ?? "El asistente no pudo terminar.");
@@ -4723,7 +4802,7 @@ function probar(ids, comandoPruebas) {
       avisos.off("evento", escuchar2);
       let pasos = [];
       try {
-        pasos = pasosDelEscenario(fs31.readFileSync(ARCHIVO_EVENTOS, "utf8"));
+        pasos = pasosDelEscenario(fs33.readFileSync(ARCHIVO_EVENTOS, "utf8"));
       } catch {
         pasos = [];
       }
@@ -4749,11 +4828,11 @@ function tagsDelCaso(id) {
 }
 function copiarCaptura(caso, captura) {
   if (!captura) return void 0;
-  const origen = path32.resolve(RAIZ, "target", "ui", captura);
-  if (!fs31.existsSync(origen)) return void 0;
-  fs31.mkdirSync(CARPETA_PREGUNTAS, { recursive: true });
-  const nombre = `${caso.id}-${Date.now()}-${path32.basename(origen)}`;
-  fs31.copyFileSync(origen, path32.join(CARPETA_PREGUNTAS, nombre));
+  const origen = path34.resolve(RAIZ, "target", "ui", captura);
+  if (!fs33.existsSync(origen)) return void 0;
+  fs33.mkdirSync(CARPETA_PREGUNTAS, { recursive: true });
+  const nombre = `${caso.id}-${Date.now()}-${path34.basename(origen)}`;
+  fs33.copyFileSync(origen, path34.join(CARPETA_PREGUNTAS, nombre));
   return `target/ui/preguntas/${nombre}`;
 }
 function motivoDeLaFalla(salida) {
@@ -4767,22 +4846,33 @@ function instruccionDeSistema() {
     "Responde en espa\xF1ol y con muy poco texto."
   ].join(" ");
 }
-function apiDelMotor() {
+function carpetasDelCodigo(requerimiento, modulo, ids) {
+  const carpeta2 = camelCase(modulo) || "general";
+  if (estructuraDelProyecto() === "planes") {
+    return `Steps en src/steps/${requerimiento}/${modulo}/ y p\xE1ginas en src/pages/${requerimiento}/${modulo}/, una por pantalla, registradas en src/support/fixtures.ts. Reutiliza los pasos y p\xE1ginas que ya existen.`;
+  }
+  return [
+    `Orden del c\xF3digo, igual para todo el proyecto: pasos propios de cada caso en src/steps/${carpeta2}/<ID>/<ID>.steps.ts (por ejemplo src/steps/${carpeta2}/${ids[0]}/${ids[0]}.steps.ts); los pasos que usan dos o m\xE1s casos, en src/steps/${carpeta2}/compartidos/<tema>.steps.ts (kebab-case, por ejemplo acceso.steps.ts); p\xE1ginas en src/pages/${carpeta2}/<Pantalla>Page.ts, una por pantalla y con el nombre de la pantalla del sistema, no del caso; registradas en src/support/fixtures.ts.`,
+    "Si una frase ya existe en otro archivo de steps, no la repitas: usa la existente. Si el paso que escribes lo necesitan dos o m\xE1s casos, d\xE9jalo en compartidos/.",
+    "Nombres: localizadores de la p\xE1gina con prefijo seg\xFAn el elemento (btnGuardar, inputRun, textoTramo, comboOrden, enlaceVolver, tablaResultados), m\xE9todos con verbo (presionarX, ingresarX, seleccionarX, obtenerX, estaVisibleX), todo en espa\xF1ol."
+  ].join("\n");
+}
+function apiDelMotor(estructura = "planes") {
   const leer5 = (ruta) => {
     try {
-      return fs31.readFileSync(path32.join(RAIZ, ruta), "utf-8");
+      return fs33.readFileSync(path34.join(RAIZ, ruta), "utf-8");
     } catch {
-      return fs31.existsSync(path32.join(RAIZ, "plantilla", ruta)) ? fs31.readFileSync(path32.join(RAIZ, "plantilla", ruta), "utf-8") : "";
+      return fs33.existsSync(path34.join(RAIZ, "plantilla", ruta)) ? fs33.readFileSync(path34.join(RAIZ, "plantilla", ruta), "utf-8") : "";
     }
   };
   const firmas = [...leer5("src/pages/BasePage.ts").matchAll(/^\s*((?:protected )?async \w+\(.*\)(?::[^{]+)?)\s*\{/gm)].map(([, firma]) => firma.trim());
   return [
     "El motor ya est\xE1 revisado y CLAUDE.md ya est\xE1 cargado: no leas CLAUDE.md, BasePage.ts, verificaciones.ts, motor.ts, preparacion.ts ni evidencia/.",
-    "Desde src/pages/<requerimiento>/<modulo>/: BasePage en ../../BasePage, PdfReportManager (tipo) en ../../../evidencia/pdfReportManager, MensajeValidacion en ../../verificaciones, get en ../../../config/config. Cada p\xE1gina: constructor(page: Page, pdfReport: PdfReportManager) { super(page, pdfReport); }",
+    estructura === "planes" ? "Desde src/pages/<requerimiento>/<modulo>/: BasePage en ../../BasePage, PdfReportManager (tipo) en ../../../evidencia/pdfReportManager, MensajeValidacion en ../../verificaciones, get en ../../../config/config. Cada p\xE1gina: constructor(page: Page, pdfReport: PdfReportManager) { super(page, pdfReport); }" : "Desde src/pages/<modulo>/: BasePage en ../BasePage, PdfReportManager (tipo) en ../../evidencia/pdfReportManager, MensajeValidacion en ../verificaciones, get en ../../config/config. Cada p\xE1gina: constructor(page: Page, pdfReport: PdfReportManager) { super(page, pdfReport); }",
     "M\xE9todos de BasePage (registran la evidencia):",
     ...firmas,
     "clickCheckBox solo marca: para desmarcar usa click. descargar devuelve la ruta guardada y antepone un n\xFAmero al nombre (<n\xFAmero>-reporte.csv): compara con endsWith.",
-    "MensajeValidacion = { paso, ok, falla }. Los textos de evidencia van en <Modulo>Mensajes.ts junto a la p\xE1gina, no sueltos dentro de ella."
+    "MensajeValidacion = { paso, ok, falla }. Los textos de evidencia van en <Pantalla>Mensajes.ts junto a la p\xE1gina, no sueltos dentro de ella."
   ].join("\n");
 }
 function argumentosDeClaude(modelo, ligero) {
@@ -4924,6 +5014,15 @@ async function trabajarCaso(caso, entradaInicial, opciones, comando, lote = []) 
     if (respuesta.sesion) {
       sesiones.set(caso.id, respuesta.sesion);
     }
+    if (respuesta.error && reanudadas.delete(caso.id)) {
+      sesiones.delete(caso.id);
+      caso.intentos -= 1;
+      continue;
+    }
+    if (opciones.arreglo && respuesta.texto && !respuesta.error) {
+      const resumen3 = ultimoParrafo(respuesta.texto);
+      if (resumen3) anotarHilo(opciones.requerimiento, caso.id, { mensaje: { de: "claude", texto: ocultarClaves(RAIZ, resumen3) } });
+    }
     if (respuesta.error) {
       devolverALaCola(caso);
       return `Claude no pudo seguir: ${respuesta.error.slice(0, 200)}`;
@@ -4951,7 +5050,7 @@ async function trabajarCaso(caso, entradaInicial, opciones, comando, lote = []) 
       continue;
     }
     const antes = copias.get(caso.id);
-    const escritos = caso.archivos.filter((ruta) => fs31.existsSync(path32.join(RAIZ, ruta))).map((ruta) => ({ ruta, texto: fs31.readFileSync(path32.join(RAIZ, ruta), "utf-8"), antes: antes?.get(ruta)?.toString("utf-8") ?? "" }));
+    const escritos = caso.archivos.filter((ruta) => fs33.existsSync(path34.join(RAIZ, ruta))).map((ruta) => ({ ruta, texto: fs33.readFileSync(path34.join(RAIZ, ruta), "utf-8"), antes: antes?.get(ruta)?.toString("utf-8") ?? "" }));
     const conClaves = [caso.id, ...lote].flatMap((id) => {
       const datos = datosDelExcel.get(id);
       return datos ? clavesEnElCodigo(RAIZ, escritos, { ...datos, datos: datos.datos ?? "" }) : [];
@@ -5014,11 +5113,11 @@ Corr\xEDgelo sin ejecutar las pruebas.`, REGLA_PREGUNTA, ...notasPendientes()].j
 function rutaDelEscenario(datos, opciones) {
   const existente = datos.escenarios[0]?.rutaFeature;
   if (existente) return existente;
-  const { ruta, texto: texto2 } = nuevoEscenarioDesdeCaso(datos, opciones.requerimiento, opciones.modulo);
+  const { ruta, texto: texto2 } = nuevoEscenario(datos, opciones.requerimiento, opciones.modulo);
   const destino = resolverRutaSegura(ruta);
-  if (!fs31.existsSync(destino)) {
-    fs31.mkdirSync(path32.dirname(destino), { recursive: true });
-    fs31.writeFileSync(destino, ocultarClaves(RAIZ, texto2), "utf-8");
+  if (!fs33.existsSync(destino)) {
+    fs33.mkdirSync(path34.dirname(destino), { recursive: true });
+    fs33.writeFileSync(destino, ocultarClaves(RAIZ, texto2), "utf-8");
   }
   return ruta;
 }
@@ -5044,6 +5143,17 @@ async function automatizar(opciones) {
   notas = [];
   respuestas = [];
   sesiones.clear();
+  reanudadas.clear();
+  if (opciones.arreglo) {
+    for (const caso of elegidos) {
+      const hilo = leerHilo(opciones.requerimiento, caso.id);
+      if (hilo.sesion) {
+        sesiones.set(caso.id, hilo.sesion);
+        reanudadas.add(caso.id);
+      }
+      anotarHilo(opciones.requerimiento, caso.id, { mensaje: { de: "t\xFA", texto: ocultarClaves(RAIZ, opciones.arreglo) } });
+    }
+  }
   escritosEnLote.clear();
   ejecutarSueltos.clear();
   delLote.clear();
@@ -5067,6 +5177,7 @@ async function automatizar(opciones) {
     archivos: mismo ? anterior.archivos : [],
     codigo: mismo ? anterior.codigo : void 0,
     pantalla: mismo ? anterior.pantalla : void 0,
+    direccion: mismo ? anterior.direccion : void 0,
     enCurso: true,
     actividad: "Preparando",
     inicio: (/* @__PURE__ */ new Date()).toISOString(),
@@ -5092,8 +5203,8 @@ async function automatizar(opciones) {
     return await recorrer(opciones, elegidos, comando, vivo);
   } finally {
     puntoEnVivo = void 0;
-    fs31.rmSync(acceso2.ruta, { force: true });
-    fs31.rmSync(path32.join(RAIZ, "target", "runly", "plan"), { recursive: true, force: true });
+    fs33.rmSync(acceso2.ruta, { force: true });
+    fs33.rmSync(path34.join(RAIZ, "target", "runly", "plan"), { recursive: true, force: true });
     agregarClavesNuevas(RAIZ, Boolean(perfilExistente()));
     await vivo.navegador?.cerrar();
   }
@@ -5326,6 +5437,15 @@ ${texto2}`).join("");
   for (const caso of actual2.casos) {
     if (!TERMINADOS.includes(caso.estado) && caso.estado !== "esperando") caso.estado = "detenido";
   }
+  if (opciones.arreglo) {
+    for (const caso of actual2.casos) {
+      const resultado = caso.estado === "listo" ? "pas\xF3" : caso.estado === "fallo" ? "fall\xF3" : "detenido";
+      anotarHilo(opciones.requerimiento, caso.id, {
+        mensaje: { de: "runly", resultado, texto: ocultarClaves(RAIZ, resultado === "pas\xF3" ? "La prueba pas\xF3." : caso.motivo ?? "La prueba no termin\xF3.") },
+        sesion: sesiones.get(caso.id)
+      });
+    }
+  }
   actual2.enCurso = false;
   actual2.pausa = void 0;
   actual2.fin = (/* @__PURE__ */ new Date()).toISOString();
@@ -5388,6 +5508,21 @@ function registrarAutomatizacion(enrutador) {
   enrutador.ruta("GET", "/api/cuota", async (_pedido, res) => {
     responderJson(res, 200, { cuota: await consultarCuota() });
   });
+  enrutador.ruta("GET", "/api/hilo", ({ req }, res) => {
+    const consulta = new URL(req.url ?? "/", "http://local").searchParams;
+    const requerimiento = consulta.get("requerimiento") ?? "";
+    const id = consulta.get("id") ?? "";
+    if (!requerimiento || !id) throw new ErrorDeUsuario("Falta el requerimiento o el caso.");
+    responderJson(res, 200, { mensajes: leerHilo(requerimiento, id).mensajes });
+  });
+  enrutador.ruta("DELETE", "/api/hilo", ({ req }, res) => {
+    const consulta = new URL(req.url ?? "/", "http://local").searchParams;
+    const requerimiento = consulta.get("requerimiento") ?? "";
+    const id = consulta.get("id") ?? "";
+    if (!requerimiento || !id) throw new ErrorDeUsuario("Falta el requerimiento o el caso.");
+    reiniciarHilo(requerimiento, id);
+    responderJson(res, 200, { mensajes: [] });
+  });
   enrutador.ruta("GET", "/api/automatizacion", (_pedido, res) => {
     responderJson(res, 200, { automatizacion: estadoDeAutomatizacion() });
   });
@@ -5417,7 +5552,7 @@ function registrarAutomatizacion(enrutador) {
     if (!ruta || typeof texto2 !== "string" || !huella4) throw new ErrorDeUsuario("Falta el archivo.");
     if (proceso) throw new ErrorDeUsuario("Claude todav\xEDa est\xE1 escribiendo. Guarda en unos segundos.", 409);
     const guardado = guardarEdicion(RAIZ, ruta, tocadas(), texto2, huella4, forzar === true);
-    const enVista = actual2?.codigo?.find((archivo2) => archivo2.ruta === ruta);
+    const enVista = actual2?.codigo?.find((archivo3) => archivo3.ruta === ruta);
     if (enVista) enVista.texto = texto2.slice(0, 4e3);
     guardar();
     responderJson(res, 200, guardado);
@@ -5457,7 +5592,7 @@ function registrarAutomatizacion(enrutador) {
       estado2.archivos = estado2.archivos.filter((tocado) => !quitados.includes(tocado.ruta));
       estado2.codigo = estado2.codigo?.filter((tocado) => !quitados.includes(tocado.ruta));
       if (actual2) guardar();
-      else fs31.writeFileSync(ARCHIVO, JSON.stringify(estado2, null, 2));
+      else fs33.writeFileSync(ARCHIVO, JSON.stringify(estado2, null, 2));
     }
     responderJson(res, 200, resultado);
   });
@@ -5480,7 +5615,7 @@ function registrarAutomatizacion(enrutador) {
 // src/ui/servidor/documentacion.ts
 var EJEMPLOS = [".docx", ".pdf", ".html", ".htm", ".md", ".txt", ".xlsx"];
 var ESPERA_MAXIMA2 = 5 * 6e4;
-var carpetaDelFormato = () => path33.join(process.env.RUNLY_DATOS ?? path33.join(os8.homedir(), ".runly"), "evidencia");
+var carpetaDelFormato = () => path35.join(process.env.RUNLY_DATOS ?? path35.join(os8.homedir(), ".runly"), "evidencia");
 var escapar = (texto2) => texto2.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 var conSaltos = (texto2) => escapar(texto2).replace(/\r?\n/g, "<br>");
 var fechaLegible = (iso) => iso ? new Date(iso).toLocaleString("es-CL", { dateStyle: "short", timeStyle: "short" }) : "";
@@ -5491,17 +5626,17 @@ function imagenDe(paso, carpeta2) {
   }
   const adjunto = [...paso.attachments ?? []].reverse().find((item) => item.type?.startsWith("image/") && item.source);
   if (!adjunto) return "";
-  const archivo2 = path33.join(carpeta2, path33.basename(adjunto.source));
-  return fs32.existsSync(archivo2) ? `data:${adjunto.type};base64,${fs32.readFileSync(archivo2).toString("base64")}` : "";
+  const archivo3 = path35.join(carpeta2, path35.basename(adjunto.source));
+  return fs34.existsSync(archivo3) ? `data:${adjunto.type};base64,${fs34.readFileSync(archivo3).toString("base64")}` : "";
 }
 function ultimosPorTag(requerimiento, raiz) {
   recordarEvidencia(raiz);
   const carpeta2 = carpetaDeHistorial(raiz);
   const elegidos = /* @__PURE__ */ new Map();
   const todos = [];
-  if (!fs32.existsSync(carpeta2)) return /* @__PURE__ */ new Map();
-  for (const nombre of fs32.readdirSync(carpeta2).filter((item) => item.endsWith("-result.json"))) {
-    const resultado = leerResultado(path33.join(carpeta2, nombre));
+  if (!fs34.existsSync(carpeta2)) return /* @__PURE__ */ new Map();
+  for (const nombre of fs34.readdirSync(carpeta2).filter((item) => item.endsWith("-result.json"))) {
+    const resultado = leerResultado(path35.join(carpeta2, nombre));
     if (!resultado) continue;
     todos.push(resultado);
     const tags = (resultado.labels ?? []).filter((etiqueta) => etiqueta.name === "tag").map((etiqueta) => etiqueta.value.replace(/^@/, ""));
@@ -5521,11 +5656,11 @@ function pasosEjecutados(requerimiento, raiz = RAIZ) {
 }
 var sinPrefijoTecnico = (motivo2) => motivo2.replace(/^\s*(Assertion)?Error:\s*/i, "");
 function pantallaFinal(raiz, requerimiento, caso) {
-  const base = path33.join(raiz, "target", "runly", "resultados", caso.replace(/[^\w-]/g, ""));
+  const base = path35.join(raiz, "target", "runly", "resultados", caso.replace(/[^\w-]/g, ""));
   try {
-    const carpeta2 = fs32.readdirSync(base).find((nombre) => nombre.split(/[-_.]/).includes(requerimiento));
+    const carpeta2 = fs34.readdirSync(base).find((nombre) => nombre.split(/[-_.]/).includes(requerimiento));
     if (!carpeta2) return "";
-    const entradas = entradasZip(fs32.readFileSync(path33.join(base, carpeta2, "trace.zip")));
+    const entradas = entradasZip(fs34.readFileSync(path35.join(base, carpeta2, "trace.zip")));
     const momento2 = (nombre) => Number(/-(\d+)\.jpe?g$/.exec(nombre)?.[1] ?? 0);
     const ultima2 = [...entradas.keys()].filter(momento2).sort((a, b) => momento2(a) - momento2(b)).at(-1);
     return ultima2 ? `data:image/jpeg;base64,${entradas.get(ultima2)().toString("base64")}` : "";
@@ -5625,9 +5760,9 @@ var ESTADOS = {
 var LETRAS = [["Geist", "geist", 400], ["Geist", "geist", 600], ["Geist", "geist", 700], ["Geist Mono", "geist-mono", 400]];
 function letras() {
   return LETRAS.map(([familia, paquete, peso2]) => {
-    const archivo2 = `${paquete}-latin-${peso2}-normal.woff2`;
-    const ruta = [path33.join(__dirname, "web", "fuentes", paquete, archivo2), path33.join(__dirname, "..", "..", "..", "node_modules", "@fontsource", paquete, "files", archivo2)].find((candidata) => fs32.existsSync(candidata));
-    return ruta ? `@font-face{font-family:'${familia}';font-weight:${peso2};src:url(data:font/woff2;base64,${fs32.readFileSync(ruta).toString("base64")}) format('woff2')}` : "";
+    const archivo3 = `${paquete}-latin-${peso2}-normal.woff2`;
+    const ruta = [path35.join(__dirname, "web", "fuentes", paquete, archivo3), path35.join(__dirname, "..", "..", "..", "node_modules", "@fontsource", paquete, "files", archivo3)].find((candidata) => fs34.existsSync(candidata));
+    return ruta ? `@font-face{font-family:'${familia}';font-weight:${peso2};src:url(data:font/woff2;base64,${fs34.readFileSync(ruta).toString("base64")}) format('woff2')}` : "";
   }).join("");
 }
 var sinClaves = (datos) => datos.replace(/((?:clave|contrase[ñn]a|password|passwd|secret|token|pin\b)[^:=\s]*(?:\s*[:=]\s*|[ \t]+))([^\s;,|]+)/gi, "$1\u2022\u2022\u2022\u2022\u2022\u2022");
@@ -5780,8 +5915,8 @@ async function pdf(html, destino) {
 }
 function formatoGuardado() {
   try {
-    const info = JSON.parse(fs32.readFileSync(path33.join(carpetaDelFormato(), "formato.json"), "utf-8"));
-    return { ...info, plantilla: fs32.readFileSync(path33.join(carpetaDelFormato(), "plantilla.html"), "utf-8") };
+    const info = JSON.parse(fs34.readFileSync(path35.join(carpetaDelFormato(), "formato.json"), "utf-8"));
+    return { ...info, plantilla: fs34.readFileSync(path35.join(carpetaDelFormato(), "plantilla.html"), "utf-8") };
   } catch {
     return null;
   }
@@ -5792,14 +5927,14 @@ function plantillaSegura(texto2) {
   if (!/\{\{\s*(caso\.)?(id|nombre|resultado)\s*\}\}|\{\{#pasos\}\}/.test(html)) throw new ErrorDeUsuario("Claude no pudo armar la plantilla con ese ejemplo. Prueba con otro archivo.", 422);
   return html;
 }
-function logoDelWord(archivo2) {
-  const entradas = entradasZip(archivo2);
+function logoDelWord(archivo3) {
+  const entradas = entradasZip(archivo3);
   const nombre = [...entradas.keys()].filter((clave) => /^word\/media\/.+\.(png|jpe?g)$/i.test(clave)).sort()[0];
   if (!nombre) return "";
   return `<img src="data:image/${/png$/i.test(nombre) ? "png" : "jpeg"};base64,${entradas.get(nombre)().toString("base64")}" alt="" style="max-height:60px">`;
 }
-function textoDeXlsx(archivo2) {
-  const entradas = entradasZip(archivo2);
+function textoDeXlsx(archivo3) {
+  const entradas = entradasZip(archivo3);
   return [...entradas.keys()].filter((clave) => /^xl\/(sharedStrings|worksheets\/sheet1)\.xml$/.test(clave)).map((clave) => entradas.get(clave)().toString("utf-8").replace(/<\/(row|si)>/g, "\n").replace(/<\/c>/g, " | ").replace(/<[^>]+>/g, "")).join("\n");
 }
 var PEDIDO = [
@@ -5820,17 +5955,17 @@ async function pedirPlantilla(comando, entrada, conLectura) {
     throw new ErrorDeUsuario(`Claude no pudo leer el ejemplo: ${(errores || error.message).slice(0, 300)}`, 502);
   }
 }
-async function guardarFormato(nombre, archivo2, comando = comandoClaude()) {
-  const extension = path33.extname(nombre).toLowerCase();
+async function guardarFormato(nombre, archivo3, comando = comandoClaude()) {
+  const extension = path35.extname(nombre).toLowerCase();
   if (!EJEMPLOS.includes(extension)) throw new ErrorDeUsuario(`Sube un ejemplo en ${EJEMPLOS.join(", ")}.`, 415);
   if (!comando) throw new ErrorDeUsuario("Claude no est\xE1 instalado en este equipo.");
   const carpeta2 = carpetaDelFormato();
-  fs32.mkdirSync(carpeta2, { recursive: true });
-  const ejemplo = path33.join(carpeta2, `ejemplo${extension}`);
-  fs32.writeFileSync(ejemplo, archivo2);
+  fs34.mkdirSync(carpeta2, { recursive: true });
+  const ejemplo = path35.join(carpeta2, `ejemplo${extension}`);
+  fs34.writeFileSync(ejemplo, archivo3);
   try {
     const esPdf = extension === ".pdf";
-    const texto2 = esPdf ? "" : extension === ".docx" ? textoDeDocx(archivo2) : extension === ".xlsx" ? textoDeXlsx(archivo2) : archivo2.toString("utf-8");
+    const texto2 = esPdf ? "" : extension === ".docx" ? textoDeDocx(archivo3) : extension === ".xlsx" ? textoDeXlsx(archivo3) : archivo3.toString("utf-8");
     const entrada = esPdf ? `${PEDIDO}
 
 Lee el archivo ejemplo.pdf de esta carpeta.` : `${PEDIDO}
@@ -5838,31 +5973,31 @@ Lee el archivo ejemplo.pdf de esta carpeta.` : `${PEDIDO}
 <ejemplo>
 ${texto2.slice(0, 3e4)}
 </ejemplo>`;
-    const logo = extension === ".docx" ? logoDelWord(archivo2) : "";
+    const logo = extension === ".docx" ? logoDelWord(archivo3) : "";
     const plantilla = marcasDeImagenSueltas(plantillaSegura(await pedirPlantilla(comando, entrada, esPdf))).replace(/\{\{\s*logo\s*\}\}/g, () => logo);
     const info = { nombre, fecha: (/* @__PURE__ */ new Date()).toISOString() };
-    fs32.writeFileSync(path33.join(carpeta2, "plantilla.html"), plantilla);
-    fs32.writeFileSync(path33.join(carpeta2, "formato.json"), JSON.stringify(info));
+    fs34.writeFileSync(path35.join(carpeta2, "plantilla.html"), plantilla);
+    fs34.writeFileSync(path35.join(carpeta2, "formato.json"), JSON.stringify(info));
     return info;
   } finally {
-    fs32.rmSync(ejemplo, { force: true });
+    fs34.rmSync(ejemplo, { force: true });
   }
 }
 function quitarFormato() {
-  for (const nombre of ["plantilla.html", "formato.json"]) fs32.rmSync(path33.join(carpetaDelFormato(), nombre), { force: true });
+  for (const nombre of ["plantilla.html", "formato.json"]) fs34.rmSync(path35.join(carpetaDelFormato(), nombre), { force: true });
 }
 async function allureAlDia() {
-  const reporte = path33.join(RAIZ, "target", "Reporte-Allure.html");
-  const resultados = path33.join(RAIZ, "target", "otros", "allure", "resultados");
-  const generador = path33.join(RAIZ, "src", "evidencia", "generarReporte.ts");
-  const tsx = path33.join(RAIZ, "node_modules", "tsx", "dist", "cli.mjs");
-  const fecha = (ruta) => fs32.existsSync(ruta) ? fs32.statSync(ruta).mtimeMs : 0;
-  const nuevos = fecha(resultados) && fs32.readdirSync(resultados).some((nombre) => nombre.endsWith("-result.json") && fecha(path33.join(resultados, nombre)) > fecha(reporte));
-  if (nuevos && fs32.existsSync(generador) && fs32.existsSync(tsx)) {
+  const reporte = path35.join(RAIZ, "target", "Reporte-Allure.html");
+  const resultados = path35.join(RAIZ, "target", "otros", "allure", "resultados");
+  const generador = path35.join(RAIZ, "src", "evidencia", "generarReporte.ts");
+  const tsx = path35.join(RAIZ, "node_modules", "tsx", "dist", "cli.mjs");
+  const fecha = (ruta) => fs34.existsSync(ruta) ? fs34.statSync(ruta).mtimeMs : 0;
+  const nuevos = fecha(resultados) && fs34.readdirSync(resultados).some((nombre) => nombre.endsWith("-result.json") && fecha(path35.join(resultados, nombre)) > fecha(reporte));
+  if (nuevos && fs34.existsSync(generador) && fs34.existsSync(tsx)) {
     await new Promise((resolver) => (0, import_node_child_process10.execFile)(process.execPath, [tsx, generador], { cwd: RAIZ, windowsHide: true, timeout: 12e4 }, () => resolver()));
   }
-  if (fs32.existsSync(reporte)) return true;
-  if (fs32.existsSync(generador)) throw new ErrorDeUsuario("Todav\xEDa no hay reporte Allure. Ejecuta un caso y vuelve a intentarlo.");
+  if (fs34.existsSync(reporte)) return true;
+  if (fs34.existsSync(generador)) throw new ErrorDeUsuario("Todav\xEDa no hay reporte Allure. Ejecuta un caso y vuelve a intentarlo.");
   return false;
 }
 async function generarDocumento(requerimiento, salida, propio) {
@@ -5871,17 +6006,17 @@ async function generarDocumento(requerimiento, salida, propio) {
   if (salida === "html" && await allureAlDia()) return "target/Reporte-Allure.html";
   const extension = { html: "html", pdf: "pdf", word: propio ? "doc" : "docx", excel: "xlsx" }[salida];
   const relativa = `target/runly/documentacion/${requerimiento}/${requerimiento}-evidencia.${extension}`;
-  const destino = path33.join(RAIZ, relativa);
-  fs32.mkdirSync(path33.dirname(destino), { recursive: true });
+  const destino = path35.join(RAIZ, relativa);
+  fs34.mkdirSync(path35.dirname(destino), { recursive: true });
   if (salida === "excel") {
-    fs32.writeFileSync(destino, excelDelPlan(plan));
+    fs34.writeFileSync(destino, excelDelPlan(plan));
     return relativa;
   }
   const formato = propio ? formatoGuardado() : null;
   if (propio && !formato) throw new ErrorDeUsuario("Todav\xEDa no subes tu formato.");
   const html = formato ? documentoPropio(formato.plantilla, plan) : documentoRunly(plan);
   if (salida === "pdf") await pdf(html, destino);
-  else fs32.writeFileSync(destino, salida === "word" ? formato ? word(html) : documentoWord(plan) : html);
+  else fs34.writeFileSync(destino, salida === "word" ? formato ? word(html) : documentoWord(plan) : html);
   return relativa;
 }
 function registrarDocumentacion(enrutador) {
@@ -5896,7 +6031,7 @@ function registrarDocumentacion(enrutador) {
   enrutador.ruta("GET", "/api/documentacion/:req", ({ parametros }, res) => {
     const requerimiento = valido(parametros.req);
     const { titulo, casos } = datosDelPlan(requerimiento);
-    const allure = ["target/Reporte-Allure.html", "target/otros/allure/reporte/index.html"].find((ruta) => fs32.existsSync(path33.join(RAIZ, ruta)));
+    const allure = ["target/Reporte-Allure.html", "target/otros/allure/reporte/index.html"].find((ruta) => fs34.existsSync(path35.join(RAIZ, ruta)));
     const estados = estadosDeCasos(requerimiento);
     responderJson(res, 200, {
       titulo,
@@ -5911,7 +6046,7 @@ function registrarDocumentacion(enrutador) {
     responderJson(res, 200, { ruta: await generarDocumento(valido(parametros.req), salida, Boolean(propio)) });
   });
   enrutador.ruta("POST", "/api/formato-evidencia", async ({ req }, res) => {
-    const nombre = path33.basename(decodeURIComponent(String(req.headers["x-nombre-archivo"] ?? "")));
+    const nombre = path35.basename(decodeURIComponent(String(req.headers["x-nombre-archivo"] ?? "")));
     responderJson(res, 200, { formato: await guardarFormato(nombre, await leerCuerpo(req, 15 * 1024 * 1024)) });
   });
   enrutador.ruta("DELETE", "/api/formato-evidencia", (_pedido, res) => {
@@ -5921,14 +6056,14 @@ function registrarDocumentacion(enrutador) {
 }
 
 // src/ui/servidor/evidencias.ts
-var fs33 = __toESM(require("node:fs"));
-var path34 = __toESM(require("node:path"));
-var CARPETA_PDF = path34.join(RAIZ, "target", "evidencias-pdf");
-var CARPETA_TRAZAS = path34.join(RAIZ, "target", "trazas");
+var fs35 = __toESM(require("node:fs"));
+var path36 = __toESM(require("node:path"));
+var CARPETA_PDF = path36.join(RAIZ, "target", "evidencias-pdf");
+var CARPETA_TRAZAS = path36.join(RAIZ, "target", "trazas");
 function archivosCon(carpeta2, condicion) {
-  if (!fs33.existsSync(carpeta2)) return [];
-  return fs33.readdirSync(carpeta2, { withFileTypes: true }).flatMap((entrada) => {
-    const ruta = path34.join(carpeta2, entrada.name);
+  if (!fs35.existsSync(carpeta2)) return [];
+  return fs35.readdirSync(carpeta2, { withFileTypes: true }).flatMap((entrada) => {
+    const ruta = path36.join(carpeta2, entrada.name);
     if (entrada.isDirectory()) return archivosCon(ruta, condicion);
     return condicion(entrada.name) ? [ruta] : [];
   });
@@ -5942,9 +6077,9 @@ function nombreDeTraza(carpeta2, titulos) {
 function describir(ruta) {
   return {
     ruta: rutaRelativa(ruta),
-    nombre: path34.basename(ruta),
-    carpeta: path34.relative(CARPETA_PDF, path34.dirname(ruta)).split(path34.sep).join("/"),
-    fecha: fs33.statSync(ruta).mtime.toISOString()
+    nombre: path36.basename(ruta),
+    carpeta: path36.relative(CARPETA_PDF, path36.dirname(ruta)).split(path36.sep).join("/"),
+    fecha: fs35.statSync(ruta).mtime.toISOString()
   };
 }
 function registrarEvidencias(enrutador) {
@@ -5953,26 +6088,26 @@ function registrarEvidencias(enrutador) {
     const titulos = escenariosEnDisco(cargarCatalogo()).map((escenario) => escenario.titulo);
     const trazas = archivosCon(CARPETA_TRAZAS, (nombre) => nombre === "trace.zip").map((ruta) => ({
       ruta: rutaRelativa(ruta),
-      escenario: nombreDeTraza(path34.basename(path34.dirname(ruta)), titulos),
-      fecha: fs33.statSync(ruta).mtime.toISOString()
+      escenario: nombreDeTraza(path36.basename(path36.dirname(ruta)), titulos),
+      fecha: fs35.statSync(ruta).mtime.toISOString()
     }));
     responderJson(res, 200, {
       pdfs,
       trazas,
-      allure: fs33.existsSync(path34.join(RAIZ, "target", "Reporte-Allure.html")),
-      playwright: fs33.existsSync(path34.join(RAIZ, "target", "otros", "playwright-report", "index.html"))
+      allure: fs35.existsSync(path36.join(RAIZ, "target", "Reporte-Allure.html")),
+      playwright: fs35.existsSync(path36.join(RAIZ, "target", "otros", "playwright-report", "index.html"))
     });
   });
 }
 
 // src/ui/servidor/features.ts
 var import_node_child_process11 = require("node:child_process");
-var fs34 = __toESM(require("node:fs"));
-var path35 = __toESM(require("node:path"));
+var fs36 = __toESM(require("node:fs"));
+var path37 = __toESM(require("node:path"));
 function rutaDeFeature(relativa) {
   const absoluta = resolverRutaSegura(relativa ?? "");
-  const relativaAFeatures = path35.relative(CARPETA_FEATURES, absoluta);
-  if (relativaAFeatures.startsWith("..") || path35.isAbsolute(relativaAFeatures) || !absoluta.endsWith(".feature")) {
+  const relativaAFeatures = path37.relative(CARPETA_FEATURES, absoluta);
+  if (relativaAFeatures.startsWith("..") || path37.isAbsolute(relativaAFeatures) || !absoluta.endsWith(".feature")) {
     throw new ErrorDeUsuario("Solo se pueden editar archivos .feature dentro de src/features.");
   }
   return absoluta;
@@ -5984,7 +6119,7 @@ function analizar(texto2) {
 }
 function revisarConBddgen() {
   return new Promise((resolver) => {
-    const proceso2 = (0, import_node_child_process11.spawn)(process.execPath, [path35.join(RAIZ, "node_modules", "playwright-bdd", "dist", "cli", "index.js"), "test"], {
+    const proceso2 = (0, import_node_child_process11.spawn)(process.execPath, [path37.join(RAIZ, "node_modules", "playwright-bdd", "dist", "cli", "index.js"), "test"], {
       cwd: RAIZ,
       windowsHide: true,
       env: { ...process.env, FORCE_COLOR: "0", PASOS_FALTANTES: "fail-on-gen" }
@@ -6003,20 +6138,20 @@ function revisarConBddgen() {
 function registrarFeatures(enrutador) {
   enrutador.ruta("GET", "/api/features", ({ url }, res) => {
     const ruta = rutaDeFeature(url.searchParams.get("ruta"));
-    if (!fs34.existsSync(ruta)) throw new ErrorDeUsuario("No existe el archivo.", 404);
-    const texto2 = fs34.readFileSync(ruta, "utf-8");
+    if (!fs36.existsSync(ruta)) throw new ErrorDeUsuario("No existe el archivo.", 404);
+    const texto2 = fs36.readFileSync(ruta, "utf-8");
     responderJson(res, 200, { ruta: rutaRelativa(ruta), texto: texto2, ...analizar(texto2) });
   });
   enrutador.ruta("PUT", "/api/features", async ({ url, req }, res) => {
     const ruta = rutaDeFeature(url.searchParams.get("ruta"));
     const cuerpo = await leerJson(req);
-    if (cuerpo.crear && fs34.existsSync(ruta)) {
+    if (cuerpo.crear && fs36.existsSync(ruta)) {
       throw new ErrorDeUsuario('Ya existe un escenario con ese nombre en ese m\xF3dulo. Cambia el m\xF3dulo o marca "reemplazarlo".', 409);
     }
     const texto2 = cuerpo.feature ? escribirFeature(cuerpo.feature) : cuerpo.texto;
     if (typeof texto2 !== "string" || !texto2.trim()) throw new ErrorDeUsuario("El escenario est\xE1 vac\xEDo.");
-    fs34.mkdirSync(path35.dirname(ruta), { recursive: true });
-    fs34.writeFileSync(ruta, texto2.replace(/\r\n/g, "\n"), "utf-8");
+    fs36.mkdirSync(path37.dirname(ruta), { recursive: true });
+    fs36.writeFileSync(ruta, texto2.replace(/\r\n/g, "\n"), "utf-8");
     responderJson(res, 200, { ruta: rutaRelativa(ruta), texto: texto2, ...analizar(texto2) });
   });
   enrutador.ruta("POST", "/api/features/analizar", async ({ req }, res) => {
@@ -6029,8 +6164,8 @@ function registrarFeatures(enrutador) {
     if (!requerimiento || !modulo || !idCaso) throw new ErrorDeUsuario("Faltan el requerimiento, el m\xF3dulo o el caso.");
     const caso = leerCasos(requerimiento).casos.find((item) => item.id === idCaso);
     if (!caso) throw new ErrorDeUsuario(`No est\xE1 el caso ${idCaso} en el Excel.`, 404);
-    const { ruta, texto: texto2 } = nuevoEscenarioDesdeCaso(caso, requerimiento, modulo);
-    responderJson(res, 200, { ruta, texto: texto2, existe: fs34.existsSync(rutaDeFeature(ruta)), ...analizar(texto2) });
+    const { ruta, texto: texto2 } = nuevoEscenario(caso, requerimiento, modulo);
+    responderJson(res, 200, { ruta, texto: texto2, existe: fs36.existsSync(rutaDeFeature(ruta)), ...analizar(texto2) });
   });
   enrutador.ruta("POST", "/api/features/revisar", async (_pedido, res) => {
     responderJson(res, 200, await revisarConBddgen());
@@ -6041,25 +6176,25 @@ function registrarFeatures(enrutador) {
 }
 
 // src/ui/servidor/plantilla.ts
-var fs35 = __toESM(require("node:fs"));
-var path36 = __toESM(require("node:path"));
-var DIR_PLANTILLA = fs35.existsSync(path36.join(__dirname, "plantilla")) ? path36.join(__dirname, "plantilla") : path36.join(__dirname, "..", "..", "..", "plantilla");
+var fs37 = __toESM(require("node:fs"));
+var path38 = __toESM(require("node:path"));
+var DIR_PLANTILLA = fs37.existsSync(path38.join(__dirname, "plantilla")) ? path38.join(__dirname, "plantilla") : path38.join(__dirname, "..", "..", "..", "plantilla");
 var NO_COPIAR = ["src/pruebas", "package.json", "gitignore"];
 function archivos2(carpeta2, relativa = "") {
-  return fs35.readdirSync(path36.join(carpeta2, relativa), { withFileTypes: true }).flatMap((entrada) => {
-    const ruta = path36.posix.join(relativa.split(path36.sep).join("/"), entrada.name);
+  return fs37.readdirSync(path38.join(carpeta2, relativa), { withFileTypes: true }).flatMap((entrada) => {
+    const ruta = path38.posix.join(relativa.split(path38.sep).join("/"), entrada.name);
     if (NO_COPIAR.includes(ruta)) return [];
     return entrada.isDirectory() ? archivos2(carpeta2, ruta) : [ruta];
   });
 }
 function unirPackage(origen, destino) {
-  const plantilla = JSON.parse(fs35.readFileSync(origen, "utf-8"));
-  if (!fs35.existsSync(destino)) {
-    fs35.writeFileSync(destino, `${JSON.stringify(plantilla, null, 2)}
+  const plantilla = JSON.parse(fs37.readFileSync(origen, "utf-8"));
+  if (!fs37.existsSync(destino)) {
+    fs37.writeFileSync(destino, `${JSON.stringify(plantilla, null, 2)}
 `);
     return true;
   }
-  const actual3 = JSON.parse(fs35.readFileSync(destino, "utf-8"));
+  const actual3 = JSON.parse(fs37.readFileSync(destino, "utf-8"));
   let cambio = false;
   for (const seccion of ["scripts", "devDependencies"]) {
     actual3[seccion] ??= {};
@@ -6070,44 +6205,44 @@ function unirPackage(origen, destino) {
       }
     }
   }
-  if (cambio) fs35.writeFileSync(destino, `${JSON.stringify(actual3, null, 2)}
+  if (cambio) fs37.writeFileSync(destino, `${JSON.stringify(actual3, null, 2)}
 `);
   return cambio;
 }
 function unirGitignore(origen, destino) {
-  const nuevas = fs35.readFileSync(origen, "utf-8").split(/\r?\n/).filter(Boolean);
-  const actual3 = fs35.existsSync(destino) ? fs35.readFileSync(destino, "utf-8") : "";
+  const nuevas = fs37.readFileSync(origen, "utf-8").split(/\r?\n/).filter(Boolean);
+  const actual3 = fs37.existsSync(destino) ? fs37.readFileSync(destino, "utf-8") : "";
   const existentes = new Set(actual3.split(/\r?\n/));
   const faltan = nuevas.filter((linea) => !existentes.has(linea));
-  if (faltan.length) fs35.writeFileSync(destino, `${actual3}${actual3 && !actual3.endsWith("\n") ? "\n" : ""}${faltan.join("\n")}
+  if (faltan.length) fs37.writeFileSync(destino, `${actual3}${actual3 && !actual3.endsWith("\n") ? "\n" : ""}${faltan.join("\n")}
 `);
 }
 function copiarPlantilla(origen, destino) {
   const copiados = [];
   const omitidos = [];
   for (const relativa of archivos2(origen)) {
-    const salida = path36.join(destino, relativa);
-    if (fs35.existsSync(salida)) {
+    const salida = path38.join(destino, relativa);
+    if (fs37.existsSync(salida)) {
       omitidos.push(relativa);
       continue;
     }
-    fs35.mkdirSync(path36.dirname(salida), { recursive: true });
-    fs35.copyFileSync(path36.join(origen, relativa), salida);
+    fs37.mkdirSync(path38.dirname(salida), { recursive: true });
+    fs37.copyFileSync(path38.join(origen, relativa), salida);
     copiados.push(relativa);
   }
-  const instalar = unirPackage(path36.join(origen, "package.json"), path36.join(destino, "package.json"));
-  unirGitignore(path36.join(origen, "gitignore"), path36.join(destino, ".gitignore"));
+  const instalar = unirPackage(path38.join(origen, "package.json"), path38.join(destino, "package.json"));
+  unirGitignore(path38.join(origen, "gitignore"), path38.join(destino, ".gitignore"));
   return { copiados, omitidos, instalar };
 }
 
 // src/ui/servidor/proyecto.ts
 var import_node_child_process12 = require("node:child_process");
-var fs36 = __toESM(require("node:fs"));
+var fs38 = __toESM(require("node:fs"));
 var os9 = __toESM(require("node:os"));
-var path37 = __toESM(require("node:path"));
+var path39 = __toESM(require("node:path"));
 var INSTALAR2 = "npm install --no-audit --no-fund";
 function crearProyecto(carpeta2, instalar = INSTALAR2) {
-  fs36.mkdirSync(carpeta2, { recursive: true });
+  fs38.mkdirSync(carpeta2, { recursive: true });
   copiarPlantilla(DIR_PLANTILLA, carpeta2);
   return new Promise((resolver, rechazar) => {
     const proceso2 = (0, import_node_child_process12.spawn)(instalar, { cwd: carpeta2, shell: true, windowsHide: true });
@@ -6125,8 +6260,8 @@ function crearProyecto(carpeta2, instalar = INSTALAR2) {
   });
 }
 function abrirEn(carpeta2) {
-  const registro2 = path37.join(carpeta2, "target", "ui", "servidor.json");
-  fs36.rmSync(registro2, { force: true });
+  const registro2 = path39.join(carpeta2, "target", "ui", "servidor.json");
+  fs38.rmSync(registro2, { force: true });
   const guion = process.argv[1];
   (0, import_node_child_process12.spawn)(process.execPath, [...guion.endsWith(".ts") ? ["--import", "tsx"] : [], guion, "--oculto", "--sin-abrir", "--sin-actualizar"], {
     cwd: carpeta2,
@@ -6138,53 +6273,53 @@ function abrirEn(carpeta2) {
     const limite = Date.now() + 2e4;
     const revisar = () => {
       try {
-        resolver(`http://127.0.0.1:${JSON.parse(fs36.readFileSync(registro2, "utf8")).puerto}/`);
+        resolver(`http://127.0.0.1:${JSON.parse(fs38.readFileSync(registro2, "utf8")).puerto}/`);
       } catch {
-        if (Date.now() > limite) rechazar(new ErrorDeUsuario(`No se pudo abrir Runly en ${path37.basename(carpeta2)}. \xC1brelo con /runly desde esa carpeta.`));
+        if (Date.now() > limite) rechazar(new ErrorDeUsuario(`No se pudo abrir Runly en ${path39.basename(carpeta2)}. \xC1brelo con /runly desde esa carpeta.`));
         else setTimeout(revisar, 300);
       }
     };
     revisar();
   });
 }
-var aMedias = (carpeta2) => leerPerfil(carpeta2)?.tipo === "plantilla" || fs36.existsSync(path37.join(carpeta2, "package.json")) && !fs36.existsSync(path37.join(carpeta2, "node_modules")) && fs36.existsSync(path37.join(carpeta2, "src", "scripts", "ejecutar.ts"));
-var sinUsar = (carpeta2) => aMedias(carpeta2) || fs36.readdirSync(carpeta2).every((nombre) => SIN_PESO.test(nombre));
+var aMedias = (carpeta2) => leerPerfil(carpeta2)?.tipo === "plantilla" || fs38.existsSync(path39.join(carpeta2, "package.json")) && !fs38.existsSync(path39.join(carpeta2, "node_modules")) && fs38.existsSync(path39.join(carpeta2, "src", "scripts", "ejecutar.ts"));
+var sinUsar = (carpeta2) => aMedias(carpeta2) || fs38.readdirSync(carpeta2).every((nombre) => SIN_PESO.test(nombre));
 function problemaDeDestino(carpeta2, casa = os9.homedir(), abrir = false) {
   if (esCarpetaPersonal(carpeta2, casa)) return "Es una carpeta personal: entra en otra o crea una nueva.";
   if (abrir) return "";
-  if (leerPerfil(carpeta2)?.tipo === "plantilla" && fs36.existsSync(path37.join(carpeta2, "node_modules"))) return "";
+  if (leerPerfil(carpeta2)?.tipo === "plantilla" && fs38.existsSync(path39.join(carpeta2, "node_modules"))) return "";
   if (!sinUsar(carpeta2)) return "Ya tiene cosas: elige una vac\xEDa o crea una nueva.";
   return "";
 }
-var esRutaLocal = (ruta) => path37.isAbsolute(ruta) && !/^[\\/]{2}/.test(ruta);
+var esRutaLocal = (ruta) => path39.isAbsolute(ruta) && !/^[\\/]{2}/.test(ruta);
 function listarCarpetas(pedida, casa = os9.homedir(), abrir = false) {
-  const existe = Boolean(pedida) && esRutaLocal(pedida) && fs36.existsSync(pedida) && fs36.statSync(pedida).isDirectory();
-  const ruta = existe ? path37.resolve(pedida) : casa;
+  const existe = Boolean(pedida) && esRutaLocal(pedida) && fs38.existsSync(pedida) && fs38.statSync(pedida).isDirectory();
+  const ruta = existe ? path39.resolve(pedida) : casa;
   let entradas;
   try {
-    entradas = fs36.readdirSync(ruta, { withFileTypes: true });
+    entradas = fs38.readdirSync(ruta, { withFileTypes: true });
   } catch {
     throw new ErrorDeUsuario("No tienes permiso para abrir esa carpeta.", 403);
   }
   const carpetas = entradas.filter((entrada) => entrada.isDirectory() && !/^[.$]/.test(entrada.name) && !["node_modules", "AppData"].includes(entrada.name)).map((entrada) => entrada.name).sort((a, b) => a.localeCompare(b, "es")).slice(0, 500);
-  const atajos = [["Mi usuario", ""], ["Escritorio", "Desktop"], ["Documentos", "Documents"]].map(([nombre, sub]) => ({ nombre, ruta: path37.join(casa, sub) })).filter((atajo) => fs36.existsSync(atajo.ruta));
-  const padre = path37.dirname(ruta);
+  const atajos = [["Mi usuario", ""], ["Escritorio", "Desktop"], ["Documentos", "Documents"]].map(([nombre, sub]) => ({ nombre, ruta: path39.join(casa, sub) })).filter((atajo) => fs38.existsSync(atajo.ruta));
+  const padre = path39.dirname(ruta);
   return { ruta, padre: padre === ruta ? "" : padre, carpetas, atajos, problema: problemaDeDestino(ruta, casa, abrir) };
 }
 function carpetaNueva(raiz, nombre) {
   const limpio = nombre.trim();
   if (!/^[\p{L}\p{N}_][\p{L}\p{N}_ -]{0,59}$/u.test(limpio)) throw new ErrorDeUsuario("El nombre de la carpeta solo puede tener letras, n\xFAmeros, espacios y guiones.");
-  const carpeta2 = path37.join(raiz, limpio);
-  if (!aMedias(carpeta2) && fs36.existsSync(carpeta2) && (!fs36.statSync(carpeta2).isDirectory() || fs36.readdirSync(carpeta2).length)) throw new ErrorDeUsuario(`Ya existe "${limpio}" y tiene cosas. Elige otro nombre.`, 409);
+  const carpeta2 = path39.join(raiz, limpio);
+  if (!aMedias(carpeta2) && fs38.existsSync(carpeta2) && (!fs38.statSync(carpeta2).isDirectory() || fs38.readdirSync(carpeta2).length)) throw new ErrorDeUsuario(`Ya existe "${limpio}" y tiene cosas. Elige otro nombre.`, 409);
   return carpeta2;
 }
 function estadoDelProyecto() {
   const { situacion, perfil, ejemplos } = detectarProyecto(RAIZ);
   return {
-    nombre: path37.basename(RAIZ),
+    nombre: path39.basename(RAIZ),
     ruta: RAIZ,
     guardado: leerPerfil(RAIZ),
-    instalado: fs36.existsSync(path37.join(RAIZ, "node_modules")),
+    instalado: fs38.existsSync(path39.join(RAIZ, "node_modules")),
     situacion,
     detectado: perfil,
     ejemplos
@@ -6210,7 +6345,7 @@ function registrarProyecto(enrutador) {
     responderJson(res, 200, estadoDelProyecto());
   });
   enrutador.ruta("POST", "/api/proyecto/nuevo", async (_pedido, res) => {
-    const pendiente2 = leerPerfil(RAIZ)?.tipo === "plantilla" && !fs36.existsSync(path37.join(RAIZ, "node_modules"));
+    const pendiente2 = leerPerfil(RAIZ)?.tipo === "plantilla" && !fs38.existsSync(path39.join(RAIZ, "node_modules"));
     if (!pendiente2 && detectarProyecto(RAIZ).situacion !== "nuevo") throw new ErrorDeUsuario("Esta carpeta ya tiene un proyecto.", 409);
     await unaVez(() => {
       exigirRequisitos();
@@ -6219,22 +6354,22 @@ function registrarProyecto(enrutador) {
     responderJson(res, 200, estadoDelProyecto());
   });
   enrutador.ruta("GET", "/api/carpetas", ({ url }, res) => {
-    responderJson(res, 200, listarCarpetas(url.searchParams.get("ruta") ?? path37.dirname(RAIZ), os9.homedir(), url.searchParams.has("abrir")));
+    responderJson(res, 200, listarCarpetas(url.searchParams.get("ruta") ?? path39.dirname(RAIZ), os9.homedir(), url.searchParams.has("abrir")));
   });
   enrutador.ruta("POST", "/api/carpetas", async ({ req }, res) => {
     const { dentro, nombre } = await leerJson(req);
     const carpeta2 = carpetaNueva(listarCarpetas(dentro).ruta, String(nombre ?? ""));
-    fs36.mkdirSync(carpeta2, { recursive: true });
+    fs38.mkdirSync(carpeta2, { recursive: true });
     responderJson(res, 200, listarCarpetas(carpeta2));
   });
   enrutador.ruta("POST", "/api/proyecto/carpeta", async ({ req }, res) => {
     const { ruta, abrir } = await leerJson(req);
-    const carpeta2 = path37.resolve(String(ruta ?? ""));
-    if (!ruta || !esRutaLocal(ruta) || !fs36.existsSync(carpeta2) || !fs36.statSync(carpeta2).isDirectory()) throw new ErrorDeUsuario("Elige una carpeta.");
+    const carpeta2 = path39.resolve(String(ruta ?? ""));
+    if (!ruta || !esRutaLocal(ruta) || !fs38.existsSync(carpeta2) || !fs38.statSync(carpeta2).isDirectory()) throw new ErrorDeUsuario("Elige una carpeta.");
     const problema = problemaDeDestino(carpeta2, os9.homedir(), abrir === true);
     if (problema) throw new ErrorDeUsuario(problema, 409);
     const url = await unaVez(async () => {
-      if (!fs36.existsSync(path37.join(carpeta2, "node_modules")) && sinUsar(carpeta2)) {
+      if (!fs38.existsSync(path39.join(carpeta2, "node_modules")) && sinUsar(carpeta2)) {
         exigirRequisitos();
         await crearProyecto(carpeta2);
       }
@@ -6243,11 +6378,11 @@ function registrarProyecto(enrutador) {
     responderJson(res, 200, { url });
   });
   enrutador.ruta("POST", "/api/proyecto/subcarpeta", async (_pedido, res) => {
-    const carpeta2 = path37.join(RAIZ, SUBCARPETA);
+    const carpeta2 = path39.join(RAIZ, SUBCARPETA);
     const url = await unaVez(async () => {
-      const listo = leerPerfil(carpeta2)?.tipo === "plantilla" && fs36.existsSync(path37.join(carpeta2, "node_modules"));
+      const listo = leerPerfil(carpeta2)?.tipo === "plantilla" && fs38.existsSync(path39.join(carpeta2, "node_modules"));
       if (!listo) {
-        if (fs36.existsSync(carpeta2) && !leerPerfil(carpeta2) && fs36.readdirSync(carpeta2).length) throw new ErrorDeUsuario(`La carpeta ${SUBCARPETA} ya existe y tiene otras cosas.`, 409);
+        if (fs38.existsSync(carpeta2) && !leerPerfil(carpeta2) && fs38.readdirSync(carpeta2).length) throw new ErrorDeUsuario(`La carpeta ${SUBCARPETA} ya existe y tiene otras cosas.`, 409);
         exigirRequisitos();
         await crearProyecto(carpeta2);
       }
@@ -6262,7 +6397,7 @@ function registrarProyecto(enrutador) {
 var PUERTO_PREDETERMINADO = 4321;
 var ESPERA_SIN_PESTANAS = 6e4;
 var ESPERA_INICIAL = 12e4;
-var ARCHIVO_SERVIDOR = path38.join(RAIZ, "target", "ui", "servidor.json");
+var ARCHIVO_SERVIDOR = path40.join(RAIZ, "target", "ui", "servidor.json");
 function debeApagarse(estado2) {
   return estado2.pestanas === 0 && !estado2.ejecutando && estado2.ahora - estado2.sinPestanasDesde > ESPERA_SIN_PESTANAS;
 }
@@ -6273,7 +6408,7 @@ function apagarSinPestanas(cerrar) {
     const pestanas = pestanasAbiertas();
     if (pestanas > 0) sinPestanasDesde = ahora;
     if (!debeApagarse({ pestanas, ejecutando: Boolean(ejecucionEnCurso()) || automatizacionEnCurso(), sinPestanasDesde, ahora })) return;
-    fs37.rmSync(ARCHIVO_SERVIDOR, { force: true });
+    fs39.rmSync(ARCHIVO_SERVIDOR, { force: true });
     void cerrar().finally(() => process.exit(0));
   }, 5e3);
 }
@@ -6295,36 +6430,36 @@ var TIPOS2 = {
   ".md": "text/plain; charset=utf-8",
   ".txt": "text/plain; charset=utf-8"
 };
-var DIR_WEB = fs37.existsSync(path38.join(__dirname, "web", "index.html")) ? path38.join(__dirname, "web") : path38.join(__dirname, "..", "web");
+var DIR_WEB = fs39.existsSync(path40.join(__dirname, "web", "index.html")) ? path40.join(__dirname, "web") : path40.join(__dirname, "..", "web");
 var ESTATICOS = [
-  ["/iconos/", path38.join(RAIZ, "node_modules", "lucide-static", "icons")],
-  ["/fuentes/geist/", path38.join(RAIZ, "node_modules", "@fontsource", "geist", "files")],
-  ["/fuentes/geist-mono/", path38.join(RAIZ, "node_modules", "@fontsource", "geist-mono", "files")],
-  ["/fuentes/funnel-display/", path38.join(RAIZ, "node_modules", "@fontsource", "funnel-display", "files")],
-  ["/target/", path38.join(RAIZ, "target")],
+  ["/iconos/", path40.join(RAIZ, "node_modules", "lucide-static", "icons")],
+  ["/fuentes/geist/", path40.join(RAIZ, "node_modules", "@fontsource", "geist", "files")],
+  ["/fuentes/geist-mono/", path40.join(RAIZ, "node_modules", "@fontsource", "geist-mono", "files")],
+  ["/fuentes/funnel-display/", path40.join(RAIZ, "node_modules", "@fontsource", "funnel-display", "files")],
+  ["/target/", path40.join(RAIZ, "target")],
   ["/", DIR_WEB]
 ];
 var POLITICA_PANTALLA = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 var POLITICA_DOCUMENTO = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:";
 var PRIVADOS = ["runly/plan", "runly/secretos", "runly/claves-nuevas", "ui/navegador-claude", "ui/servidor"];
 function rutaReal(ruta) {
-  return fs37.existsSync(ruta) ? fs37.realpathSync.native(ruta) : ruta;
+  return fs39.existsSync(ruta) ? fs39.realpathSync.native(ruta) : ruta;
 }
 function politicaDe(pathname) {
   if (/^\/target\/runly\/documentacion\//i.test(pathname)) return { "Content-Security-Policy": POLITICA_DOCUMENTO };
   return /^\/target\//i.test(pathname) ? {} : { "Content-Security-Policy": POLITICA_PANTALLA };
 }
 function enviarArchivo(res, ruta, pathname) {
-  if (!fs37.existsSync(ruta) || !fs37.statSync(ruta).isFile()) return false;
+  if (!fs39.existsSync(ruta) || !fs39.statSync(ruta).isFile()) return false;
   res.writeHead(200, {
     ...politicaDe(pathname),
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
     "Cross-Origin-Resource-Policy": "same-origin",
-    "Content-Type": TIPOS2[path38.extname(ruta).toLowerCase()] ?? "application/octet-stream",
+    "Content-Type": TIPOS2[path40.extname(ruta).toLowerCase()] ?? "application/octet-stream",
     "Cache-Control": "no-cache"
   });
-  fs37.createReadStream(ruta).pipe(res);
+  fs39.createReadStream(ruta).pipe(res);
   return true;
 }
 function servirEstatico(res, pathname) {
@@ -6337,8 +6472,8 @@ function servirEstatico(res, pathname) {
   for (const [prefijo, carpeta2] of ESTATICOS) {
     if (!decodificado.startsWith(prefijo)) continue;
     const relativa = decodificado.slice(prefijo.length) || "index.html";
-    const ruta = path38.resolve(carpeta2, relativa);
-    if (prefijo === "/target/" && PRIVADOS.some((privado) => path38.relative(rutaReal(carpeta2), rutaReal(ruta)).replaceAll("\\", "/").toLowerCase().startsWith(privado))) return false;
+    const ruta = path40.resolve(carpeta2, relativa);
+    if (prefijo === "/target/" && PRIVADOS.some((privado) => path40.relative(rutaReal(carpeta2), rutaReal(ruta)).replaceAll("\\", "/").toLowerCase().startsWith(privado))) return false;
     if (estaDentro(carpeta2, ruta) && enviarArchivo(res, ruta, decodificado)) return true;
   }
   return false;
@@ -6432,7 +6567,7 @@ async function consultar(puerto, ruta) {
 async function relevarAnterior() {
   let anterior;
   try {
-    anterior = JSON.parse(fs37.readFileSync(ARCHIVO_SERVIDOR, "utf8"));
+    anterior = JSON.parse(fs39.readFileSync(ARCHIVO_SERVIDOR, "utf8"));
   } catch {
     return null;
   }
@@ -6454,9 +6589,9 @@ function abrirEnNavegador(url) {
   (0, import_node_child_process13.spawn)(comando, argumentos, { detached: true, stdio: "ignore", windowsHide: true }).unref();
 }
 function versionDeRunly() {
-  for (const ruta of ["..", path38.join("..", "..", "..")]) {
+  for (const ruta of ["..", path40.join("..", "..", "..")]) {
     try {
-      return String(JSON.parse(fs37.readFileSync(path38.join(__dirname, ruta, "package.json"), "utf-8")).version);
+      return String(JSON.parse(fs39.readFileSync(path40.join(__dirname, ruta, "package.json"), "utf-8")).version);
     } catch {
       continue;
     }
@@ -6511,12 +6646,12 @@ async function arrancar() {
     const url = `http://127.0.0.1:${puerto}/`;
     avisos.once("apagar", () => {
       cancelarAcceso();
-      if (process.argv.includes("--oculto")) fs37.rmSync(ARCHIVO_SERVIDOR, { force: true });
+      if (process.argv.includes("--oculto")) fs39.rmSync(ARCHIVO_SERVIDOR, { force: true });
       void cerrarNavegadorPropio().then(cerrar).finally(() => process.exit(0));
     });
     if (process.argv.includes("--oculto")) {
       avisos.once("reiniciar", () => void cerrar().then(() => {
-        const registro2 = fs37.openSync(path38.join(path38.dirname(ARCHIVO_SERVIDOR), "servidor.log"), "a");
+        const registro2 = fs39.openSync(path40.join(path40.dirname(ARCHIVO_SERVIDOR), "servidor.log"), "a");
         const guion = process.argv[1];
         (0, import_node_child_process13.spawn)(process.execPath, [...guion.endsWith(".ts") ? ["--import", "tsx"] : [], guion, "--oculto", "--sin-abrir", "--sin-actualizar", "--puerto", String(puerto)], {
           cwd: RAIZ,
@@ -6527,7 +6662,7 @@ async function arrancar() {
         process.exit(0);
       }));
       ocultarDeGit(RAIZ);
-      fs37.writeFileSync(ARCHIVO_SERVIDOR, JSON.stringify({ puerto, pid: process.pid }));
+      fs39.writeFileSync(ARCHIVO_SERVIDOR, JSON.stringify({ puerto, pid: process.pid }));
       apagarSinPestanas(cerrar);
     }
     console.log(`Runly abierto en ${url}`);

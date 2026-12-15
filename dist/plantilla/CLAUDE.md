@@ -4,9 +4,10 @@ Automatización de pruebas con Playwright Test + playwright-bdd (Gherkin) en Typ
 
 ## Estructura de `src/`
 
-    features/<requerimiento>/<modulo>/   escenarios
-    steps/<requerimiento>/<modulo>/   pasos
-    pages/<requerimiento>/<modulo>/   pantallas, mensajes y reglas
+    features/<modulo>/<ID>/<ID>.feature        un escenario por caso, en su carpeta
+    steps/<modulo>/<ID>/<ID>.steps.ts          pasos propios del caso
+    steps/<modulo>/compartidos/<tema>.steps.ts pasos usados por dos o más casos (acceso, etc.)
+    pages/<modulo>/                            <Pantalla>Page.ts y <Pantalla>Mensajes.ts, una por pantalla
     pages/               BasePage y verificaciones
     steps/comunes/       pasos genéricos para escribir escenarios sin programar
     support/             motor.ts (navegador, evidencia; del motor), fixtures.ts (páginas del proyecto), preparación
@@ -22,22 +23,26 @@ Automatización de pruebas con Playwright Test + playwright-bdd (Gherkin) en Typ
 ## Motor y código propio
 
 Los archivos de `src/pages/BasePage.ts`, `src/pages/verificaciones.ts`, `src/evidencia`, `src/utilidades`, `src/config`,
-`src/scripts` y `src/support/motor.ts` son el motor: no se editan. Lo propio va en features, steps, pages/<requerimiento>,
+`src/scripts` y `src/support/motor.ts` son el motor: no se editan. Lo propio va en features, steps, pages/<modulo>,
 fixtures.ts y resources.
 
 ## Capas: features → steps → pages
 
-- `src/features/<requerimiento>/<modulo>/`: escenarios en Gherkin, en español, con los tags del caso,
-  del módulo y del requerimiento (`@CP001 @Consultas @R100`).
+- `src/features/<modulo>/<ID>/<ID>.feature`: escenario en Gherkin, en español. Los tags van sobre `Feature`:
+  módulo, caso y requerimiento (`@Consultas @CP001 @R100`); el título es `CP001 - Nombre del caso`.
 - Los steps de todos los requerimientos se cargan juntos: si un paso o una página ya existe en otro,
   se reutiliza desde su carpeta en vez de copiarlo.
+- Los proyectos creados antes de esta estructura usan `features/<requerimiento>/<modulo>/`: se respeta el orden
+  que ya tengan, sin mezclar.
 - Cada requerimiento tiene su carpeta en `planillas/<requerimiento>/` y su avance en
   `avance/<requerimiento>.md`.
-- `src/steps/<requerimiento>/<modulo>/`: cada paso importa `Given`, `When`, `Then` de
+- `src/steps/<modulo>/<ID>/`: cada paso importa `Given`, `When`, `Then` de
   `src/support/fixtures.ts`, recibe las páginas como fixtures (`async ({ loginPage }) => …`) y delega en
   ellas; sin localizadores ni lógica.
-- `src/pages/<requerimiento>/<modulo>/`: `<Modulo>Page.ts` (localizadores, acciones y verificaciones) y
-  `<Modulo>Mensajes.ts` (textos de la evidencia). Cada página nueva se registra como fixture en
+- `src/pages/<modulo>/`: `<Pantalla>Page.ts` (localizadores, acciones y verificaciones) y
+  `<Pantalla>Mensajes.ts` (textos de la evidencia), con el nombre de la pantalla del sistema.
+- Localizadores con prefijo según el elemento (`btnGuardar`, `inputRun`, `textoTramo`, `comboOrden`) y métodos con verbo
+  (`presionarX`, `ingresarX`, `seleccionarX`, `obtenerX`, `estaVisibleX`). Cada página nueva se registra como fixture en
   `src/support/fixtures.ts`.
 - No existe la capa `actions`. Una clase de flujo aparte solo se justifica si un flujo cruza varias
   pantallas y se repite en varios pasos.

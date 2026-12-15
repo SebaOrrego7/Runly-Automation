@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { catalogoDesdeCodigo, pasoDefinido, type PasoDefinido } from '../ui/servidor/catalogo';
-import { escribirFeature, leerFeature, nuevoEscenarioDesdeCaso, type FeatureEditable } from '../ui/servidor/gherkin';
+import { escribirFeature, leerFeature, nuevoEscenarioDesdeCaso, type Estructura, type FeatureEditable } from '../ui/servidor/gherkin';
 
 const ESQUEMA = `@R100
 Feature: Carga de nómina
@@ -64,20 +64,36 @@ test('un feature en otro idioma se edita solo como texto', () => {
   assert.ok('soloTexto' in leerFeature('# language: es\nCaracterística: x\n'));
 });
 
-test('un caso del Excel crea su feature con ruta, tags y pasos', () => {
+test('un caso del Excel crea su feature en su carpeta, con los tags sobre Feature', () => {
   const { ruta, texto } = nuevoEscenarioDesdeCaso({
     id: 'CP007', nombre: 'Validar código de institución numérico',
     pasos: '1. Ingresar al portal\n2. Escribir el código ABC\n', esperado: 'Se muestra un error',
   }, 'R100', 'cargaDocumento');
-  assert.equal(ruta, 'src/features/R100/cargaDocumento/validarCodigoDeInstitucionNumerico.feature');
+  assert.equal(ruta, 'src/features/cargaDocumento/CP007/CP007.feature');
+  assert.match(texto, /^@CargaDocumento @CP007 @R100\nFeature: CP007 - Validar código de institución numérico\n/);
   const feature = editable(texto);
-  assert.deepEqual(feature.escenarios[0].tags, ['@CP007', '@CargaDocumento', '@R100']);
+  assert.deepEqual(feature.tags, ['@CargaDocumento', '@CP007', '@R100']);
+  assert.equal(feature.escenarios[0].nombre, 'Validar código de institución numérico');
   assert.equal(feature.escenarios[0].comando, 'npm test -- --tags "@CP007"');
   assert.deepEqual(feature.escenarios[0].pasos, [
     { palabra: 'Given', texto: 'Ingresar al portal' },
     { palabra: 'When', texto: 'Escribir el código ABC' },
     { palabra: 'Then', texto: 'Se muestra un error' },
   ]);
+});
+
+test('si el mismo ID ya es de otro plan, el caso va en una carpeta con el nombre del plan', () => {
+  const caso = { id: 'CP007', nombre: 'Entrar', pasos: '1. Entrar', esperado: '' };
+  assert.equal(nuevoEscenarioDesdeCaso(caso, 'R200', 'login', 'modulos', (ruta) => ruta === 'src/features/login/CP007/CP007.feature').ruta,
+    'src/features/login/R200-CP007/R200-CP007.feature');
+});
+
+test('los proyectos con carpeta por plan conservan su orden', () => {
+  const { ruta, texto } = nuevoEscenarioDesdeCaso({
+    id: 'CP007', nombre: 'Validar código de institución numérico', pasos: '1. Ingresar', esperado: 'Se muestra un error',
+  }, 'R100', 'cargaDocumento', 'planes' as Estructura);
+  assert.equal(ruta, 'src/features/R100/cargaDocumento/validarCodigoDeInstitucionNumerico.feature');
+  assert.deepEqual(editable(texto).escenarios[0].tags, ['@CP007', '@CargaDocumento', '@R100']);
 });
 
 test('el catálogo se lee de los steps y reconoce los pasos definidos', () => {

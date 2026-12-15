@@ -315,9 +315,19 @@ export async function vistaAutomatizar(contenedor, requerimiento, parametros = n
     }
   }
 
+  let tituloMini = 'Navegador';
+  function pintarDireccion() {
+    const enPruebas = automatizacion.enCurso && !automatizacion.pausa && automatizacion.casos.some((caso) => caso.estado === 'ejecutando');
+    const url = enPruebas ? '' : automatizacion.direccion ?? '';
+    const texto = contenedor.querySelector('#paso-mini');
+    texto.textContent = url ? url.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '') : tituloMini;
+    texto.title = url;
+  }
+
   function mostrarPantalla(ruta, titulo) {
     if (ruta && !transmitiendo) verImagen(rutaArchivo(ruta));
-    if (titulo) contenedor.querySelector('#paso-mini').textContent = titulo;
+    if (titulo) tituloMini = titulo;
+    pintarDireccion();
   }
   if (ultimaPantalla) mostrarPantalla(ultimaPantalla, automatizacion.pantalla.titulo);
   const principalAlFinal = [...automatizacion.codigo ?? []].sort((a, b) => esSecundario(b.ruta) - esSecundario(a.ruta));
@@ -594,7 +604,8 @@ export async function vistaAutomatizar(contenedor, requerimiento, parametros = n
     }
     const navegando = Boolean(automatizacion.enCurso && !automatizacion.pausa);
     const enMarcha = navegando && automatizacion.casos.find((caso) => EN_CURSO.includes(caso.estado));
-    if (enMarcha) contenedor.querySelector('#paso-mini').textContent = enMarcha.id;
+    if (enMarcha) tituloMini = enMarcha.id;
+    pintarDireccion();
     navegador.classList.toggle('trabajando', navegando);
     if (navegando && automatizacion.actividad) contenedor.querySelector('#texto-cargando').textContent = `${automatizacion.actividad}…`;
     transmitir(navegando);

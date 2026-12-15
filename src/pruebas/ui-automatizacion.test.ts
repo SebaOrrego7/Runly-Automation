@@ -4,6 +4,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { after, before, test } from 'node:test';
 import { automatizar, estadoDeAutomatizacion, indicar, narrar, pasoFallido, pasosDelEscenario, pausar, preguntaDelTexto, responder } from '../ui/servidor/automatizacion';
+import { leerHilo, reiniciarHilo } from '../ui/servidor/hilos';
 import { excelDePrueba } from './excelDePrueba';
 
 process.env.RUNLY_GASTO = `${process.env.TEMP ?? '/tmp'}/runly-gasto-pruebas.json`;
@@ -300,6 +301,34 @@ process.stdin.on('data', (parte) => entrada += parte).on('end', () => {
   assert.equal(herramientas, 'Read,Edit,Write,Glob,Grep');
   assert.match(navegador, /explorar-mcp\.cjs/);
   assert.equal(final.casos[0].estado, 'listo');
+});
+
+test('cada comentario sobre un caso continúa la conversación anterior y queda el resultado de la prueba en el hilo', async () => {
+  const claudeConHilo = path.join(temporal, 'claude-hilo.js');
+  const pruebas = path.join(temporal, 'pruebas-hilo.js');
+  const argumentos = path.join(temporal, 'argumentos-hilo.txt');
+  fs.writeFileSync(claudeConHilo, `
+const fs = require('fs');
+let entrada = '';
+process.stdin.on('data', (parte) => entrada += parte).on('end', () => {
+  fs.appendFileSync(${JSON.stringify(argumentos)}, process.argv.includes('--resume') ? 'reanuda ' + process.argv[process.argv.indexOf('--resume') + 1] + '\\n' : 'nueva\\n');
+  console.log(JSON.stringify({ type: 'system', subtype: 'init', session_id: 'sesion-hilo' }));
+  console.log(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, session_id: 'sesion-hilo', result: 'Leí el feature.\\n\\nCambié el nombre del botón.' }));
+});`);
+  fs.writeFileSync(pruebas, "console.log('1 passed');");
+  const opciones = { requerimiento: REQUERIMIENTO, modulo: 'inicio', casos: ['CP005'], comandoAsistente: [process.execPath, claudeConHilo], comandoPruebas: [process.execPath, pruebas], comprobarConexion: conexionOk };
+  reiniciarHilo(REQUERIMIENTO, 'CP005');
+  try {
+    await automatizar({ ...opciones, arreglo: 'El botón se llama Guardar' });
+    await automatizar({ ...opciones, arreglo: 'Ahora también el título' });
+    assert.deepEqual(fs.readFileSync(argumentos, 'utf8').trim().split('\n'), ['nueva', 'reanuda sesion-hilo']);
+    const hilo = leerHilo(REQUERIMIENTO, 'CP005');
+    assert.deepEqual(hilo.mensajes.map((mensaje) => mensaje.de), ['tú', 'claude', 'runly', 'tú', 'claude', 'runly']);
+    assert.equal(hilo.mensajes[1].texto, 'Cambié el nombre del botón.');
+    assert.equal(hilo.mensajes[2].resultado, 'pasó');
+  } finally {
+    reiniciarHilo(REQUERIMIENTO, 'CP005');
+  }
 });
 
 test('una clave escrita en el Excel no llega a Claude ni queda en el feature', async () => {
